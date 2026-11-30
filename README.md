@@ -1,4 +1,4 @@
-# LandingKit v5 — Platform Landing Page, CMS & CRM
+# LandingKit — Platform Landing Page, CMS & CRM
 
 Platform multi-tenant: pelanggan daftar, pilih template, edit landing page dengan editor blok, terbitkan di subdomain (`namatoko.landingkit.id`) atau domain sendiri, dan menerima leads dari formulir.
 
@@ -65,6 +65,9 @@ Masuk dengan `demo@landingkit.id` / `demo123` (superadmin, paket Bisnis) atau `r
 5. **Subdomain:** tambahkan domain `landingkit.id` dan wildcard `*.landingkit.id` di Vercel (DNS wildcard CNAME/NS ke Vercel).
 6. **Domain kustom pelanggan:** pelanggan arahkan CNAME ke `cname.vercel-dns.com`, lalu admin menambahkan domainnya di project Vercel. Aplikasi otomatis mencocokkan hostname dengan kolom `custom_domain`.
 
+## Pembayaran otomatis (Midtrans)
+Pelanggan membayar lewat QRIS / virtual account / e-wallet / kartu dan paket aktif otomatis lewat webhook. Kode ada di `supabase/functions/`; langkah akun, kunci, dan deploy ada di **[docs/PANDUAN-MIDTRANS.md](docs/PANDUAN-MIDTRANS.md)**. Di mode demo, alurnya disimulasikan tanpa uang sungguhan.
+
 ## Halaman bisnis
 Beranda (`/`) adalah landing page penjualan LandingKit: hero dengan ilustrasi produk, masalah → solusi, cara kerja, fitur mendalam, solusi per industri, perbandingan, harga bulanan/tahunan, keamanan, FAQ, dan footer lengkap. Halaman **Syarat & Ketentuan** (`/syarat`) dan **Kebijakan Privasi** (`/privasi`) tersedia sebagai templat — sesuaikan dan minta penasihat hukum meninjaunya sebelum dipakai resmi.
 
@@ -80,6 +83,5 @@ Beranda (`/`) adalah landing page penjualan LandingKit: hero dengan ilustrasi pr
 - Pengguna tidak bisa mengubah `plan`/`is_admin` sendiri (trigger), batas halaman & domain kustom ditegakkan trigger.
 
 ## Langkah berikutnya yang disarankan
-- Pembayaran otomatis (Midtrans/Xendit) lewat Edge Function, menggantikan tandai-lunas manual
 - Agregasi analitik harian (materialized view) bila events sudah jutaan baris
 - Tim/workspace (beberapa anggota per akun) dan A/B testing judul hero

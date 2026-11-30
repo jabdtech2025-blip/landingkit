@@ -206,6 +206,9 @@ export interface Invoice {
   months: number
   amount: number
   status: 'unpaid' | 'paid' | 'cancelled'
+  gateway?: 'manual' | 'midtrans'
+  payment_url?: string | null
+  gateway_status?: string | null
   created_at: string
   paid_at: string | null
 }

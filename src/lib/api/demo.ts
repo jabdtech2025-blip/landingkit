@@ -175,6 +175,7 @@ export function demoApi(): Api {
 
   return {
     demo: true,
+    gatewayEnabled: true,
     async currentUserId() { return load().session },
     onAuthChange(cb) { listeners.add(cb); return () => { listeners.delete(cb) } },
     async signUp(email, password, full_name) {
@@ -395,19 +396,38 @@ export function demoApi(): Api {
       return db.events.filter((e) => mine.has(e.page_id) && new Date(e.created_at).getTime() >= since)
     },
 
-    async createInvoice(plan, months) {
+    async createInvoice(plan, months, gateway: 'manual' | 'midtrans' = 'manual') {
       const db = load(); const u = mustMe(db)
       const pl = db.plans.find((x) => x.id === plan && x.active && x.price > 0)
       if (!pl) throw new Error('Paket tidak tersedia')
       if (db.invoices.some((i) => i.user_id === u.id && i.status === 'unpaid')) throw new Error('Masih ada tagihan yang belum dibayar.')
       const inv: Invoice = {
         id: uuid(), number: `INV-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
-        user_id: u.id, email: u.email, plan, months, amount: priceFor(pl, months) + Math.floor(Math.random() * 999) + 1,
+        user_id: u.id, email: u.email, plan, months, amount: priceFor(pl, months) + (gateway === 'manual' ? Math.floor(Math.random() * 999) + 1 : 0), gateway,
         status: 'unpaid', created_at: now(), paid_at: null,
       }
       db.invoices.unshift(inv); save(db); return inv
     },
     async listMyInvoices() { const db = load(); return db.invoices.filter((i) => i.user_id === db.session) },
+    async startGatewayPayment(plan, months) {
+      const db = load(); const u = mustMe(db)
+      db.invoices.filter((i) => i.user_id === u.id && i.status === 'unpaid').forEach((i) => { i.status = 'cancelled' })
+      save(db)
+      const inv = await this.createInvoice(plan, months, 'midtrans')
+      const url = `${location.origin}${location.pathname}#/simulasi-bayar/${inv.number}`
+      const d2 = load(); const i2 = d2.invoices.find((x) => x.id === inv.id); if (i2) i2.payment_url = url; save(d2)
+      return { redirect_url: url, number: inv.number }
+    },
+    async demoSettle(number) {
+      const db = load(); const i = db.invoices.find((x) => x.number === number)
+      if (!i) throw new Error('Tagihan tidak ditemukan')
+      if (i.status === 'paid') return
+      i.status = 'paid'; i.paid_at = now(); i.gateway_status = 'settlement'
+      const u = db.users.find((x) => x.id === i.user_id)!
+      const base = Math.max(Date.now(), u.plan_until ? new Date(u.plan_until).getTime() : 0)
+      u.plan = i.plan; u.plan_until = new Date(base + 30 * i.months * 864e5).toISOString()
+      log(db, 'invoice.paid', `${i.number} · ${i.email} · midtrans (simulasi)`); save(db); emit()
+    },
     async cancelInvoice(id) {
       const db = load(); const i = db.invoices.find((x) => x.id === id && x.user_id === db.session && x.status === 'unpaid')
       if (i) i.status = 'cancelled'; save(db)

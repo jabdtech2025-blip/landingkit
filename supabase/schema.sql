@@ -400,6 +400,11 @@ create table if not exists public.invoices (
   created_at timestamptz not null default now(),
   paid_at timestamptz
 );
+-- v6: pembayaran lewat payment gateway (Midtrans)
+alter table public.invoices add column if not exists gateway text not null default 'manual';
+alter table public.invoices add column if not exists payment_url text;
+alter table public.invoices add column if not exists gateway_status text;
+alter table public.invoices add column if not exists gateway_payload jsonb;
 alter table public.invoices drop constraint if exists invoices_plan_check;
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'invoices_plan_fkey') then
@@ -411,23 +416,68 @@ drop policy if exists "lihat invoice" on public.invoices;
 create policy "lihat invoice" on public.invoices for select using (user_id = auth.uid() or public.is_admin());
 
 -- Harga dihitung di server (tidak bisa dimanipulasi klien) + kode unik 1–999
-create or replace function public.create_invoice(p_plan text, p_months int)
+drop function if exists public.create_invoice(text, int);
+-- p_gateway: 'manual' (transfer + kode unik) atau 'midtrans' (nominal pas, dibayar lewat Midtrans)
+create or replace function public.create_invoice(p_plan text, p_months int, p_gateway text default 'manual')
 returns json language plpgsql security definer set search_path = public as $$
 declare
   pl public.plans; total int; inv public.invoices;
 begin
   select * into pl from public.plans where id = p_plan and active and price > 0;
-  if auth.uid() is null or pl.id is null or p_months not in (1, 12) then raise exception 'Paket tidak tersedia'; end if;
+  if auth.uid() is null or pl.id is null or p_months not in (1, 12) or p_gateway not in ('manual', 'midtrans') then
+    raise exception 'Paket tidak tersedia';
+  end if;
   if exists (select 1 from public.invoices where user_id = auth.uid() and status = 'unpaid') then
     raise exception 'Masih ada tagihan yang belum dibayar.';
   end if;
-  total := pl.price * (case when p_months = 12 then pl.yearly_months else 1 end) + (floor(random() * 999) + 1)::int;
-  insert into public.invoices (number, user_id, email, plan, months, amount)
-  values ('INV-' || to_char(now(), 'YYMMDD') || '-' || upper(substr(md5(random()::text), 1, 5)),
-          auth.uid(), (select email from public.profiles where id = auth.uid()), p_plan, p_months, total)
+  total := pl.price * (case when p_months = 12 then pl.yearly_months else 1 end);
+  if p_gateway = 'manual' then total := total + (floor(random() * 999) + 1)::int; end if;
+  insert into public.invoices (number, user_id, email, plan, months, amount, gateway)
+  values ('INV-' || to_char(now(), 'YYMMDD') || '-' || upper(substr(md5(random()::text), 1, 6)),
+          auth.uid(), (select email from public.profiles where id = auth.uid()), p_plan, p_months, total, p_gateway)
   returning * into inv;
   return to_json(inv);
 end $$;
+
+-- Aktifkan / perpanjang paket dari tagihan yang lunas
+create or replace function public.activate_invoice_plan(r public.invoices)
+returns void language sql security definer set search_path = public as $$
+  update public.profiles set plan = r.plan,
+    plan_until = greatest(coalesce(plan_until, now()), now()) + make_interval(days => 30 * r.months)
+  where id = r.user_id
+$$;
+
+-- Dipanggil Edge Function webhook (service role) setelah notifikasi Midtrans terverifikasi
+create or replace function public.gateway_settle(p_number text, p_status text, p_fraud text, p_amount numeric, p_payload jsonb)
+returns text language plpgsql security definer set search_path = public as $$
+declare r public.invoices;
+begin
+  select * into r from public.invoices where number = p_number for update;
+  if r.id is null then return 'not_found'; end if;
+  update public.invoices set gateway_status = p_status, gateway_payload = p_payload where id = r.id;
+  if p_status = 'settlement' or (p_status = 'capture' and coalesce(p_fraud, 'accept') = 'accept') then
+    if r.status = 'paid' then return 'already_paid'; end if;
+    if p_amount <> r.amount then
+      perform public.log_action('invoice.amount_mismatch', r.number || ' · tagihan ' || r.amount || ' · dibayar ' || p_amount);
+      return 'amount_mismatch';
+    end if;
+    -- uang sudah diterima: tetap aktifkan walau tagihan sempat dibatalkan
+    update public.invoices set status = 'paid', paid_at = now() where id = r.id;
+    perform public.activate_invoice_plan(r);
+    perform public.log_action('invoice.paid', r.number || ' · ' || r.email || ' · midtrans');
+    return 'paid';
+  elsif p_status in ('deny', 'cancel', 'expire', 'failure') and r.status = 'unpaid' then
+    update public.invoices set status = 'cancelled' where id = r.id;
+    return 'cancelled';
+  end if;
+  return 'ignored';
+end $$;
+
+-- Simpan URL halaman bayar Midtrans (dipanggil Edge Function, service role)
+create or replace function public.gateway_attach(p_invoice uuid, p_url text)
+returns void language sql security definer set search_path = public as $$
+  update public.invoices set payment_url = p_url where id = p_invoice
+$$;
 
 create or replace function public.cancel_my_invoice(p_invoice uuid)
 returns void language sql security definer set search_path = public as $$
@@ -443,11 +493,7 @@ begin
   if r.id is null then raise exception 'Tagihan tidak ditemukan / sudah diproses'; end if;
   update public.invoices set status = case when p_paid then 'paid' else 'cancelled' end,
     paid_at = case when p_paid then now() end where id = p_invoice;
-  if p_paid then
-    update public.profiles set plan = r.plan,
-      plan_until = greatest(coalesce(plan_until, now()), now()) + make_interval(days => 30 * r.months)
-    where id = r.user_id;
-  end if;
+  if p_paid then perform public.activate_invoice_plan(r); end if;
   perform public.log_action(case when p_paid then 'invoice.paid' else 'invoice.cancelled' end, r.number || ' · ' || r.email);
 end $$;
 
@@ -496,6 +542,15 @@ grant execute on function public.track_event(uuid, text, text, text) to anon, au
 grant execute on function public.increment_view(uuid) to anon, authenticated;
 grant execute on function public.submit_lead(uuid, jsonb, text) to anon, authenticated;
 revoke execute on function public.log_action(text, text) from anon, authenticated, public;
+revoke execute on function public.gateway_settle(text, text, text, numeric, jsonb) from anon, authenticated, public;
+revoke execute on function public.gateway_attach(uuid, text) from anon, authenticated, public;
+revoke execute on function public.activate_invoice_plan(public.invoices) from anon, authenticated, public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.gateway_settle(text, text, text, numeric, jsonb) to service_role;
+    grant execute on function public.gateway_attach(uuid, text) to service_role;
+  end if;
+end $$;
 
 -- =========================================================
 -- CMS v3

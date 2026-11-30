@@ -3,6 +3,8 @@ import type { LeadStatus, Plan } from './types'
 export const APP_NAME = 'LandingKit'
 export const STUDIO_NAME = 'SyababHacks Studio'
 export const ROOT_DOMAIN = (import.meta.env.VITE_ROOT_DOMAIN as string) || 'landingkit.id'
+/** Payment gateway aktif: 'midtrans' atau kosong (hanya transfer manual) */
+export const PAYMENT_GATEWAY = ((import.meta.env.VITE_PAYMENT_GATEWAY as string) || '').toLowerCase()
 export const ADMIN_WA = (import.meta.env.VITE_ADMIN_WA as string) || '6281234567890'
 
 // Rekening tujuan transfer untuk tagihan (ubah sesuai milik Anda)

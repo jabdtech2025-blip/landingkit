@@ -72,7 +72,7 @@ export default function Admin() {
           {invoices.filter((i) => !q || `${i.number} ${i.email}`.toLowerCase().includes(ql)).map((i) => (
             <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
               <div>
-                <div className="font-semibold">{i.number} · <span className="tabular-nums">{rupiah(i.amount)}</span></div>
+                <div className="font-semibold">{i.number} · <span className="tabular-nums">{rupiah(i.amount)}</span> <span className="ml-1 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600">{i.gateway === 'midtrans' ? `Midtrans${i.gateway_status ? ' · ' + i.gateway_status : ''}` : 'Manual'}</span></div>
                 <div className="text-xs text-neutral-500">{i.email} · {getPlan(i.plan).name} {i.months} bln · {dt(i.created_at)}</div>
               </div>
               {i.status === 'unpaid' ? (

@@ -59,9 +59,14 @@ export interface Api {
   deleteLead(id: string): Promise<void>
   listEvents(sinceDays: number): Promise<PageEvent[]>
   // billing
-  createInvoice(plan: PlanId, months: 1 | 12): Promise<Invoice>
+  createInvoice(plan: PlanId, months: 1 | 12, gateway?: 'manual' | 'midtrans'): Promise<Invoice>
   listMyInvoices(): Promise<Invoice[]>
   cancelInvoice(id: string): Promise<void>
+  /** Buat transaksi payment gateway, kembalikan URL halaman bayar */
+  startGatewayPayment(plan: PlanId, months: 1 | 12): Promise<{ redirect_url: string; number: string }>
+  /** Hanya demo: simulasi pembayaran berhasil */
+  demoSettle?(number: string): Promise<void>
+  gatewayEnabled: boolean
   // admin
   adminListProfiles(): Promise<Profile[]>
   adminListPages(): Promise<Page[]>

@@ -18,6 +18,7 @@ import PublicPage, { EntryPage } from './pages/PublicPage'
 import Library from './pages/Library'
 import { CollectionDetail, CollectionsList } from './pages/Collections'
 import Legal from './pages/Legal'
+import PaymentSimulation from './pages/PaymentSimulation'
 
 /** Tentukan apakah host ini subdomain pelanggan / domain kustom */
 function useHostPage() {
@@ -65,6 +66,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/masuk" element={<AuthPage mode="login" />} />
           <Route path="/daftar" element={<AuthPage mode="register" />} />
+          <Route path="/simulasi-bayar/:number" element={<PaymentSimulation />} />
           <Route path="/syarat" element={<Legal kind="terms" />} />
           <Route path="/privasi" element={<Legal kind="privacy" />} />
           <Route path="/p/:slug" element={<PublicPage />} />

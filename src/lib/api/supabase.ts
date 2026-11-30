@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api } from './types'
 import type { AuditLog, Plan, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage } from '../../types'
 import { compressImage } from './util'
+import { PAYMENT_GATEWAY } from '../../config'
 
 function translate(msg: string) {
   if (/duplicate key.*plans_pkey/i.test(msg)) return 'ID paket sudah dipakai.'
@@ -25,6 +26,7 @@ export function supabaseApi(sb: SupabaseClient): Api {
 
   const api: Api = {
     demo: false,
+    gatewayEnabled: PAYMENT_GATEWAY === 'midtrans',
     currentUserId: uid,
     onAuthChange(cb) {
       const { data } = sb.auth.onAuthStateChange(() => cb())
@@ -143,9 +145,19 @@ export function supabaseApi(sb: SupabaseClient): Api {
         .eq('owner_id', await me()).gte('created_at', since).order('created_at', { ascending: false }).limit(50000))
     },
 
-    async createInvoice(p_plan, p_months) { return must<Invoice>(await sb.rpc('create_invoice', { p_plan, p_months })) },
+    async createInvoice(p_plan, p_months, p_gateway = 'manual') { return must<Invoice>(await sb.rpc('create_invoice', { p_plan, p_months, p_gateway })) },
     async listMyInvoices() {
       return must<Invoice[]>(await sb.from('invoices').select('*').eq('user_id', await me()).order('created_at', { ascending: false }))
+    },
+    async startGatewayPayment(plan, months) {
+      const { data, error } = await sb.functions.invoke('midtrans-create', { body: { plan, months } })
+      if (error) {
+        let msg = error.message
+        try { const b = await (error as { context?: Response }).context?.json(); if (b?.error) msg = b.error } catch { /* abaikan */ }
+        throw new Error(msg)
+      }
+      if (!data?.redirect_url) throw new Error('Gagal membuat pembayaran')
+      return data as { redirect_url: string; number: string }
     },
     async cancelInvoice(id) { must(await sb.rpc('cancel_my_invoice', { p_invoice: id })) },
 
