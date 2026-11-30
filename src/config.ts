@@ -22,24 +22,36 @@ export const DEFAULT_PLANS: Plan[] = [
     pages: 1, collections: 1, entries: 20, versions: 3,
     badge: true, custom_domain: false, csv: false, sources: false, integrations: false, custom_css: false, schedule: false,
     features: ['1 landing page', 'Subdomain gratis', 'Form leads + CRM', 'Analitik dasar', '1 koleksi konten (20 entri)', 'Riwayat 3 versi', 'Badge "Dibuat dengan LandingKit"'],
+    promo_price: null, promo_label: '', promo_until: null,
   },
   {
     id: 'pro', name: 'Pro', tagline: 'Untuk bisnis yang serius beriklan', price: 49000, yearly_months: 10, sort: 1, highlight: true, active: true,
     pages: 5, collections: 10, entries: 500, versions: 30,
     badge: false, custom_domain: true, csv: true, sources: true, integrations: true, custom_css: true, schedule: true,
     features: ['5 landing page', 'Tanpa badge', 'Domain sendiri', '10 koleksi konten (500 entri)', 'Jadwal terbit & CSS kustom', 'Sumber trafik & klik tombol', 'Meta Pixel, GA4, webhook', 'Ekspor CSV', 'Riwayat 30 versi'],
+    promo_price: null, promo_label: '', promo_until: null,
   },
   {
     id: 'bisnis', name: 'Bisnis', tagline: 'Untuk agensi & multi-brand', price: 149000, yearly_months: 10, sort: 2, highlight: false, active: true,
     pages: 25, collections: 50, entries: 5000, versions: 30,
     badge: false, custom_domain: true, csv: true, sources: true, integrations: true, custom_css: true, schedule: true,
     features: ['25 landing page', 'Semua fitur Pro', '50 koleksi (5.000 entri)', 'Cocok untuk agensi', 'Prioritas dukungan'],
+    promo_price: null, promo_label: '', promo_until: null,
   },
 ]
 
-/** Harga untuk 1 atau 12 bulan */
-export const priceFor = (plan: Pick<Plan, 'price' | 'yearly_months'>, months: number) =>
-  plan.price * (months >= 12 ? plan.yearly_months : months)
+type PricePart = Pick<Plan, 'price' | 'yearly_months'> & Partial<Pick<Plan, 'promo_price' | 'promo_until'>>
+
+/** Apakah promo paket sedang berlaku (sama dengan plan_current_price() di database) */
+export const promoActive = (plan: PricePart) =>
+  plan.promo_price != null && plan.promo_price < plan.price && (!plan.promo_until || new Date(plan.promo_until) > new Date())
+
+/** Harga untuk 1 atau 12 bulan — sudah termasuk promo bila aktif */
+export const priceFor = (plan: PricePart, months: number) =>
+  (promoActive(plan) ? plan.promo_price! : plan.price) * (months >= 12 ? plan.yearly_months : months)
+
+/** Harga normal (tanpa promo) untuk ditampilkan dicoret */
+export const normalPriceFor = (plan: PricePart, months: number) => plan.price * (months >= 12 ? plan.yearly_months : months)
 
 /** Fitur yang bisa dinyalakan per paket (untuk editor superadmin) */
 export const PLAN_FLAGS: { key: keyof Plan; label: string; hint: string }[] = [

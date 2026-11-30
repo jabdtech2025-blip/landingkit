@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Copy, Eye, EyeOff, Pencil, Plus, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { api, effectivePlan } from '../../lib/api'
 import { autoFeatures, usePlans } from '../../lib/plans'
-import { PLAN_FLAGS, PLAN_LIMITS, priceFor, rupiah } from '../../config'
+import { PLAN_FLAGS, PLAN_LIMITS, normalPriceFor, priceFor, promoActive, rupiah } from '../../config'
 import { Toggle } from '../editor/ThemePanel'
 import type { Plan, Profile } from '../../types'
 
@@ -10,7 +10,7 @@ const BLANK: Plan = {
   id: '', name: '', tagline: '', price: 0, yearly_months: 10, sort: 99, highlight: false, active: true,
   pages: 1, collections: 1, entries: 20, versions: 3,
   badge: true, custom_domain: false, csv: false, sources: false, integrations: false, custom_css: false, schedule: false,
-  features: [],
+  features: [], promo_price: null, promo_label: '', promo_until: null,
 }
 
 const fmt = (n: number) => n.toLocaleString('id-ID')
@@ -31,12 +31,14 @@ function NumberField({ label, value, onChange, prefix, min = 0 }: { label: strin
 
 function PriceCard({ p, months }: { p: Plan; months: 1 | 12 }) {
   const price = priceFor(p, months)
+  const promo = promoActive(p)
   return (
     <div className={`relative flex flex-col rounded-2xl p-6 ${p.highlight ? 'bg-white text-neutral-950 ring-2 ring-neutral-950' : 'bg-neutral-950 text-white'}`}>
       {p.highlight && <span className="absolute -top-3 left-6 rounded-full bg-neutral-950 px-3 py-1 text-[11px] font-bold text-white ring-1 ring-white/20">Rekomendasi</span>}
-      <div className="text-lg font-bold">{p.name || 'Nama paket'}</div>
+      <div className="flex items-center gap-2"><span className="text-lg font-bold">{p.name || 'Nama paket'}</span>{promo && <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold text-white">{p.promo_label || 'Promo'}</span>}</div>
       <div className="text-xs text-neutral-500">{p.tagline || 'Deskripsi singkat'}</div>
-      <div className="mt-4"><span className="text-3xl font-extrabold tracking-tight">{rupiah(price)}</span>{p.price > 0 && <span className="text-sm text-neutral-500">/{months === 12 ? 'tahun' : 'bulan'}</span>}</div>
+      {promo && <div className="mt-3 text-sm text-neutral-500 line-through">{rupiah(normalPriceFor(p, months))}</div>}
+      <div className={promo ? '' : 'mt-4'}><span className="text-3xl font-extrabold tracking-tight">{rupiah(price)}</span>{p.price > 0 && <span className="text-sm text-neutral-500">/{months === 12 ? 'tahun' : 'bulan'}</span>}</div>
       {months === 12 && p.price > 0 && <div className="text-[11px] font-semibold text-emerald-500">setara {rupiah(Math.round(price / 12))}/bulan</div>}
       <div className={`mt-4 rounded-lg py-2 text-center text-sm font-semibold ${p.highlight ? 'bg-neutral-950 text-white' : 'bg-white text-neutral-950'}`}>{p.price ? `Pilih ${p.name || 'paket'}` : 'Mulai gratis'}</div>
       <ul className="mt-4 space-y-1.5 text-xs">
@@ -108,6 +110,31 @@ function PlanEditor({ initial, isNew, onClose, onSaved }: { initial: Plan; isNew
                 </>
               )}
             </section>
+
+            {!isFree && (
+              <section className="space-y-4 rounded-xl border border-neutral-200 p-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold">Promo</h3>
+                  <Toggle checked={p.promo_price != null} onChange={(on) => set(on ? { promo_price: Math.round(p.price * 0.8 / 1000) * 1000, promo_label: p.promo_label || 'Promo' } : { promo_price: null })} label="" />
+                </div>
+                {p.promo_price == null ? <p className="text-xs text-neutral-500">Nyalakan untuk menampilkan harga coret & label promo di halaman harga. Harga promo juga dipakai saat pelanggan membayar.</p> : (
+                  <>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <NumberField label="Harga promo per bulan" prefix="Rp" value={p.promo_price} onChange={(n) => set({ promo_price: n })} />
+                      <div><label className="label">Label promo</label><input className="input" value={p.promo_label} maxLength={30} placeholder="mis. Promo Ramadan" onChange={(e) => set({ promo_label: e.target.value })} /></div>
+                    </div>
+                    <div>
+                      <label className="label">Berakhir pada (kosong = sampai dimatikan)</label>
+                      <input type="datetime-local" className="input" value={p.promo_until ? new Date(new Date(p.promo_until).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ''}
+                        onChange={(e) => set({ promo_until: e.target.value ? new Date(e.target.value).toISOString() : null })} />
+                    </div>
+                    {p.promo_price >= p.price
+                      ? <p className="text-xs text-amber-700">Harga promo harus lebih rendah dari harga normal ({rupiah(p.price)}).</p>
+                      : <p className="text-xs text-emerald-700">Hemat {Math.round((1 - p.promo_price / p.price) * 100)}% — {rupiah(p.price)} → {rupiah(p.promo_price)}/bulan{!promoActive(p) && ' (promo sudah lewat waktu)'}</p>}
+                  </>
+                )}
+              </section>
+            )}
 
             <section className="space-y-4">
               <h3 className="text-sm font-bold">Batas penggunaan</h3>
@@ -216,7 +243,11 @@ export default function PlansManager({ users }: { users: Profile[] }) {
                 {p.active ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}{p.active ? 'Dijual' : 'Disembunyikan'}
               </span>
             </div>
-            <div className="mt-3"><span className="text-2xl font-extrabold">{rupiah(p.price)}</span>{p.price > 0 && <span className="text-sm text-neutral-500">/bulan · {rupiah(priceFor(p, 12))}/tahun</span>}</div>
+            <div className="mt-3">
+              {promoActive(p) && <span className="mr-2 text-sm text-neutral-400 line-through">{rupiah(p.price)}</span>}
+              <span className="text-2xl font-extrabold">{rupiah(priceFor(p, 1))}</span>{p.price > 0 && <span className="text-sm text-neutral-500">/bulan · {rupiah(priceFor(p, 12))}/tahun</span>}
+              {promoActive(p) && <div className="mt-1 inline-flex rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-600">{p.promo_label || 'Promo'}{p.promo_until && ` · s/d ${new Date(p.promo_until).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}`}</div>}
+            </div>
             <div className="mt-3 grid grid-cols-4 gap-1 text-center text-[11px]">
               {PLAN_LIMITS.map((l) => <div key={l.key} className="rounded-md bg-neutral-50 py-1.5"><div className="font-bold">{fmt(p[l.key])}</div><div className="text-neutral-500">{l.label.split(' ')[0]}</div></div>)}
             </div>

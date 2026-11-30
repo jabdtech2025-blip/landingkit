@@ -44,6 +44,12 @@ Logo "Blok L" (sidebar + footer membentuk huruf L, ditambah satu blok modul — 
 - Halaman harga, halaman tagihan, batas di editor, dan aturan database membaca tabel `plans` — tidak ada harga yang tertulis di kode lagi
 - Pengaman: paket `free` selalu Rp0 & aktif (cadangan saat langganan habis), paket yang masih dipakai tidak bisa dihapus, harga tagihan dihitung di server
 
+**Promo & kode voucher**
+- Promo per paket (Superadmin → Paket): harga promo, label, batas waktu — tampil sebagai harga coret di halaman harga & tagihan, dan dipakai saat bayar
+- Kode voucher (Superadmin → Voucher): diskon persen (dengan batas maksimal) atau nominal, paket tertentu, bulanan/tahunan, masa berlaku, kuota total & per pengguna, khusus pelanggan baru, aktif/nonaktif
+- Statistik pemakaian per kode (dipakai, lunas, total potongan, pendapatan) dan tautan promo siap bagi (`/?kode=KODE`) yang otomatis mengisi kode saat checkout
+- Semua validasi & perhitungan di database (`voucher_quote`); voucher 100% langsung mengaktifkan paket tanpa pembayaran
+
 **Bisnis platform**
 - Paket Gratis / Pro / Bisnis, batas ditegakkan di database (halaman, versi, domain, integrasi)
 - Tagihan bulanan/tahunan (hemat 2 bulan) dengan nominal + kode unik, harga dihitung di server

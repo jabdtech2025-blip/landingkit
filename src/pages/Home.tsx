@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight, BarChart3, Building2, CalendarClock, Check, ChevronDown, Database, Globe, GraduationCap, History, Inbox, Layers, Lock,
-  Menu, MessageCircle, MousePointerClick, Palette, Plug, Rocket, Server, ShieldCheck, ShoppingBag, Smartphone, Sparkles, Store, X,
+  Menu, MessageCircle, Ticket, MousePointerClick, Palette, Plug, Rocket, Server, ShieldCheck, ShoppingBag, Smartphone, Sparkles, Store, X,
 } from 'lucide-react'
-import { ADMIN_WA, APP_NAME, ROOT_DOMAIN, STUDIO_NAME, priceFor, rupiah } from '../config'
+import { ADMIN_WA, APP_NAME, ROOT_DOMAIN, STUDIO_NAME, normalPriceFor, priceFor, promoActive, rupiah } from '../config'
 import { planBullets, usePlans } from '../lib/plans'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
@@ -201,6 +201,14 @@ function Faq({ q, a }: { q: string; a: string }) {
 export default function Home() {
   const { profile } = useAuth()
   const plans = usePlans()
+  const [search] = useSearchParams()
+  const [promoCode, setPromoCode] = useState(() => { try { return localStorage.getItem('lk-voucher') ?? '' } catch { return '' } })
+  useEffect(() => {
+    const k = search.get('kode')?.trim().toUpperCase()
+    if (!k) return
+    setPromoCode(k)
+    try { localStorage.setItem('lk-voucher', k) } catch { /* abaikan */ }
+  }, [search])
   const paid = plans.visible.filter((p) => p.price > 0)
   const freeMonths = [...new Set(paid.map((p) => 12 - p.yearly_months))].filter((n) => n > 0)
   const yearlyLabel = freeMonths.length === 1 ? `−${freeMonths[0]} bulan` : freeMonths.length ? 'hemat' : ''
@@ -442,6 +450,13 @@ export default function Home() {
             <Eyebrow>Harga</Eyebrow>
             <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Harga transparan, tumbuh bersama bisnis Anda</h2>
             <p className="mt-3 text-neutral-400">Mulai gratis. Tanpa kontrak, tanpa biaya tersembunyi.</p>
+            {promoCode && (
+              <div className="mt-4">
+                <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 text-sm text-emerald-300">
+                  <Ticket className="h-4 w-4" />Kode <b className="font-mono tracking-wider">{promoCode}</b> akan dipakai otomatis saat checkout
+                </span>
+              </div>
+            )}
             <div className="mt-6 inline-flex items-center gap-1 rounded-full bg-white/5 p-1 ring-1 ring-white/10">
               <button onClick={() => setMonths(1)} className={`rounded-full px-4 py-1.5 text-sm font-semibold ${months === 1 ? 'bg-white text-neutral-950' : 'text-neutral-400'}`}>Bulanan</button>
               <button onClick={() => setMonths(12)} className={`rounded-full px-4 py-1.5 text-sm font-semibold ${months === 12 ? 'bg-white text-neutral-950' : 'text-neutral-400'}`}>Tahunan {yearlyLabel && <span className="text-emerald-500">{yearlyLabel}</span>}</button>
@@ -454,10 +469,15 @@ export default function Home() {
               return (
                 <div key={p.id} className={`relative flex flex-col rounded-2xl p-7 ${hl ? 'bg-white text-neutral-950 shadow-2xl shadow-white/10' : 'bg-white/[0.03] ring-1 ring-white/10'}`}>
                   {hl && <span className="absolute -top-3 left-7 rounded-full bg-neutral-950 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/20">Rekomendasi</span>}
-                  <h3 className="text-lg font-bold">{p.name}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-bold">{p.name}</h3>
+                    {promoActive(p) && <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{p.promo_label || 'Promo'}</span>}
+                  </div>
                   <p className="text-sm text-neutral-500">{p.tagline}</p>
-                  <div className="mt-5 flex flex-wrap items-baseline gap-x-1"><span className={`${plans.visible.length >= 4 ? 'text-3xl' : 'text-4xl'} font-extrabold tracking-tight`}>{rupiah(price)}</span>{p.price > 0 && <span className="text-neutral-500">/{months === 12 ? 'tahun' : 'bulan'}</span>}</div>
-                  {months === 12 && p.price > 0 && <div className="text-xs font-semibold text-emerald-400">setara {rupiah(Math.round(price / 12))}/bulan</div>}
+                  {promoActive(p) && <div className={`mt-4 text-sm line-through ${hl ? 'text-neutral-400' : 'text-neutral-500'}`}>{rupiah(normalPriceFor(p, months))}</div>}
+                  <div className={`${promoActive(p) ? '' : 'mt-5'} flex flex-wrap items-baseline gap-x-1`}><span className={`${plans.visible.length >= 4 ? 'text-3xl' : 'text-4xl'} font-extrabold tracking-tight`}>{rupiah(price)}</span>{p.price > 0 && <span className="text-neutral-500">/{months === 12 ? 'tahun' : 'bulan'}</span>}</div>
+                  {months === 12 && p.price > 0 && <div className="text-xs font-semibold text-emerald-500">setara {rupiah(Math.round(price / 12))}/bulan</div>}
+                  {promoActive(p) && p.promo_until && <div className="mt-1 text-xs font-semibold text-red-500">Berakhir {new Date(p.promo_until).toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}</div>}
                   <Link to={start} className={`mt-6 ${hl ? 'btn bg-neutral-950 text-white hover:bg-neutral-800' : 'lk-btn-light'} py-2.5`}>{p.price ? `Pilih ${p.name}` : 'Mulai gratis'}</Link>
                   <ul className="mt-6 space-y-2.5 text-sm">
                     {planBullets(p).map((f) => <li key={f} className="flex gap-2"><Check className={`h-4 w-4 shrink-0 ${hl ? 'text-neutral-950' : 'text-white'}`} />{f}</li>)}

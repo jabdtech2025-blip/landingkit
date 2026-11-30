@@ -1,7 +1,7 @@
 import type { Api } from './types'
-import type { AuditLog, Plan, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage } from '../../types'
+import type { AuditLog, Plan, Voucher, VoucherQuote, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage } from '../../types'
 import { makeBlock } from '../../blocks/schema'
-import { DEFAULT_PLANS, priceFor } from '../../config'
+import { DEFAULT_PLANS, normalPriceFor, priceFor } from '../../config'
 import { templates } from '../../templates'
 import { blobToDataUrl, compressImage, effectivePlan, validateSlug } from './util'
 
@@ -15,6 +15,7 @@ interface DemoDB {
   audit: AuditLog[]
   globals: GlobalSection[]
   plans: Plan[]
+  vouchers: Voucher[]
   media: MediaItem[]
   collections: Collection[]
   entries: Entry[]
@@ -22,7 +23,7 @@ interface DemoDB {
   session: string | null
 }
 
-const KEY = 'landingkit-demo-v4'
+const KEY = 'landingkit-demo-v5'
 const uuid = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)
 const now = () => new Date().toISOString()
 let memoryDb: DemoDB | null = null
@@ -69,7 +70,14 @@ function seed(): DemoDB {
         plan_until: null, is_admin: false, suspended: false, created_at: new Date(Date.now() - 5 * day).toISOString() },
     ],
     pages: [page], leads: [], events: [], versions: [], invoices: [], audit: [],
-    plans: structuredClone(DEFAULT_PLANS),
+    plans: structuredClone(DEFAULT_PLANS).map((p) => p.id === 'pro'
+      ? { ...p, promo_price: 39000, promo_label: 'Promo akhir tahun', promo_until: new Date(Date.now() + 7 * day).toISOString() } : p),
+    vouchers: [
+      { id: uuid(), code: 'HEMAT20', description: 'Diskon 20% untuk semua paket', kind: 'percent', value: 20, max_discount: 50000, plans: [], period: 'any',
+        starts_at: null, ends_at: new Date(Date.now() + 30 * day).toISOString(), max_uses: 100, per_user: 1, new_customers_only: false, active: true, created_at: now() },
+      { id: uuid(), code: 'TAHUNAN100K', description: 'Potongan Rp100.000 langganan tahunan Bisnis', kind: 'fixed', value: 100000, max_discount: null, plans: ['bisnis'], period: 'yearly',
+        starts_at: null, ends_at: null, max_uses: null, per_user: 1, new_customers_only: false, active: true, created_at: now() },
+    ],
     globals: [{ id: navId, owner_id: adminId, name: 'Navbar utama', block: { ...navBlock, globalId: undefined }, updated_at: now() }],
     media: [],
     collections: [{ id: colId, owner_id: adminId, name: 'Artikel', slug: 'artikel', created_at: now(), fields: [
@@ -166,6 +174,32 @@ export function demoApi(): Api {
       collections[c.id] = { collection: c, entries: db.entries.filter((e) => e.collection_id === c.id && e.status === 'published').sort((a, b) => a.sort - b.sort) }
     })
     return structuredClone({ page: { id: p.id, title: p.title, slug: p.slug, owner_id: p.owner_id, content }, show_badge: badge, globals, collections })
+  }
+  /** Sama dengan voucher_quote() di database */
+  const quote = (db: DemoDB, rawCode: string | undefined, planId: string, months: number, userId: string | null): VoucherQuote => {
+    const pl = db.plans.find((x) => x.id === planId && x.active && x.price > 0)
+    if (!pl || ![1, 12].includes(months)) return { ok: false, message: 'Paket tidak tersedia' }
+    const base = priceFor(pl, months), normal = normalPriceFor(pl, months)
+    const code = (rawCode ?? '').trim().toUpperCase()
+    if (!code) return { ok: true, normal, subtotal: base, discount: 0, total: base }
+    const v = db.vouchers.find((x) => x.code === code)
+    const t = Date.now()
+    if (!v || !v.active) return { ok: false, message: 'Kode promo tidak ditemukan' }
+    if (v.starts_at && new Date(v.starts_at).getTime() > t) return { ok: false, message: 'Kode promo belum berlaku' }
+    if (v.ends_at && new Date(v.ends_at).getTime() < t) return { ok: false, message: 'Kode promo sudah berakhir' }
+    if (v.plans.length && !v.plans.includes(planId)) return { ok: false, message: `Kode promo tidak berlaku untuk paket ${pl.name}` }
+    if (v.period === 'monthly' && months !== 1) return { ok: false, message: 'Kode promo hanya untuk langganan bulanan' }
+    if (v.period === 'yearly' && months !== 12) return { ok: false, message: 'Kode promo hanya untuk langganan tahunan' }
+    const live = db.invoices.filter((i) => i.voucher_code === v.code && i.status !== 'cancelled')
+    if (v.max_uses && live.length >= v.max_uses) return { ok: false, message: 'Kuota kode promo sudah habis' }
+    if (userId) {
+      if (live.filter((i) => i.user_id === userId).length >= v.per_user) return { ok: false, message: 'Kode promo sudah Anda gunakan' }
+      if (v.new_customers_only && db.invoices.some((i) => i.user_id === userId && i.status === 'paid')) return { ok: false, message: 'Kode promo khusus pelanggan baru' }
+    }
+    let disc = v.kind === 'percent' ? Math.floor(base * v.value / 100) : v.value
+    if (v.kind === 'percent' && v.max_discount) disc = Math.min(disc, v.max_discount)
+    disc = Math.min(disc, base)
+    return { ok: true, code: v.code, label: v.description, normal, subtotal: base, discount: disc, total: base - disc }
   }
   const ownPage = (db: DemoDB, id: string) => {
     const p = db.pages.find((x) => x.id === id)
@@ -396,24 +430,35 @@ export function demoApi(): Api {
       return db.events.filter((e) => mine.has(e.page_id) && new Date(e.created_at).getTime() >= since)
     },
 
-    async createInvoice(plan, months, gateway: 'manual' | 'midtrans' = 'manual') {
+    async createInvoice(plan, months, gateway: 'manual' | 'midtrans' = 'manual', voucher?: string) {
       const db = load(); const u = mustMe(db)
-      const pl = db.plans.find((x) => x.id === plan && x.active && x.price > 0)
-      if (!pl) throw new Error('Paket tidak tersedia')
       if (db.invoices.some((i) => i.user_id === u.id && i.status === 'unpaid')) throw new Error('Masih ada tagihan yang belum dibayar.')
+      const q = quote(db, voucher, plan, months, u.id)
+      if (!q.ok) throw new Error(q.message)
+      let amount = q.total!
+      if (gateway === 'manual' && amount > 0) amount += Math.floor(Math.random() * 999) + 1
       const inv: Invoice = {
-        id: uuid(), number: `INV-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
-        user_id: u.id, email: u.email, plan, months, amount: priceFor(pl, months) + (gateway === 'manual' ? Math.floor(Math.random() * 999) + 1 : 0), gateway,
+        id: uuid(), number: `INV-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+        user_id: u.id, email: u.email, plan, months, amount, gateway, subtotal: q.subtotal, discount: q.discount ?? 0, voucher_code: q.code ?? null,
         status: 'unpaid', created_at: now(), paid_at: null,
       }
-      db.invoices.unshift(inv); save(db); return inv
+      db.invoices.unshift(inv)
+      if (amount === 0) {
+        inv.status = 'paid'; inv.paid_at = now()
+        const base = Math.max(Date.now(), u.plan_until ? new Date(u.plan_until).getTime() : 0)
+        u.plan = plan; u.plan_until = new Date(base + 30 * months * 864e5).toISOString()
+        log(db, 'invoice.paid', `${inv.number} · ${u.email} · voucher ${inv.voucher_code}`)
+      }
+      save(db); emit(); return structuredClone(inv)
     },
+    async checkVoucher(code, plan, months) { const db = load(); return quote(db, code, plan, months, db.session) },
     async listMyInvoices() { const db = load(); return db.invoices.filter((i) => i.user_id === db.session) },
-    async startGatewayPayment(plan, months) {
+    async startGatewayPayment(plan, months, voucher) {
       const db = load(); const u = mustMe(db)
       db.invoices.filter((i) => i.user_id === u.id && i.status === 'unpaid').forEach((i) => { i.status = 'cancelled' })
       save(db)
-      const inv = await this.createInvoice(plan, months, 'midtrans')
+      const inv = await this.createInvoice(plan, months, 'midtrans', voucher)
+      if (inv.status === 'paid') return { paid: true, number: inv.number }
       const url = `${location.origin}${location.pathname}#/simulasi-bayar/${inv.number}`
       const d2 = load(); const i2 = d2.invoices.find((x) => x.id === inv.id); if (i2) i2.payment_url = url; save(d2)
       return { redirect_url: url, number: inv.number }
@@ -466,7 +511,8 @@ export function demoApi(): Api {
       const db = load(); requireAdmin(db)
       if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(plan.id)) throw new Error('ID paket hanya huruf kecil, angka, dan tanda hubung (2–31 karakter).')
       const next = structuredClone(plan)
-      if (next.id === 'free') { next.price = 0; next.active = true }
+      if (next.id === 'free') { next.price = 0; next.active = true; next.promo_price = null }
+      if (next.promo_price != null && next.promo_price >= next.price) next.promo_price = null
       if (isNew) {
         if (db.plans.some((p) => p.id === next.id)) throw new Error('ID paket sudah dipakai.')
         db.plans.push(next); log(db, 'plan.create', `${next.id} · ${next.name} · Rp${next.price}`)
@@ -475,6 +521,28 @@ export function demoApi(): Api {
         db.plans[i] = next; log(db, 'plan.update', `${next.id} · ${next.name} · Rp${next.price}`)
       }
       save(db); emit()
+    },
+    async adminListVouchers() { const db = load(); requireAdmin(db); return structuredClone(db.vouchers) },
+    async adminSaveVoucher(v, isNew) {
+      const db = load(); requireAdmin(db)
+      const code = v.code.trim().toUpperCase()
+      if (!/^[A-Z0-9][A-Z0-9_-]{2,29}$/.test(code)) throw new Error('Kode promo: 3–30 karakter huruf besar, angka, - atau _.')
+      if (v.kind === 'percent' && v.value > 100) throw new Error('Persentase maksimal 100%.')
+      if (v.value <= 0) throw new Error('Nilai potongan harus lebih dari 0.')
+      const next = { ...structuredClone(v), code }
+      if (isNew) {
+        if (db.vouchers.some((x) => x.code === code)) throw new Error('Kode promo sudah ada.')
+        db.vouchers.unshift({ ...next, id: uuid(), created_at: now() }); log(db, 'voucher.insert', code)
+      } else {
+        const i = db.vouchers.findIndex((x) => x.id === v.id); if (i < 0) throw new Error('Voucher tidak ditemukan')
+        if (db.vouchers.some((x) => x.code === code && x.id !== v.id)) throw new Error('Kode promo sudah ada.')
+        db.vouchers[i] = next; log(db, 'voucher.update', code)
+      }
+      save(db)
+    },
+    async adminDeleteVoucher(id) {
+      const db = load(); requireAdmin(db); const v = db.vouchers.find((x) => x.id === id)
+      db.vouchers = db.vouchers.filter((x) => x.id !== id); if (v) log(db, 'voucher.delete', v.code); save(db)
     },
     async adminDeletePlan(id) {
       const db = load(); requireAdmin(db)

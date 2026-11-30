@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Check, CheckCircle2, Copy, CreditCard, ExternalLink, Landmark, Loader2, QrCode, ShieldCheck, Wallet } from 'lucide-react'
+import { Check, CheckCircle2, Copy, CreditCard, ExternalLink, Landmark, Loader2, QrCode, ShieldCheck, Ticket, Wallet, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { planBullets, usePlans } from '../lib/plans'
-import { ADMIN_WA, APP_NAME, BANK, priceFor, rupiah } from '../config'
-import type { Invoice, PlanId } from '../types'
+import { ADMIN_WA, APP_NAME, BANK, normalPriceFor, priceFor, promoActive, rupiah } from '../config'
+import type { Invoice, PlanId, VoucherQuote } from '../types'
 
 const STATUS = {
   unpaid: ['Belum dibayar', 'bg-amber-100 text-amber-800'],
@@ -35,6 +35,27 @@ export default function Billing() {
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const polls = useRef(0)
+  // kode promo: dari tautan (?kode=) atau tersimpan dari landing page
+  const initialCode = (params.get('kode') || (() => { try { return localStorage.getItem('lk-voucher') ?? '' } catch { return '' } })()).toUpperCase()
+  const [codeInput, setCodeInput] = useState(initialCode)
+  const [code, setCode] = useState(initialCode)
+  const [quotes, setQuotes] = useState<Record<string, VoucherQuote>>({})
+  const [freeActivated, setFreeActivated] = useState(false)
+
+  useEffect(() => {
+    if (!code) { setQuotes({}); return }
+    let alive = true
+    Promise.all(visible.filter((p) => p.price > 0).map(async (p) => [p.id, await api.checkVoucher(code, p.id, months).catch((e) => ({ ok: false, message: (e as Error).message }))] as const))
+      .then((list) => { if (alive) setQuotes(Object.fromEntries(list)) })
+    return () => { alive = false }
+  }, [code, months, visible.map((p) => p.id + p.price + (p.promo_price ?? '')).join()]) // eslint-disable-line react-hooks/exhaustive-deps
+  const anyValid = Object.values(quotes).some((q) => q.ok)
+  const firstError = Object.values(quotes).find((q) => !q.ok)?.message
+  function applyCode() {
+    const c = codeInput.trim().toUpperCase(); setCode(c)
+    try { if (c) localStorage.setItem('lk-voucher', c); else localStorage.removeItem('lk-voucher') } catch { /* abaikan */ }
+  }
+  function clearCode() { setCode(''); setCodeInput(''); try { localStorage.removeItem('lk-voucher') } catch { /* abaikan */ } }
 
   const load = () => api.listMyInvoices().then((list) => { setInvoices(list); return list })
   useEffect(() => { load() }, [])
@@ -62,13 +83,17 @@ export default function Billing() {
 
   async function choose(plan: PlanId) {
     setErr(''); setBusy(plan)
+    const voucher = code && quotes[plan]?.ok ? code : undefined
     try {
       if (method === 'gateway') {
-        const { redirect_url } = await api.startGatewayPayment(plan, months)
-        location.href = redirect_url
-        return
+        const res = await api.startGatewayPayment(plan, months, voucher)
+        if (res.redirect_url) { location.href = res.redirect_url; return }
+        if (res.paid) { setFreeActivated(true); clearCode(); await Promise.all([load(), refresh()]) }
+      } else {
+        const inv = await api.createInvoice(plan, months, 'manual', voucher)
+        if (inv.status === 'paid') { setFreeActivated(true); clearCode(); await refresh() }
+        await load()
       }
-      await api.createInvoice(plan, months, 'manual'); await load()
     } catch (e) { setErr((e as Error).message) }
     setBusy(null)
   }
@@ -81,6 +106,14 @@ export default function Billing() {
         Paket aktif: <b>{currentPlan.name}</b>
         {currentPlan.price > 0 && profile?.plan_until && <> · berlaku sampai {new Date(profile.plan_until).toLocaleDateString('id-ID', { dateStyle: 'long' })}</>}
       </p>
+
+      {freeActivated && (
+        <div className="card mb-6 flex items-start gap-3 border-emerald-300 bg-emerald-50 p-5">
+          <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
+          <div className="flex-1"><div className="font-bold">Kode promo berhasil — paket {currentPlan.name} aktif tanpa biaya!</div><p className="text-sm text-neutral-600">Selamat menikmati semua fiturnya.</p></div>
+          <button onClick={() => setFreeActivated(false)} className="btn-ghost px-2 text-xs">Tutup</button>
+        </div>
+      )}
 
       {returned && (
         <div className={`card mb-6 flex items-start gap-3 p-5 ${confirmed ? 'border-emerald-300 bg-emerald-50' : 'border-neutral-300'}`}>
@@ -154,13 +187,50 @@ export default function Billing() {
           <span className="ml-auto">Paket aktif otomatis setelah bayar</span>
         </div>
       )}
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-white p-3 ring-1 ring-neutral-200">
+        <Ticket className="h-4 w-4 text-neutral-500" />
+        <span className="text-sm font-semibold">Kode promo</span>
+        {code && anyValid ? (
+          <span className="inline-flex items-center gap-2 rounded-md bg-emerald-50 px-2 py-1 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200">
+            <span className="font-mono tracking-wider">{code}</span>
+            {Object.values(quotes).find((q) => q.ok)?.label && <span className="font-normal">· {Object.values(quotes).find((q) => q.ok)?.label}</span>}
+            <button onClick={clearCode} title="Hapus kode"><X className="h-3.5 w-3.5" /></button>
+          </span>
+        ) : (
+          <form onSubmit={(e) => { e.preventDefault(); applyCode() }} className="flex flex-1 gap-2">
+            <input className="input max-w-[14rem] py-1.5 font-mono uppercase tracking-wider" placeholder="Masukkan kode" value={codeInput} onChange={(e) => setCodeInput(e.target.value.toUpperCase())} />
+            <button className="btn-outline py-1.5">Pakai</button>
+          </form>
+        )}
+        {code && !anyValid && firstError && <span className="text-sm text-red-600">{firstError}</span>}
+      </div>
       {err && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-600">{err}</p>}
 
       <div className={`grid gap-4 sm:grid-cols-2 ${visible.length >= 4 ? 'xl:grid-cols-4' : 'lg:grid-cols-3'}`}>
         {visible.map((p) => (
           <div key={p.id} className={`card flex flex-col p-5 ${current === p.id ? 'ring-2 ring-neutral-900' : ''}`}>
-            <div className="flex items-center justify-between"><h3 className="font-bold">{p.name}</h3>{current === p.id && <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-semibold text-neutral-900">Aktif</span>}</div>
-            <div className="mt-2"><span className="text-2xl font-extrabold">{rupiah(priceFor(p, months))}</span>{p.price > 0 && <span className="text-sm text-neutral-500">/{months === 12 ? 'tahun' : 'bulan'}</span>}</div>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold">{p.name}</h3>
+              <div className="flex gap-1">
+                {promoActive(p) && <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold text-white">{p.promo_label || 'Promo'}</span>}
+                {current === p.id && <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-semibold text-neutral-900">Aktif</span>}
+              </div>
+            </div>
+            {(() => {
+              const q = quotes[p.id]
+              const withVoucher = q?.ok && (q.discount ?? 0) > 0
+              const final = withVoucher ? q!.total! : priceFor(p, months)
+              const struck = promoActive(p) ? normalPriceFor(p, months) : withVoucher ? priceFor(p, months) : null
+              return (
+                <div className="mt-2">
+                  {struck != null && struck > final && <div className="text-sm text-neutral-400 line-through">{rupiah(struck)}</div>}
+                  <span className="text-2xl font-extrabold">{rupiah(final)}</span>{p.price > 0 && <span className="text-sm text-neutral-500">/{months === 12 ? 'tahun' : 'bulan'}</span>}
+                  {withVoucher && <div className="mt-1 text-xs font-semibold text-emerald-700">Hemat {rupiah(q!.discount!)} dengan {code}</div>}
+                  {code && q && !q.ok && p.price > 0 && <div className="mt-1 text-xs text-neutral-400">{q.message}</div>}
+                  {promoActive(p) && p.promo_until && <div className="mt-1 text-xs text-red-600">Promo berakhir {new Date(p.promo_until).toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}</div>}
+                </div>
+              )
+            })()}
             <ul className="my-4 flex-1 space-y-1.5 text-sm">{planBullets(p).map((f) => <li key={f} className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-neutral-900" />{f}</li>)}</ul>
             {p.price > 0 && (
               <button disabled={(method === 'manual' && !!unpaid) || !!busy} onClick={() => choose(p.id)} className={current === p.id ? 'btn-outline' : 'btn-primary'}>
@@ -179,7 +249,7 @@ export default function Billing() {
               <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
                 <div>
                   <div className="font-semibold">{i.number}</div>
-                  <div className="text-xs text-neutral-500">Paket {get(i.plan).name} · {i.months} bulan · {i.gateway === 'midtrans' ? 'Midtrans' : 'Transfer manual'} · {new Date(i.created_at).toLocaleDateString('id-ID')}</div>
+                  <div className="text-xs text-neutral-500">Paket {get(i.plan).name} · {i.months} bulan · {i.gateway === 'midtrans' ? 'Midtrans' : 'Transfer manual'}{i.voucher_code ? ` · ${i.voucher_code} (−${rupiah(i.discount ?? 0)})` : ''} · {new Date(i.created_at).toLocaleDateString('id-ID')}</div>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="tabular-nums">{rupiah(i.amount)}</span>

@@ -1,10 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api } from './types'
-import type { AuditLog, Plan, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage } from '../../types'
+import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage } from '../../types'
 import { compressImage } from './util'
 import { PAYMENT_GATEWAY } from '../../config'
 
 function translate(msg: string) {
+  if (/duplicate key.*vouchers_code/i.test(msg)) return 'Kode promo sudah ada.'
+  if (/vouchers_code_check/i.test(msg)) return 'Kode promo: 3–30 karakter huruf besar, angka, - atau _.'
   if (/duplicate key.*plans_pkey/i.test(msg)) return 'ID paket sudah dipakai.'
   if (/plans_id_check/i.test(msg)) return 'ID paket hanya huruf kecil, angka, dan tanda hubung (2–31 karakter).'
   if (/duplicate key.*(collections|entries)/i.test(msg)) return 'Slug sudah dipakai di koleksi ini.'
@@ -145,19 +147,22 @@ export function supabaseApi(sb: SupabaseClient): Api {
         .eq('owner_id', await me()).gte('created_at', since).order('created_at', { ascending: false }).limit(50000))
     },
 
-    async createInvoice(p_plan, p_months, p_gateway = 'manual') { return must<Invoice>(await sb.rpc('create_invoice', { p_plan, p_months, p_gateway })) },
+    async createInvoice(p_plan, p_months, p_gateway = 'manual', voucher) {
+      return must<Invoice>(await sb.rpc('create_invoice', { p_plan, p_months, p_gateway, p_voucher: voucher?.trim() || null }))
+    },
+    async checkVoucher(p_code, p_plan, p_months) { return must<VoucherQuote>(await sb.rpc('check_voucher', { p_code, p_plan, p_months })) },
     async listMyInvoices() {
       return must<Invoice[]>(await sb.from('invoices').select('*').eq('user_id', await me()).order('created_at', { ascending: false }))
     },
-    async startGatewayPayment(plan, months) {
-      const { data, error } = await sb.functions.invoke('midtrans-create', { body: { plan, months } })
+    async startGatewayPayment(plan, months, voucher) {
+      const { data, error } = await sb.functions.invoke('midtrans-create', { body: { plan, months, voucher: voucher?.trim() || null } })
       if (error) {
         let msg = error.message
         try { const b = await (error as { context?: Response }).context?.json(); if (b?.error) msg = b.error } catch { /* abaikan */ }
         throw new Error(msg)
       }
-      if (!data?.redirect_url) throw new Error('Gagal membuat pembayaran')
-      return data as { redirect_url: string; number: string }
+      if (!data?.redirect_url && !data?.paid) throw new Error('Gagal membuat pembayaran')
+      return data as { redirect_url?: string; number: string; paid?: boolean }
     },
     async cancelInvoice(id) { must(await sb.rpc('cancel_my_invoice', { p_invoice: id })) },
 
@@ -173,6 +178,13 @@ export function supabaseApi(sb: SupabaseClient): Api {
       if (isNew) must(await sb.from('plans').insert(plan))
       else must(await sb.from('plans').update(rest).eq('id', id))
     },
+    async adminListVouchers() { return must<Voucher[]>(await sb.from('vouchers').select('*').order('created_at', { ascending: false })) },
+    async adminSaveVoucher(v, isNew) {
+      const { id, created_at: _c, ...rest } = v
+      if (isNew) must(await sb.from('vouchers').insert(rest))
+      else must(await sb.from('vouchers').update(rest).eq('id', id))
+    },
+    async adminDeleteVoucher(id) { must(await sb.from('vouchers').delete().eq('id', id)) },
     async adminDeletePlan(id) { must(await sb.from('plans').delete().eq('id', id)) },
     async adminListAudit() { return must<AuditLog[]>(await sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(300)) },
   }

@@ -151,6 +151,40 @@ export interface Plan {
   custom_css: boolean
   schedule: boolean
   features: string[]
+  /** Harga promo per bulan (null = tidak ada promo) */
+  promo_price: number | null
+  promo_label: string
+  promo_until: string | null
+}
+
+export interface Voucher {
+  id: string
+  code: string
+  description: string
+  kind: 'percent' | 'fixed'
+  value: number
+  max_discount: number | null
+  /** Kosong = semua paket berbayar */
+  plans: string[]
+  period: 'any' | 'monthly' | 'yearly'
+  starts_at: string | null
+  ends_at: string | null
+  max_uses: number | null
+  per_user: number
+  new_customers_only: boolean
+  active: boolean
+  created_at: string
+}
+
+export interface VoucherQuote {
+  ok: boolean
+  message?: string
+  code?: string
+  label?: string
+  normal?: number
+  subtotal?: number
+  discount?: number
+  total?: number
 }
 
 export interface Profile {
@@ -207,6 +241,9 @@ export interface Invoice {
   amount: number
   status: 'unpaid' | 'paid' | 'cancelled'
   gateway?: 'manual' | 'midtrans'
+  subtotal?: number | null
+  discount?: number
+  voucher_code?: string | null
   payment_url?: string | null
   gateway_status?: string | null
   created_at: string

@@ -15,10 +15,11 @@ Deno.serve(async (req) => {
   const authHeader = req.headers.get('Authorization')
   if (!authHeader) return json({ error: 'Silakan masuk dulu.' }, 401)
 
-  let body: { plan?: string; months?: number }
+  let body: { plan?: string; months?: number; voucher?: string | null }
   try { body = await req.json() } catch { return json({ error: 'Permintaan tidak valid' }, 400) }
   const plan = String(body.plan ?? '')
   const months = Number(body.months) === 12 ? 12 : 1
+  const voucher = String(body.voucher ?? '').trim().toUpperCase() || null
 
   // klien atas nama pengguna (agar auth.uid() di database terisi) & klien service role
   const userDb = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } } })
@@ -31,21 +32,23 @@ Deno.serve(async (req) => {
   const { data: open } = await adminDb.from('invoices').select('*').eq('user_id', user.id).eq('status', 'unpaid')
   for (const inv of open ?? []) {
     const fresh = Date.now() - new Date(inv.created_at).getTime() < 23 * 3600 * 1000
-    if (inv.gateway === 'midtrans' && inv.payment_url && inv.plan === plan && inv.months === months && fresh) {
+    if (inv.gateway === 'midtrans' && inv.payment_url && inv.plan === plan && inv.months === months && (inv.voucher_code ?? null) === voucher && fresh) {
       return json({ redirect_url: inv.payment_url, number: inv.number, reused: true })
     }
     await adminDb.from('invoices').update({ status: 'cancelled' }).eq('id', inv.id)
   }
 
-  // Harga dihitung di database dari tabel plans
-  const { data: inv, error } = await userDb.rpc('create_invoice', { p_plan: plan, p_months: months, p_gateway: 'midtrans' })
+  // Harga, promo, dan voucher dihitung di database
+  const { data: inv, error } = await userDb.rpc('create_invoice', { p_plan: plan, p_months: months, p_gateway: 'midtrans', p_voucher: voucher })
   if (error || !inv) return json({ error: error?.message ?? 'Gagal membuat tagihan' }, 400)
+  // Voucher 100%: tagihan langsung lunas, tidak perlu ke Midtrans
+  if (inv.status === 'paid') return json({ paid: true, number: inv.number })
 
   const [{ data: profile }, { data: planRow }] = await Promise.all([
     adminDb.from('profiles').select('full_name, email').eq('id', user.id).single(),
     adminDb.from('plans').select('name').eq('id', plan).single(),
   ])
-  const itemName = `LandingKit ${planRow?.name ?? plan} ${months === 12 ? '12 bulan' : '1 bulan'}`.slice(0, 50)
+  const itemName = `LandingKit ${planRow?.name ?? plan} ${months === 12 ? '12 bulan' : '1 bulan'}${inv.voucher_code ? ` (${inv.voucher_code})` : ''}`.slice(0, 50)
 
   const snapReq = {
     transaction_details: { order_id: inv.number, gross_amount: inv.amount },

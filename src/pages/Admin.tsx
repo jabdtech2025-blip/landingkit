@@ -6,10 +6,11 @@ import { useAuth } from '../lib/auth'
 import { rupiah } from '../config'
 import { usePlans } from '../lib/plans'
 import PlansManager from './admin/PlansManager'
+import VouchersManager from './admin/VouchersManager'
 import { publicUrl } from '../lib/urls'
 import type { AuditLog, Invoice, Page, PlanId, Profile } from '../types'
 
-type Tab = 'invoices' | 'plans' | 'users' | 'pages' | 'settings' | 'audit'
+type Tab = 'invoices' | 'plans' | 'vouchers' | 'users' | 'pages' | 'settings' | 'audit'
 const dt = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
 export default function Admin() {
@@ -43,7 +44,7 @@ export default function Admin() {
   const revenueMonth = invoices.filter((i) => i.status === 'paid' && i.paid_at?.startsWith(month)).reduce((a, i) => a + i.amount, 0)
   const ql = q.toLowerCase()
 
-  const TABS: [Tab, string][] = [['invoices', `Tagihan (${pending.length})`], ['plans', `Paket (${allPlans.length})`], ['users', `Pengguna (${users.length})`], ['pages', `Halaman (${pages.length})`], ['settings', 'Pengaturan'], ['audit', 'Log aktivitas']]
+  const TABS: [Tab, string][] = [['invoices', `Tagihan (${pending.length})`], ['plans', `Paket (${allPlans.length})`], ['vouchers', 'Voucher'], ['users', `Pengguna (${users.length})`], ['pages', `Halaman (${pages.length})`], ['settings', 'Pengaturan'], ['audit', 'Log aktivitas']]
 
   return (
     <div>
@@ -73,7 +74,7 @@ export default function Admin() {
             <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
               <div>
                 <div className="font-semibold">{i.number} · <span className="tabular-nums">{rupiah(i.amount)}</span> <span className="ml-1 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600">{i.gateway === 'midtrans' ? `Midtrans${i.gateway_status ? ' · ' + i.gateway_status : ''}` : 'Manual'}</span></div>
-                <div className="text-xs text-neutral-500">{i.email} · {getPlan(i.plan).name} {i.months} bln · {dt(i.created_at)}</div>
+                <div className="text-xs text-neutral-500">{i.email} · {getPlan(i.plan).name} {i.months} bln{i.voucher_code ? ` · voucher ${i.voucher_code} (−${rupiah(i.discount ?? 0)})` : ''} · {dt(i.created_at)}</div>
               </div>
               {i.status === 'unpaid' ? (
                 <div className="flex gap-2">
@@ -87,6 +88,7 @@ export default function Admin() {
       )}
 
       {tab === 'plans' && <PlansManager users={users} />}
+      {tab === 'vouchers' && <VouchersManager invoices={invoices} />}
 
       {tab === 'users' && (
         <div className="card overflow-x-auto">

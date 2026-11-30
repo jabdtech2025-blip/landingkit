@@ -61,6 +61,11 @@ create table if not exists public.plans (
   updated_at timestamptz not null default now()
 );
 
+-- v7: promo per paket
+alter table public.plans add column if not exists promo_price int check (promo_price >= 0);
+alter table public.plans add column if not exists promo_label text not null default '';
+alter table public.plans add column if not exists promo_until timestamptz;
+
 insert into public.plans (id, name, tagline, price, sort, highlight, pages, collections, entries, versions, badge, custom_domain, csv, sources, integrations, custom_css, schedule, features) values
   ('free', 'Gratis', 'Untuk mencoba & usaha baru', 0, 0, false, 1, 1, 20, 3, true, false, false, false, false, false, false,
     array['1 landing page','Subdomain gratis','Form leads + CRM','Analitik dasar','1 koleksi konten (20 entri)','Riwayat 3 versi','Badge "Dibuat dengan LandingKit"']),
@@ -119,7 +124,8 @@ begin
     if auth.uid() is not null then perform public.log_action('plan.delete', old.id); end if;
     return old;
   end if;
-  if new.id = 'free' then new.price := 0; new.active := true; end if;
+  if new.id = 'free' then new.price := 0; new.active := true; new.promo_price := null; end if;
+  if new.promo_price is not null and new.promo_price >= new.price then new.promo_price := null; end if;
   if tg_op = 'UPDATE' and new.id <> old.id then raise exception 'ID paket tidak bisa diubah'; end if;
   new.updated_at := now();
   if auth.uid() is not null then
@@ -405,6 +411,10 @@ alter table public.invoices add column if not exists gateway text not null defau
 alter table public.invoices add column if not exists payment_url text;
 alter table public.invoices add column if not exists gateway_status text;
 alter table public.invoices add column if not exists gateway_payload jsonb;
+-- v7: voucher
+alter table public.invoices add column if not exists subtotal int;
+alter table public.invoices add column if not exists discount int not null default 0;
+alter table public.invoices add column if not exists voucher_code text;
 alter table public.invoices drop constraint if exists invoices_plan_check;
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'invoices_plan_fkey') then
@@ -416,26 +426,127 @@ drop policy if exists "lihat invoice" on public.invoices;
 create policy "lihat invoice" on public.invoices for select using (user_id = auth.uid() or public.is_admin());
 
 -- Harga dihitung di server (tidak bisa dimanipulasi klien) + kode unik 1–999
-drop function if exists public.create_invoice(text, int);
--- p_gateway: 'manual' (transfer + kode unik) atau 'midtrans' (nominal pas, dibayar lewat Midtrans)
-create or replace function public.create_invoice(p_plan text, p_months int, p_gateway text default 'manual')
-returns json language plpgsql security definer set search_path = public as $$
+-- ---------- PROMO & VOUCHER ----------
+/* Harga bulanan yang berlaku sekarang (promo aktif atau harga normal) */
+create or replace function public.plan_current_price(pl public.plans)
+returns int language sql stable as $$
+  select case when pl.promo_price is not null and pl.promo_price < pl.price
+              and (pl.promo_until is null or pl.promo_until > now())
+         then pl.promo_price else pl.price end
+$$;
+
+create table if not exists public.vouchers (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique check (code ~ '^[A-Z0-9][A-Z0-9_-]{2,29}$'),
+  description text not null default '',
+  kind text not null default 'percent' check (kind in ('percent', 'fixed')),
+  value int not null check (value > 0),
+  max_discount int check (max_discount > 0),
+  plans text[] not null default '{}',          -- kosong = semua paket berbayar
+  period text not null default 'any' check (period in ('any', 'monthly', 'yearly')),
+  starts_at timestamptz,
+  ends_at timestamptz,
+  max_uses int check (max_uses > 0),           -- kosong = tanpa batas
+  per_user int not null default 1 check (per_user > 0),
+  new_customers_only boolean not null default false,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  check (kind <> 'percent' or value <= 100)
+);
+alter table public.vouchers enable row level security;
+drop policy if exists "admin kelola voucher" on public.vouchers;
+create policy "admin kelola voucher" on public.vouchers for all using (public.is_admin()) with check (public.is_admin());
+
+create or replace function public.log_voucher_change()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null then
+    perform public.log_action('voucher.' || lower(tg_op), coalesce(new.code, old.code));
+  end if;
+  return coalesce(new, old);
+end $$;
+drop trigger if exists vouchers_log on public.vouchers;
+create trigger vouchers_log after insert or update or delete on public.vouchers
+for each row execute function public.log_voucher_change();
+
+/* Hitung harga + potongan voucher untuk pengguna tertentu (dipakai check_voucher & create_invoice) */
+create or replace function public.voucher_quote(p_code text, p_plan text, p_months int, p_user uuid)
+returns json language plpgsql stable security definer set search_path = public as $$
 declare
-  pl public.plans; total int; inv public.invoices;
+  pl public.plans; v public.vouchers; v_code text := upper(trim(coalesce(p_code, '')));
+  base int; normal int; disc int := 0; used int;
 begin
   select * into pl from public.plans where id = p_plan and active and price > 0;
-  if auth.uid() is null or pl.id is null or p_months not in (1, 12) or p_gateway not in ('manual', 'midtrans') then
-    raise exception 'Paket tidak tersedia';
+  if pl.id is null or p_months not in (1, 12) then return json_build_object('ok', false, 'message', 'Paket tidak tersedia'); end if;
+  base := public.plan_current_price(pl) * (case when p_months = 12 then pl.yearly_months else 1 end);
+  normal := pl.price * (case when p_months = 12 then pl.yearly_months else 1 end);
+  if v_code = '' then
+    return json_build_object('ok', true, 'normal', normal, 'subtotal', base, 'discount', 0, 'total', base);
   end if;
+  select * into v from public.vouchers where code = v_code;
+  if v.id is null or not v.active then return json_build_object('ok', false, 'message', 'Kode promo tidak ditemukan'); end if;
+  if v.starts_at is not null and v.starts_at > now() then return json_build_object('ok', false, 'message', 'Kode promo belum berlaku'); end if;
+  if v.ends_at is not null and v.ends_at < now() then return json_build_object('ok', false, 'message', 'Kode promo sudah berakhir'); end if;
+  if cardinality(v.plans) > 0 and not (p_plan = any (v.plans)) then
+    return json_build_object('ok', false, 'message', 'Kode promo tidak berlaku untuk paket ' || pl.name);
+  end if;
+  if v.period = 'monthly' and p_months <> 1 then return json_build_object('ok', false, 'message', 'Kode promo hanya untuk langganan bulanan'); end if;
+  if v.period = 'yearly' and p_months <> 12 then return json_build_object('ok', false, 'message', 'Kode promo hanya untuk langganan tahunan'); end if;
+  if v.max_uses is not null then
+    select count(*) into used from public.invoices i where i.voucher_code = v.code and i.status in ('unpaid', 'paid');
+    if used >= v.max_uses then return json_build_object('ok', false, 'message', 'Kuota kode promo sudah habis'); end if;
+  end if;
+  if p_user is not null then
+    select count(*) into used from public.invoices i where i.voucher_code = v.code and i.user_id = p_user and i.status in ('unpaid', 'paid');
+    if used >= v.per_user then return json_build_object('ok', false, 'message', 'Kode promo sudah Anda gunakan'); end if;
+    if v.new_customers_only and exists (select 1 from public.invoices i where i.user_id = p_user and i.status = 'paid') then
+      return json_build_object('ok', false, 'message', 'Kode promo khusus pelanggan baru');
+    end if;
+  end if;
+  if v.kind = 'percent' then
+    disc := floor(base * v.value / 100.0)::int;
+    if v.max_discount is not null then disc := least(disc, v.max_discount); end if;
+  else
+    disc := v.value;
+  end if;
+  disc := least(disc, base);
+  return json_build_object('ok', true, 'code', v.code, 'label', v.description,
+    'normal', normal, 'subtotal', base, 'discount', disc, 'total', base - disc);
+end $$;
+
+/* Pratinjau kode promo dari halaman tagihan */
+create or replace function public.check_voucher(p_code text, p_plan text, p_months int)
+returns json language sql stable security definer set search_path = public as $$
+  select public.voucher_quote(p_code, p_plan, p_months, auth.uid())
+$$;
+
+drop function if exists public.create_invoice(text, int);
+drop function if exists public.create_invoice(text, int, text);
+-- p_gateway: 'manual' (transfer + kode unik) atau 'midtrans' (nominal pas). p_voucher: kode promo (opsional)
+create or replace function public.create_invoice(p_plan text, p_months int, p_gateway text default 'manual', p_voucher text default null)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  q json; total int; inv public.invoices;
+begin
+  if auth.uid() is null or p_gateway not in ('manual', 'midtrans') then raise exception 'Paket tidak tersedia'; end if;
   if exists (select 1 from public.invoices where user_id = auth.uid() and status = 'unpaid') then
     raise exception 'Masih ada tagihan yang belum dibayar.';
   end if;
-  total := pl.price * (case when p_months = 12 then pl.yearly_months else 1 end);
-  if p_gateway = 'manual' then total := total + (floor(random() * 999) + 1)::int; end if;
-  insert into public.invoices (number, user_id, email, plan, months, amount, gateway)
+  q := public.voucher_quote(p_voucher, p_plan, p_months, auth.uid());
+  if not (q->>'ok')::boolean then raise exception '%', q->>'message'; end if;
+  total := (q->>'total')::int;
+  if p_gateway = 'manual' and total > 0 then total := total + (floor(random() * 999) + 1)::int; end if;
+  insert into public.invoices (number, user_id, email, plan, months, amount, gateway, subtotal, discount, voucher_code)
   values ('INV-' || to_char(now(), 'YYMMDD') || '-' || upper(substr(md5(random()::text), 1, 6)),
-          auth.uid(), (select email from public.profiles where id = auth.uid()), p_plan, p_months, total, p_gateway)
+          auth.uid(), (select email from public.profiles where id = auth.uid()), p_plan, p_months, total, p_gateway,
+          (q->>'subtotal')::int, (q->>'discount')::int, q->>'code')
   returning * into inv;
+  -- voucher 100%: langsung lunas & paket aktif
+  if total = 0 then
+    update public.invoices set status = 'paid', paid_at = now() where id = inv.id returning * into inv;
+    perform public.activate_invoice_plan(inv);
+    perform public.log_action('invoice.paid', inv.number || ' · ' || inv.email || ' · voucher ' || coalesce(inv.voucher_code, ''));
+  end if;
   return to_json(inv);
 end $$;
 
@@ -545,6 +656,9 @@ revoke execute on function public.log_action(text, text) from anon, authenticate
 revoke execute on function public.gateway_settle(text, text, text, numeric, jsonb) from anon, authenticated, public;
 revoke execute on function public.gateway_attach(uuid, text) from anon, authenticated, public;
 revoke execute on function public.activate_invoice_plan(public.invoices) from anon, authenticated, public;
+revoke execute on function public.voucher_quote(text, text, int, uuid) from anon, authenticated, public;
+revoke execute on function public.check_voucher(text, text, int) from anon, public;
+grant execute on function public.check_voucher(text, text, int) to authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant execute on function public.gateway_settle(text, text, text, numeric, jsonb) to service_role;

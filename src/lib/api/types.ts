@@ -1,6 +1,6 @@
 import type {
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
-  AuditLog, Invoice, Plan, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage,
+  AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage,
 } from '../../types'
 
 export type PagePatch = Partial<Pick<Page, 'title' | 'slug' | 'content' | 'custom_domain' | 'webhook_url'>>
@@ -59,11 +59,12 @@ export interface Api {
   deleteLead(id: string): Promise<void>
   listEvents(sinceDays: number): Promise<PageEvent[]>
   // billing
-  createInvoice(plan: PlanId, months: 1 | 12, gateway?: 'manual' | 'midtrans'): Promise<Invoice>
+  createInvoice(plan: PlanId, months: 1 | 12, gateway?: 'manual' | 'midtrans', voucher?: string): Promise<Invoice>
+  checkVoucher(code: string, plan: PlanId, months: 1 | 12): Promise<VoucherQuote>
   listMyInvoices(): Promise<Invoice[]>
   cancelInvoice(id: string): Promise<void>
   /** Buat transaksi payment gateway, kembalikan URL halaman bayar */
-  startGatewayPayment(plan: PlanId, months: 1 | 12): Promise<{ redirect_url: string; number: string }>
+  startGatewayPayment(plan: PlanId, months: 1 | 12, voucher?: string): Promise<{ redirect_url?: string; number: string; paid?: boolean }>
   /** Hanya demo: simulasi pembayaran berhasil */
   demoSettle?(number: string): Promise<void>
   gatewayEnabled: boolean
@@ -78,4 +79,7 @@ export interface Api {
   adminListAudit(): Promise<AuditLog[]>
   adminSavePlan(plan: Plan, isNew: boolean): Promise<void>
   adminDeletePlan(id: string): Promise<void>
+  adminListVouchers(): Promise<Voucher[]>
+  adminSaveVoucher(v: Voucher, isNew: boolean): Promise<void>
+  adminDeleteVoucher(id: string): Promise<void>
 }
