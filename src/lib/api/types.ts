@@ -1,0 +1,76 @@
+import type {
+  Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
+  AuditLog, Invoice, Plan, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage,
+} from '../../types'
+
+export type PagePatch = Partial<Pick<Page, 'title' | 'slug' | 'content' | 'custom_domain' | 'webhook_url'>>
+
+export interface Api {
+  demo: boolean
+  // auth
+  currentUserId(): Promise<string | null>
+  onAuthChange(cb: () => void): () => void
+  signUp(email: string, password: string, fullName: string): Promise<void>
+  signIn(email: string, password: string): Promise<void>
+  signOut(): Promise<void>
+  getProfile(): Promise<Profile | null>
+  updateProfile(patch: Partial<Pick<Profile, 'full_name'>>): Promise<void>
+  getSettings(): Promise<PlatformSettings>
+  listPlans(): Promise<Plan[]>
+  // pages
+  listPages(): Promise<Page[]>
+  getPage(id: string): Promise<Page | null>
+  createPage(title: string, slug: string, content: PageContent): Promise<Page>
+  updatePage(id: string, patch: PagePatch): Promise<Page>
+  deletePage(id: string): Promise<void>
+  publishPage(id: string): Promise<Page>
+  unpublishPage(id: string): Promise<Page>
+  schedulePage(id: string, at: string | null): Promise<Page>
+  // media
+  uploadImage(file: File): Promise<string>
+  listMedia(): Promise<MediaItem[]>
+  deleteMedia(id: string): Promise<void>
+  // bagian global
+  listGlobals(): Promise<GlobalSection[]>
+  createGlobal(name: string, block: Block): Promise<GlobalSection>
+  updateGlobal(id: string, patch: { name?: string; block?: Block }): Promise<void>
+  deleteGlobal(id: string): Promise<void>
+  // koleksi
+  listCollections(): Promise<Collection[]>
+  createCollection(name: string, slug: string, fields: CollectionField[]): Promise<Collection>
+  updateCollection(id: string, patch: { name?: string; slug?: string; fields?: CollectionField[] }): Promise<void>
+  deleteCollection(id: string): Promise<void>
+  listEntries(collectionId?: string): Promise<Entry[]>
+  saveEntry(entry: Partial<Entry> & { collection_id: string }): Promise<Entry>
+  deleteEntry(id: string): Promise<void>
+  reorderEntries(ids: string[]): Promise<void>
+  // versions
+  listVersions(pageId: string): Promise<PageVersion[]>
+  saveVersion(page: Page, label: string): Promise<void>
+  // public
+  getPublicPage(q: { slug?: string; domain?: string }): Promise<PublicPage | null>
+  getPreviewPage(slug: string, token: string): Promise<PublicPage | null>
+  getPublicEntry(q: { slug?: string; domain?: string; collection: string; entry: string }): Promise<PublicEntry | null>
+  track(pageId: string, type: 'view' | 'click', source: string, label?: string): Promise<void>
+  submitLead(pageId: string, data: Record<string, string>, source: string): Promise<void>
+  // leads & analytics
+  listLeads(): Promise<Lead[]>
+  updateLead(id: string, patch: { status?: LeadStatus; notes?: string }): Promise<void>
+  deleteLead(id: string): Promise<void>
+  listEvents(sinceDays: number): Promise<PageEvent[]>
+  // billing
+  createInvoice(plan: PlanId, months: 1 | 12): Promise<Invoice>
+  listMyInvoices(): Promise<Invoice[]>
+  cancelInvoice(id: string): Promise<void>
+  // admin
+  adminListProfiles(): Promise<Profile[]>
+  adminListPages(): Promise<Page[]>
+  adminListInvoices(): Promise<Invoice[]>
+  adminMarkInvoice(id: string, paid: boolean): Promise<void>
+  adminSetPlan(userId: string, plan: PlanId, days: number): Promise<void>
+  adminSetSuspended(userId: string, value: boolean): Promise<void>
+  adminSetAnnouncement(text: string): Promise<void>
+  adminListAudit(): Promise<AuditLog[]>
+  adminSavePlan(plan: Plan, isNew: boolean): Promise<void>
+  adminDeletePlan(id: string): Promise<void>
+}

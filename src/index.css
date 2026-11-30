@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { min-height: 100%; }
+body { @apply bg-neutral-50 text-neutral-900 antialiased font-sans; }
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:opacity-50; }
+  .btn-primary { @apply btn bg-neutral-950 text-white shadow-sm hover:bg-neutral-800; }
+  .btn-ghost { @apply btn text-neutral-700 hover:bg-neutral-100; }
+  .btn-outline { @apply btn border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-50; }
+  .input { @apply w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-800 focus:ring-2 focus:ring-neutral-200; }
+  .label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-neutral-500; }
+  .card { @apply rounded-xl border border-neutral-200 bg-white; }
+}
+
+/* animasi bagian halaman */
+.lk-anim { transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+.lk-fade { opacity: 0; }
+.lk-up { opacity: 0; transform: translateY(28px); }
+.lk-zoom { opacity: 0; transform: scale(.96); }
+.lk-anim.lk-in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .lk-anim { transition: none; opacity: 1 !important; transform: none !important; } }
+
+/* edit langsung di kanvas */
+.lk-editable { outline: none; border-radius: 4px; cursor: text; min-width: 1ch; transition: box-shadow .15s; }
+.lk-editable:hover { box-shadow: 0 0 0 1px rgba(99,102,241,.45); }
+.lk-editable:focus { box-shadow: 0 0 0 2px #6366f1; background: rgba(99,102,241,.06); }
+.lk-editable:empty::before { content: attr(data-placeholder); opacity: .4; }
+
+/* tombol untuk latar gelap (landing bisnis) */
+@layer components {
+  .lk-btn-light { @apply btn bg-white text-neutral-950 hover:bg-neutral-200; }
+  .lk-btn-dark { @apply btn border border-white/15 text-white hover:bg-white/5; }
+  .lk-btn-ghost { @apply btn text-neutral-300 hover:bg-white/5 hover:text-white; }
+}
+
+/* tipografi & kartu landing page pelanggan (dikendalikan variabel tema) */
+[data-lk-root] :is(h1, h2, h3, .lk-h1, .lk-h2, .lk-h3) { font-family: var(--font-h); font-weight: var(--hw); letter-spacing: var(--ht); text-transform: var(--htt); }
+[data-lk-root] .lk-h1 { font-size: calc(2.25rem * var(--hs)); line-height: 1.1; }
+[data-lk-root] .lk-h2 { font-size: calc(1.875rem * var(--hs)); line-height: 1.2; }
+[data-lk-root] .lk-h3 { font-size: calc(1.5rem * var(--hs)); line-height: 1.25; }
+@container (min-width: 48rem) {
+  [data-lk-root] .lk-h1 { font-size: calc(3.75rem * var(--hs)); line-height: 1.05; }
+  [data-lk-root] .lk-h2 { font-size: calc(2.25rem * var(--hs)); }
+  [data-lk-root] .lk-h3 { font-size: calc(1.875rem * var(--hs)); }
+}
+[data-lk-root] .lk-card { background: var(--card-bg, var(--card)); border: var(--card-bw, 1px) solid var(--border); box-shadow: var(--card-sh, none); backdrop-filter: var(--card-blur, none); }

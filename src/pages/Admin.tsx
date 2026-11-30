@@ -1,0 +1,163 @@
+import { useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
+import { Search } from 'lucide-react'
+import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { rupiah } from '../config'
+import { usePlans } from '../lib/plans'
+import PlansManager from './admin/PlansManager'
+import { publicUrl } from '../lib/urls'
+import type { AuditLog, Invoice, Page, PlanId, Profile } from '../types'
+
+type Tab = 'invoices' | 'plans' | 'users' | 'pages' | 'settings' | 'audit'
+const dt = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+
+export default function Admin() {
+  const { profile, refresh } = useAuth()
+  const { planFor, get: getPlan, all: allPlans } = usePlans()
+  const [users, setUsers] = useState<Profile[]>([])
+  const [pages, setPages] = useState<Page[]>([])
+  const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [audit, setAudit] = useState<AuditLog[]>([])
+  const [announcement, setAnnouncement] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [tab, setTab] = useState<Tab>('invoices')
+  const [q, setQ] = useState('')
+  const [err, setErr] = useState('')
+
+  const load = () => {
+    api.adminListProfiles().then(setUsers)
+    api.adminListPages().then(setPages)
+    api.adminListInvoices().then(setInvoices)
+    api.adminListAudit().then(setAudit)
+    api.getSettings().then((s) => setAnnouncement(s.announcement))
+  }
+  useEffect(() => { if (profile?.is_admin) load() }, [profile?.is_admin])
+  if (!profile?.is_admin) return <Navigate to="/dashboard" replace />
+
+  const run = async (fn: () => Promise<void>) => { setErr(''); try { await fn(); load(); refresh() } catch (e) { setErr((e as Error).message) } }
+  const pending = invoices.filter((i) => i.status === 'unpaid')
+  const paying = users.filter((u) => planFor(u).price > 0)
+  const mrr = paying.reduce((a, u) => a + planFor(u).price, 0)
+  const month = new Date().toISOString().slice(0, 7)
+  const revenueMonth = invoices.filter((i) => i.status === 'paid' && i.paid_at?.startsWith(month)).reduce((a, i) => a + i.amount, 0)
+  const ql = q.toLowerCase()
+
+  const TABS: [Tab, string][] = [['invoices', `Tagihan (${pending.length})`], ['plans', `Paket (${allPlans.length})`], ['users', `Pengguna (${users.length})`], ['pages', `Halaman (${pages.length})`], ['settings', 'Pengaturan'], ['audit', 'Log aktivitas']]
+
+  return (
+    <div>
+      <h1 className="mb-6 text-2xl font-extrabold tracking-tight">Superadmin</h1>
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[['Pengguna', String(users.length)], ['Pelanggan berbayar', String(paying.length)], ['MRR (estimasi)', rupiah(mrr)], ['Pemasukan bulan ini', rupiah(revenueMonth)]].map(([k, v]) => (
+          <div key={k} className="card p-4"><div className="text-xs text-neutral-500">{k}</div><div className="text-xl font-extrabold tabular-nums">{v}</div></div>
+        ))}
+      </div>
+      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-neutral-200">
+        {TABS.map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={`shrink-0 px-3 py-2 text-sm font-semibold ${tab === k ? 'border-b-2 border-neutral-900 text-neutral-900' : 'text-neutral-500'}`}>{l}</button>
+        ))}
+      </div>
+      {err && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-600">{err}</p>}
+      {(tab === 'users' || tab === 'pages' || tab === 'invoices') && (
+        <div className="relative mb-3 max-w-sm">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+          <input className="input pl-9" placeholder="Cari…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+      )}
+
+      {tab === 'invoices' && (
+        <div className="card divide-y divide-neutral-100">
+          {invoices.length === 0 && <p className="p-6 text-center text-sm text-neutral-500">Belum ada tagihan.</p>}
+          {invoices.filter((i) => !q || `${i.number} ${i.email}`.toLowerCase().includes(ql)).map((i) => (
+            <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+              <div>
+                <div className="font-semibold">{i.number} · <span className="tabular-nums">{rupiah(i.amount)}</span></div>
+                <div className="text-xs text-neutral-500">{i.email} · {getPlan(i.plan).name} {i.months} bln · {dt(i.created_at)}</div>
+              </div>
+              {i.status === 'unpaid' ? (
+                <div className="flex gap-2">
+                  <button onClick={() => run(() => api.adminMarkInvoice(i.id, false))} className="btn-ghost text-red-600">Batalkan</button>
+                  <button onClick={() => run(() => api.adminMarkInvoice(i.id, true))} className="btn-primary">Tandai lunas</button>
+                </div>
+              ) : <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${i.status === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-100 text-neutral-600'}`}>{i.status === 'paid' ? `Lunas ${i.paid_at ? new Date(i.paid_at).toLocaleDateString('id-ID') : ''}` : 'Dibatalkan'}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'plans' && <PlansManager users={users} />}
+
+      {tab === 'users' && (
+        <div className="card overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-neutral-50 text-left text-xs uppercase text-neutral-500"><tr><th className="p-3">Pengguna</th><th className="p-3">Halaman</th><th className="p-3">Paket</th><th className="p-3">Berlaku s/d</th><th className="p-3">Status</th></tr></thead>
+            <tbody className="divide-y divide-neutral-100">
+              {users.filter((u) => !q || `${u.email} ${u.full_name}`.toLowerCase().includes(ql)).map((u) => (
+                <tr key={u.id} className={u.suspended ? 'bg-red-50/50' : ''}>
+                  <td className="p-3"><div className="font-semibold">{u.full_name || '—'} {u.is_admin && <span className="text-xs text-neutral-900">(admin)</span>}</div><div className="text-xs text-neutral-500">{u.email}</div></td>
+                  <td className="p-3">{pages.filter((p) => p.owner_id === u.id).length}</td>
+                  <td className="p-3">
+                    <select className="input w-auto py-1" value={u.plan} onChange={(e) => run(() => api.adminSetPlan(u.id, e.target.value as PlanId, 30))}>
+                      {allPlans.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? '' : ' (nonaktif)'}</option>)}
+                    </select>
+                  </td>
+                  <td className="p-3 text-xs text-neutral-500">{u.plan_until ? new Date(u.plan_until).toLocaleDateString('id-ID') : '—'}</td>
+                  <td className="p-3">
+                    {u.id === profile.id ? <span className="text-xs text-neutral-400">Anda</span> : (
+                      <button onClick={() => run(() => api.adminSetSuspended(u.id, !u.suspended))} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${u.suspended ? 'bg-red-600 text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-red-100 hover:text-red-700'}`}>
+                        {u.suspended ? 'Ditangguhkan · pulihkan' : 'Tangguhkan'}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === 'pages' && (
+        <div className="card divide-y divide-neutral-100">
+          {pages.filter((p) => !q || `${p.title} ${p.slug}`.toLowerCase().includes(ql)).map((p) => (
+            <div key={p.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+              <div className="min-w-0">
+                <div className="font-semibold">{p.title}</div>
+                <div className="truncate text-xs text-neutral-500">{users.find((u) => u.id === p.owner_id)?.email} · /{p.slug} · {p.views} kunjungan {p.custom_domain && `· ${p.custom_domain}`}</div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.published ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-100 text-neutral-600'}`}>{p.published ? 'Terbit' : 'Draf'}</span>
+                {p.published && <a href={publicUrl(p)} target="_blank" rel="noreferrer" className="text-xs font-semibold text-neutral-900">Buka</a>}
+                {p.published && <button onClick={() => run(async () => { await api.unpublishPage(p.id) })} className="text-xs font-semibold text-red-600">Turunkan</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'settings' && (
+        <div className="card max-w-xl space-y-3 p-5">
+          <label className="label">Pengumuman di dashboard semua pengguna</label>
+          <textarea className="input" rows={3} maxLength={500} placeholder="mis. Maintenance Sabtu 22.00–23.00 WIB" value={announcement} onChange={(e) => { setAnnouncement(e.target.value); setSaved(false) }} />
+          <div className="flex items-center gap-3">
+            <button onClick={() => run(async () => { await api.adminSetAnnouncement(announcement); setSaved(true) })} className="btn-primary">Simpan</button>
+            {announcement && <button onClick={() => run(async () => { await api.adminSetAnnouncement(''); setAnnouncement('') })} className="btn-ghost">Hapus pengumuman</button>}
+            {saved && <span className="text-xs text-emerald-600">Tersimpan</span>}
+          </div>
+        </div>
+      )}
+
+      {tab === 'audit' && (
+        <div className="card divide-y divide-neutral-100">
+          {audit.length === 0 && <p className="p-6 text-center text-sm text-neutral-500">Belum ada aktivitas admin.</p>}
+          {audit.map((a) => (
+            <div key={a.id} className="flex flex-wrap justify-between gap-2 p-3 text-sm">
+              <div><code className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs">{a.action}</code> <span className="text-neutral-700">{a.detail}</span></div>
+              <div className="text-xs text-neutral-500">{a.actor_email} · {dt(a.created_at)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

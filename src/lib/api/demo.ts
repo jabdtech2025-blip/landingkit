@@ -1,0 +1,466 @@
+import type { Api } from './types'
+import type { AuditLog, Plan, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage } from '../../types'
+import { makeBlock } from '../../blocks/schema'
+import { DEFAULT_PLANS, priceFor } from '../../config'
+import { templates } from '../../templates'
+import { blobToDataUrl, compressImage, effectivePlan, validateSlug } from './util'
+
+interface DemoDB {
+  users: (Profile & { password: string })[]
+  pages: Page[]
+  leads: Lead[]
+  events: PageEvent[]
+  versions: (PageVersion & { owner_id: string })[]
+  invoices: Invoice[]
+  audit: AuditLog[]
+  globals: GlobalSection[]
+  plans: Plan[]
+  media: MediaItem[]
+  collections: Collection[]
+  entries: Entry[]
+  settings: { announcement: string }
+  session: string | null
+}
+
+const KEY = 'landingkit-demo-v4'
+const uuid = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)
+const now = () => new Date().toISOString()
+let memoryDb: DemoDB | null = null
+
+function load(): DemoDB {
+  if (memoryDb) return memoryDb
+  try { const raw = localStorage.getItem(KEY); if (raw) return (memoryDb = JSON.parse(raw)) } catch { /* abaikan */ }
+  return seed()
+}
+function save(db: DemoDB) {
+  memoryDb = db
+  try { localStorage.setItem(KEY, JSON.stringify(db)) } catch (e) {
+    if ((e as Error).name === 'QuotaExceededError') throw new Error('Penyimpanan demo penuh (batas browser). Hapus beberapa gambar.')
+  }
+}
+
+function seed(): DemoDB {
+  const adminId = uuid(), userId = uuid()
+  const day = 864e5
+  // koleksi artikel + bagian global navbar
+  const colId = uuid(), navId = uuid()
+  const navBlock = makeBlock('navbar', { brand: 'Studio Web Anda', logo: '', sticky: 'yes', cta: 'Konsultasi', ctaLink: 'wa', links: [
+    { label: 'Layanan', link: '#fitur' }, { label: 'Portofolio', link: '#galeri' }, { label: 'Harga', link: '#harga' }, { label: 'Artikel', link: '#koleksi' },
+  ] })
+  const content: PageContent = structuredClone(templates[0].content)
+  content.blocks = [
+    { ...makeBlock('navbar', navBlock.props), globalId: navId },
+    ...content.blocks.filter((b) => b.type !== 'navbar').map((b) => ({ ...makeBlock(b.type, b.props), style: b.style })),
+  ]
+  const faqIdx = content.blocks.findIndex((b) => b.type === 'faq')
+  content.blocks.splice(faqIdx, 0, { ...makeBlock('collection', { title: 'Artikel & tips terbaru', subtitle: 'Panduan praktis supaya website Anda menghasilkan.', collection: colId, layout: 'grid', columns: '3', limit: '3', link: 'detail', button: 'Baca selengkapnya' }), style: { bg: 'muted' } })
+  const page: Page = {
+    id: uuid(), owner_id: adminId, title: 'Contoh: Jasa Website', slug: 'contoh-jasa',
+    content, published_content: structuredClone(content), published: true, published_at: new Date(Date.now() - 30 * day).toISOString(),
+    scheduled_content: null, scheduled_at: null, preview_token: uuid(),
+    custom_domain: null, webhook_url: null, views: 0,
+    created_at: new Date(Date.now() - 32 * day).toISOString(), updated_at: now(),
+  }
+  const db: DemoDB = {
+    users: [
+      { id: adminId, email: 'demo@landingkit.id', password: 'demo123', full_name: 'Admin Demo', plan: 'bisnis',
+        plan_until: new Date(Date.now() + 365 * day).toISOString(), is_admin: true, suspended: false, created_at: page.created_at },
+      { id: userId, email: 'rina@tokokue.id', password: 'demo123', full_name: 'Rina (pengguna gratis)', plan: 'free',
+        plan_until: null, is_admin: false, suspended: false, created_at: new Date(Date.now() - 5 * day).toISOString() },
+    ],
+    pages: [page], leads: [], events: [], versions: [], invoices: [], audit: [],
+    plans: structuredClone(DEFAULT_PLANS),
+    globals: [{ id: navId, owner_id: adminId, name: 'Navbar utama', block: { ...navBlock, globalId: undefined }, updated_at: now() }],
+    media: [],
+    collections: [{ id: colId, owner_id: adminId, name: 'Artikel', slug: 'artikel', created_at: now(), fields: [
+      { key: 'judul', label: 'Judul', type: 'text' }, { key: 'gambar', label: 'Gambar sampul', type: 'image' },
+      { key: 'tanggal', label: 'Tanggal', type: 'date' }, { key: 'ringkasan', label: 'Ringkasan', type: 'text' }, { key: 'isi', label: 'Isi artikel', type: 'longtext' },
+    ] }],
+    entries: [
+      ['5 tanda website bisnis Anda kehilangan pelanggan', 'Kecepatan, kejelasan penawaran, dan tombol aksi yang tersembunyi adalah penyebab paling umum.'],
+      ['Cara menulis judul landing page yang menjual', 'Rumus sederhana: hasil yang diinginkan + waktu + tanpa rasa sakit.'],
+      ['Berapa biaya membuat website UMKM di 2026?', 'Rincian biaya domain, hosting, desain, dan perawatan — plus cara menghemat.'],
+    ].map(([judul, ringkasan], i) => ({
+      id: uuid(), collection_id: colId, owner_id: adminId, slug: judul.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60),
+      status: 'published' as const, sort: i, created_at: now(), updated_at: now(),
+      data: { judul, gambar: '', tanggal: new Date(Date.now() - (i * 6 + 2) * day).toISOString().slice(0, 10), ringkasan,
+        isi: `## Kenapa ini penting\nPengunjung memutuskan dalam hitungan detik apakah halaman Anda layak dibaca. Karena itu **kejelasan** lebih penting daripada hiasan.\n\n## Langkah praktis\n- Tulis satu janji utama di judul\n- Tampilkan bukti (angka, testimoni, portofolio)\n- Letakkan tombol aksi di atas dan di bawah halaman\n\nButuh bantuan? Hubungi kami lewat tombol WhatsApp.` },
+    })),
+    settings: { announcement: '' }, session: null,
+  }
+  // data analitik 30 hari terakhir
+  const sources = ['instagram', 'instagram', 'instagram', 'langsung', 'langsung', 'google', 'whatsapp', 'facebook', 'tiktok']
+  const clicks = ['Konsultasi gratis', 'Pilih Bisnis', 'Lihat paket', 'Pilih Starter', 'Diskusikan']
+  for (let d = 29; d >= 0; d--) {
+    const n = Math.round(12 + 10 * Math.sin(d / 4) + Math.random() * 14 + (29 - d) * 0.6)
+    for (let i = 0; i < n; i++) {
+      const t = new Date(Date.now() - d * day - Math.random() * day).toISOString()
+      const source = sources[Math.floor(Math.random() * sources.length)]
+      db.events.push({ id: uuid(), page_id: page.id, type: 'view', source, label: '', created_at: t })
+      if (Math.random() < 0.18) db.events.push({ id: uuid(), page_id: page.id, type: 'click', source, label: clicks[Math.floor(Math.random() * clicks.length)], created_at: t })
+    }
+  }
+  page.views = db.events.filter((e) => e.type === 'view').length
+  const people: [string, string, string, Lead['status'], string][] = [
+    ['Budi Santoso', 'budi@contoh.com', 'Butuh website untuk toko kue, budget 3 jt.', 'baru', 'instagram'],
+    ['Sari Wulandari', 'sari@klinik.id', 'Website klinik gigi + booking.', 'dihubungi', 'google'],
+    ['Agus Pratama', 'agus@kontraktor.id', 'Company profile kontraktor.', 'negosiasi', 'instagram'],
+    ['Dewi Lestari', 'dewi@butik.id', 'Landing page koleksi lebaran.', 'deal', 'whatsapp'],
+    ['Hendra', 'hendra@mail.com', 'Tanya harga saja.', 'batal', 'langsung'],
+  ]
+  people.forEach(([nama, email, pesan, status, source], i) => {
+    const t = new Date(Date.now() - (i * 3 + 1) * day).toISOString()
+    db.leads.push({ id: uuid(), page_id: page.id, owner_id: adminId, status, notes: status === 'deal' ? 'DP 50% sudah masuk.' : '', source, created_at: t,
+      data: { nama, email, whatsapp: '0812' + (10000000 + i * 1234567), pesan } })
+    db.events.push({ id: uuid(), page_id: page.id, type: 'lead', source, label: '', created_at: t })
+  })
+  db.versions.push({ id: uuid(), page_id: page.id, owner_id: adminId, title: page.title, label: 'Terbit pertama', content: structuredClone(page.content), created_at: page.created_at })
+  db.invoices.push({ id: uuid(), number: 'INV-DEMO-RINA1', user_id: userId, email: 'rina@tokokue.id', plan: 'pro', months: 1, amount: 49317, status: 'unpaid', created_at: new Date(Date.now() - 3600e3).toISOString(), paid_at: null })
+  save(db)
+  return db
+}
+
+export function demoApi(): Api {
+  const listeners = new Set<() => void>()
+  const emit = () => listeners.forEach((l) => l())
+  const me = (db: DemoDB) => db.users.find((u) => u.id === db.session) ?? null
+  const strip = ({ password: _p, ...rest }: Profile & { password: string }): Profile => rest
+  const mustMe = (db: DemoDB) => { const u = me(db); if (!u) throw new Error('Silakan masuk dulu.'); return u }
+  const requireAdmin = (db: DemoDB) => { if (!me(db)?.is_admin) throw new Error('Khusus admin'); return me(db)! }
+  const planOf = (db: DemoDB, uid: string) => effectivePlan(db.users.find((u) => u.id === uid) ?? null)
+  const planRow = (db: DemoDB, uid: string): Plan => {
+    const id = planOf(db, uid)
+    return db.plans.find((p) => p.id === id) ?? db.plans.find((p) => p.id === 'free') ?? DEFAULT_PLANS[0]
+  }
+  const log = (db: DemoDB, action: string, detail: string) =>
+    db.audit.unshift({ id: uuid(), actor_email: me(db)?.email ?? 'sistem', action, detail, created_at: now() })
+  const delay = () => new Promise((r) => setTimeout(r, 100))
+  const addVersion = (db: DemoDB, p: Page, label: string) => {
+    db.versions.push({ id: uuid(), page_id: p.id, owner_id: p.owner_id, title: p.title, label, content: structuredClone(p.content), created_at: now() })
+    const limit = planRow(db, p.owner_id).versions
+    const mine = db.versions.filter((v) => v.page_id === p.id).sort((a, b) => b.created_at.localeCompare(a.created_at))
+    const drop = new Set(mine.slice(limit).map((v) => v.id))
+    db.versions = db.versions.filter((v) => !drop.has(v.id))
+  }
+  const runDue = (db: DemoDB) => {
+    let changed = false
+    db.pages.forEach((p) => {
+      if (p.scheduled_at && new Date(p.scheduled_at) <= new Date() && p.scheduled_content) {
+        Object.assign(p, { published: true, published_content: p.scheduled_content, published_at: p.scheduled_at, scheduled_content: null, scheduled_at: null })
+        addVersion(db, p, 'Terbit terjadwal'); changed = true
+      }
+    })
+    if (changed) save(db)
+  }
+  const findPublished = (db: DemoDB, slug?: string, domain?: string) => {
+    const p = db.pages.find((x) => x.published && ((slug && x.slug === slug) || (domain && x.custom_domain === domain)))
+    const owner = p && db.users.find((u) => u.id === p.owner_id)
+    return p && owner && !owner.suspended ? p : null
+  }
+  const payload = (db: DemoDB, p: Page, content: PageContent, badge: boolean): PublicPage => {
+    const globals: Record<string, Block> = {}
+    content.blocks.forEach((b) => { const g = b.globalId && db.globals.find((x) => x.id === b.globalId); if (g) globals[g.id] = g.block })
+    const colIds = new Set([...content.blocks, ...Object.values(globals)].map((b) => String(b.props.collection ?? '')).filter(Boolean))
+    const collections: PublicPage['collections'] = {}
+    db.collections.filter((c) => c.owner_id === p.owner_id && colIds.has(c.id)).forEach((c) => {
+      collections[c.id] = { collection: c, entries: db.entries.filter((e) => e.collection_id === c.id && e.status === 'published').sort((a, b) => a.sort - b.sort) }
+    })
+    return structuredClone({ page: { id: p.id, title: p.title, slug: p.slug, owner_id: p.owner_id, content }, show_badge: badge, globals, collections })
+  }
+  const ownPage = (db: DemoDB, id: string) => {
+    const p = db.pages.find((x) => x.id === id)
+    if (!p || (p.owner_id !== db.session && !me(db)?.is_admin)) throw new Error('Halaman tidak ditemukan')
+    return p
+  }
+
+  return {
+    demo: true,
+    async currentUserId() { return load().session },
+    onAuthChange(cb) { listeners.add(cb); return () => { listeners.delete(cb) } },
+    async signUp(email, password, full_name) {
+      await delay(); const db = load()
+      if (db.users.some((u) => u.email === email.toLowerCase())) throw new Error('Email sudah terdaftar.')
+      if (password.length < 6) throw new Error('Kata sandi minimal 6 karakter.')
+      const u = { id: uuid(), email: email.toLowerCase(), password, full_name, plan: 'free' as PlanId, plan_until: null, is_admin: false, suspended: false, created_at: now() }
+      db.users.push(u); db.session = u.id; save(db); emit()
+    },
+    async signIn(email, password) {
+      await delay(); const db = load()
+      const u = db.users.find((x) => x.email === email.toLowerCase() && x.password === password)
+      if (!u) throw new Error('Email atau kata sandi salah.')
+      db.session = u.id; save(db); emit()
+    },
+    async signOut() { const db = load(); db.session = null; save(db); emit() },
+    async getProfile() { const u = me(load()); return u ? strip(u) : null },
+    async updateProfile(patch) { const db = load(); Object.assign(mustMe(db), patch); save(db) },
+    async getSettings() { return { ...load().settings } },
+    async listPlans() { return structuredClone(load().plans) },
+
+    async listPages() {
+      const db = load()
+      return db.pages.filter((p) => p.owner_id === db.session).sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    },
+    async getPage(id) { try { return structuredClone(ownPage(load(), id)) } catch { return null } },
+    async createPage(title, slug, content) {
+      await delay(); const db = load(); const u = mustMe(db)
+      const err = validateSlug(slug); if (err) throw new Error(err)
+      if (db.pages.some((p) => p.slug === slug)) throw new Error('Slug sudah dipakai halaman lain.')
+      if (db.pages.filter((p) => p.owner_id === u.id).length >= planRow(db, u.id).pages)
+        throw new Error('Batas halaman paket Anda sudah tercapai. Silakan upgrade.')
+      const p: Page = { id: uuid(), owner_id: u.id, title, slug, content, published_content: null, published: false, published_at: null,
+        scheduled_content: null, scheduled_at: null, preview_token: uuid(), custom_domain: null, webhook_url: null, views: 0, created_at: now(), updated_at: now() }
+      db.pages.push(p); save(db); return structuredClone(p)
+    },
+    async updatePage(id, patch) {
+      await delay(); const db = load(); const p = ownPage(db, id)
+      const plan = planRow(db, p.owner_id)
+      if (patch.slug && patch.slug !== p.slug) {
+        const err = validateSlug(patch.slug); if (err) throw new Error(err)
+        if (db.pages.some((x) => x.slug === patch.slug)) throw new Error('Slug sudah dipakai halaman lain.')
+      }
+      if (patch.custom_domain) {
+        if (!plan.custom_domain) throw new Error('Domain sendiri hanya tersedia di paket Pro/Bisnis')
+        if (db.pages.some((x) => x.id !== id && x.custom_domain === patch.custom_domain)) throw new Error('Domain sudah dipakai halaman lain.')
+      }
+      if (patch.webhook_url) {
+        if (!plan.integrations) throw new Error('Webhook hanya tersedia di paket Pro/Bisnis')
+        if (!/^https:\/\//.test(patch.webhook_url)) throw new Error('URL webhook harus diawali https://')
+      }
+      const next = structuredClone(patch)
+      if (next.content && !plan.integrations) delete next.content.tracking
+      if (next.content && !plan.custom_css) delete next.content.customCss
+      Object.assign(p, next, { updated_at: now() })
+      if (p.custom_domain === '') p.custom_domain = null
+      if (p.webhook_url === '') p.webhook_url = null
+      save(db); return structuredClone(p)
+    },
+    async deletePage(id) {
+      const db = load(); ownPage(db, id)
+      db.pages = db.pages.filter((p) => p.id !== id)
+      db.leads = db.leads.filter((l) => l.page_id !== id)
+      db.events = db.events.filter((e) => e.page_id !== id)
+      db.versions = db.versions.filter((v) => v.page_id !== id)
+      save(db)
+    },
+    async publishPage(id) {
+      const db = load(); const p = ownPage(db, id)
+      Object.assign(p, { published: true, published_content: structuredClone(p.content), published_at: now(), scheduled_content: null, scheduled_at: null })
+      addVersion(db, p, 'Diterbitkan'); save(db); return structuredClone(p)
+    },
+    async unpublishPage(id) {
+      const db = load(); const p = ownPage(db, id)
+      Object.assign(p, { published: false, scheduled_content: null, scheduled_at: null }); save(db); return structuredClone(p)
+    },
+    async schedulePage(id, at) {
+      const db = load(); const p = ownPage(db, id)
+      if (at && !planRow(db, p.owner_id).schedule) throw new Error('Jadwal terbit hanya tersedia di paket Pro/Bisnis')
+      if (at && new Date(at) <= new Date()) throw new Error('Waktu jadwal harus di masa depan')
+      p.scheduled_at = at ? new Date(at).toISOString() : null
+      p.scheduled_content = at ? structuredClone(p.content) : null
+      save(db); return structuredClone(p)
+    },
+
+    async uploadImage(file) {
+      const db = load(); const u = mustMe(db)
+      if (file.size > 10 * 1024 * 1024) throw new Error('Maksimal 10 MB.')
+      // demo: disimpan sebagai data URL yang diperkecil
+      const blob = await compressImage(file, 1200, 0.75)
+      const url = await blobToDataUrl(blob)
+      db.media.unshift({ id: uuid(), owner_id: u.id, url, path: '', name: file.name.slice(0, 120), size: blob.size, created_at: now() })
+      save(db); return url
+    },
+    async listMedia() { const db = load(); return db.media.filter((m) => m.owner_id === db.session) },
+    async deleteMedia(id) { const db = load(); db.media = db.media.filter((m) => !(m.id === id && m.owner_id === db.session)); save(db) },
+
+    async listGlobals() { const db = load(); return structuredClone(db.globals.filter((g) => g.owner_id === db.session)) },
+    async createGlobal(name, block) {
+      const db = load(); const u = mustMe(db)
+      const { globalId: _g, ...clean } = structuredClone(block)
+      const g: GlobalSection = { id: uuid(), owner_id: u.id, name, block: clean, updated_at: now() }
+      db.globals.unshift(g); save(db); return structuredClone(g)
+    },
+    async updateGlobal(id, patch) {
+      const db = load(); const g = db.globals.find((x) => x.id === id && x.owner_id === db.session); if (!g) return
+      if (patch.name) g.name = patch.name
+      if (patch.block) { const { globalId: _g, ...clean } = structuredClone(patch.block); g.block = clean }
+      g.updated_at = now(); save(db)
+    },
+    async deleteGlobal(id) {
+      const db = load(); const g = db.globals.find((x) => x.id === id && x.owner_id === db.session); if (!g) return
+      // halaman yang memakai bagian ini menyimpan salinan lokal terakhir
+      db.pages.forEach((p) => [p.content, p.published_content].forEach((c) => c?.blocks.forEach((b) => {
+        if (b.globalId === id) { b.props = structuredClone(g.block.props); b.style = structuredClone(g.block.style); delete b.globalId }
+      })))
+      db.globals = db.globals.filter((x) => x.id !== id); save(db)
+    },
+
+    async listCollections() { const db = load(); return structuredClone(db.collections.filter((c) => c.owner_id === db.session)) },
+    async createCollection(name, slug, fields) {
+      const db = load(); const u = mustMe(db)
+      if (!/^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(slug)) throw new Error('Slug koleksi tidak valid.')
+      if (db.collections.some((c) => c.owner_id === u.id && c.slug === slug)) throw new Error('Slug koleksi sudah dipakai.')
+      if (db.collections.filter((c) => c.owner_id === u.id).length >= planRow(db, u.id).collections) throw new Error('Batas koleksi paket Anda sudah tercapai. Silakan upgrade.')
+      const c: Collection = { id: uuid(), owner_id: u.id, name, slug, fields, created_at: now() }
+      db.collections.push(c); save(db); return structuredClone(c)
+    },
+    async updateCollection(id, patch) {
+      const db = load(); const c = db.collections.find((x) => x.id === id && x.owner_id === db.session); if (!c) return
+      if (patch.slug && patch.slug !== c.slug && db.collections.some((x) => x.owner_id === c.owner_id && x.slug === patch.slug)) throw new Error('Slug koleksi sudah dipakai.')
+      Object.assign(c, structuredClone(patch)); save(db)
+    },
+    async deleteCollection(id) {
+      const db = load()
+      db.collections = db.collections.filter((c) => !(c.id === id && c.owner_id === db.session))
+      db.entries = db.entries.filter((e) => e.collection_id !== id); save(db)
+    },
+    async listEntries(collectionId) {
+      const db = load()
+      return structuredClone(db.entries.filter((e) => e.owner_id === db.session && (!collectionId || e.collection_id === collectionId))
+        .sort((a, b) => a.sort - b.sort || b.created_at.localeCompare(a.created_at)))
+    },
+    async saveEntry(e) {
+      const db = load(); const u = mustMe(db)
+      if (!e.slug || !/^[a-z0-9]([a-z0-9-]{0,78}[a-z0-9])?$/.test(e.slug)) throw new Error('Slug entri tidak valid (huruf kecil, angka, tanda hubung).')
+      if (db.entries.some((x) => x.collection_id === e.collection_id && x.slug === e.slug && x.id !== e.id)) throw new Error('Slug sudah dipakai di koleksi ini.')
+      if (e.id) {
+        const x = db.entries.find((y) => y.id === e.id && y.owner_id === u.id); if (!x) throw new Error('Entri tidak ditemukan')
+        Object.assign(x, structuredClone(e), { updated_at: now() }); save(db); return structuredClone(x)
+      }
+      if (db.entries.filter((x) => x.owner_id === u.id).length >= planRow(db, u.id).entries) throw new Error('Batas entri paket Anda sudah tercapai. Silakan upgrade.')
+      const minSort = Math.min(0, ...db.entries.filter((x) => x.collection_id === e.collection_id).map((x) => x.sort))
+      const n: Entry = { id: uuid(), owner_id: u.id, slug: e.slug, data: e.data ?? {}, status: e.status ?? 'draft', sort: minSort - 1, collection_id: e.collection_id, created_at: now(), updated_at: now() }
+      db.entries.push(n); save(db); return structuredClone(n)
+    },
+    async deleteEntry(id) { const db = load(); db.entries = db.entries.filter((e) => !(e.id === id && e.owner_id === db.session)); save(db) },
+    async reorderEntries(ids) {
+      const db = load(); ids.forEach((id, i) => { const e = db.entries.find((x) => x.id === id && x.owner_id === db.session); if (e) e.sort = i }); save(db)
+    },
+
+    async listVersions(pageId) {
+      const db = load(); ownPage(db, pageId)
+      return db.versions.filter((v) => v.page_id === pageId).sort((a, b) => b.created_at.localeCompare(a.created_at))
+    },
+    async saveVersion(page, label) {
+      const db = load(); const p = ownPage(db, page.id)
+      addVersion(db, { ...p, title: page.title, content: page.content }, label); save(db)
+    },
+
+    async getPublicPage({ slug, domain }) {
+      const db = load(); runDue(db)
+      const p = findPublished(db, slug, domain)
+      if (!p) return null
+      return payload(db, p, p.published_content ?? p.content, planRow(db, p.owner_id).badge)
+    },
+    async getPreviewPage(slug, token) {
+      const db = load(); const p = db.pages.find((x) => x.slug === slug && x.preview_token === token)
+      if (!p) return null
+      return { ...payload(db, p, p.content, false), preview: true }
+    },
+    async getPublicEntry({ slug, domain, collection, entry }) {
+      const db = load(); const p = findPublished(db, slug, domain); if (!p) return null
+      const c = db.collections.find((x) => x.owner_id === p.owner_id && x.slug === collection); if (!c) return null
+      const e = db.entries.find((x) => x.collection_id === c.id && x.slug === entry && x.status === 'published'); if (!e) return null
+      const base = payload(db, p, p.published_content ?? p.content, planRow(db, p.owner_id).badge)
+      const related = db.entries.filter((x) => x.collection_id === c.id && x.status === 'published' && x.id !== e.id).sort((a, b) => a.sort - b.sort).slice(0, 3)
+      return { page: base.page, show_badge: base.show_badge, globals: base.globals, collection: structuredClone(c), entry: structuredClone(e), related: structuredClone(related) }
+    },
+    async track(pageId, type, source, label = '') {
+      const db = load(); const p = db.pages.find((x) => x.id === pageId && x.published); if (!p) return
+      db.events.push({ id: uuid(), page_id: pageId, type, source: source || 'langsung', label, created_at: now() })
+      if (type === 'view') p.views++
+      save(db)
+    },
+    async submitLead(pageId, data, source) {
+      await delay(); const db = load(); const p = db.pages.find((x) => x.id === pageId && x.published)
+      if (!p) throw new Error('Halaman tidak ditemukan')
+      const t = now()
+      db.leads.unshift({ id: uuid(), page_id: pageId, owner_id: p.owner_id, data, status: 'baru', notes: '', source: source || 'langsung', created_at: t })
+      db.events.push({ id: uuid(), page_id: pageId, type: 'lead', source: source || 'langsung', label: '', created_at: t })
+      save(db)
+      if (p.webhook_url && planRow(db, p.owner_id).integrations) {
+        fetch(p.webhook_url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event: 'lead.created', page: p.title, page_id: p.id, source, data, created_at: t }) }).catch(() => {})
+      }
+    },
+
+    async listLeads() { const db = load(); return db.leads.filter((l) => l.owner_id === db.session) },
+    async updateLead(id, patch) {
+      const db = load(); const l = db.leads.find((x) => x.id === id && x.owner_id === db.session)
+      if (l) Object.assign(l, patch); save(db)
+    },
+    async deleteLead(id) { const db = load(); db.leads = db.leads.filter((l) => !(l.id === id && l.owner_id === db.session)); save(db) },
+    async listEvents(days) {
+      const db = load(); const since = Date.now() - days * 864e5
+      const mine = new Set(db.pages.filter((p) => p.owner_id === db.session).map((p) => p.id))
+      return db.events.filter((e) => mine.has(e.page_id) && new Date(e.created_at).getTime() >= since)
+    },
+
+    async createInvoice(plan, months) {
+      const db = load(); const u = mustMe(db)
+      const pl = db.plans.find((x) => x.id === plan && x.active && x.price > 0)
+      if (!pl) throw new Error('Paket tidak tersedia')
+      if (db.invoices.some((i) => i.user_id === u.id && i.status === 'unpaid')) throw new Error('Masih ada tagihan yang belum dibayar.')
+      const inv: Invoice = {
+        id: uuid(), number: `INV-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+        user_id: u.id, email: u.email, plan, months, amount: priceFor(pl, months) + Math.floor(Math.random() * 999) + 1,
+        status: 'unpaid', created_at: now(), paid_at: null,
+      }
+      db.invoices.unshift(inv); save(db); return inv
+    },
+    async listMyInvoices() { const db = load(); return db.invoices.filter((i) => i.user_id === db.session) },
+    async cancelInvoice(id) {
+      const db = load(); const i = db.invoices.find((x) => x.id === id && x.user_id === db.session && x.status === 'unpaid')
+      if (i) i.status = 'cancelled'; save(db)
+    },
+
+    async adminListProfiles() { const db = load(); requireAdmin(db); return db.users.map(strip) },
+    async adminListPages() { const db = load(); requireAdmin(db); return db.pages },
+    async adminListInvoices() { const db = load(); requireAdmin(db); return db.invoices },
+    async adminMarkInvoice(id, paid) {
+      const db = load(); requireAdmin(db)
+      const i = db.invoices.find((x) => x.id === id && x.status === 'unpaid')
+      if (!i) throw new Error('Tagihan tidak ditemukan / sudah diproses')
+      i.status = paid ? 'paid' : 'cancelled'; i.paid_at = paid ? now() : null
+      if (paid) {
+        const u = db.users.find((x) => x.id === i.user_id)!
+        const base = Math.max(Date.now(), u.plan_until ? new Date(u.plan_until).getTime() : 0)
+        u.plan = i.plan; u.plan_until = new Date(base + 30 * i.months * 864e5).toISOString()
+      }
+      log(db, paid ? 'invoice.paid' : 'invoice.cancelled', `${i.number} · ${i.email}`); save(db); emit()
+    },
+    async adminSetPlan(userId, plan, days) {
+      const db = load(); requireAdmin(db); const u = db.users.find((x) => x.id === userId)!
+      u.plan = plan; u.plan_until = plan === 'free' ? null : new Date(Date.now() + days * 864e5).toISOString()
+      log(db, 'user.plan', `${u.email} → ${plan}`); save(db); emit()
+    },
+    async adminSetSuspended(userId, value) {
+      const db = load(); requireAdmin(db); const u = db.users.find((x) => x.id === userId)!
+      u.suspended = value; log(db, value ? 'user.suspend' : 'user.unsuspend', u.email); save(db)
+    },
+    async adminSetAnnouncement(text) {
+      const db = load(); requireAdmin(db); db.settings.announcement = text.slice(0, 500)
+      log(db, 'settings.announcement', text.slice(0, 120)); save(db); emit()
+    },
+    async adminListAudit() { const db = load(); requireAdmin(db); return db.audit },
+    async adminSavePlan(plan, isNew) {
+      const db = load(); requireAdmin(db)
+      if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(plan.id)) throw new Error('ID paket hanya huruf kecil, angka, dan tanda hubung (2–31 karakter).')
+      const next = structuredClone(plan)
+      if (next.id === 'free') { next.price = 0; next.active = true }
+      if (isNew) {
+        if (db.plans.some((p) => p.id === next.id)) throw new Error('ID paket sudah dipakai.')
+        db.plans.push(next); log(db, 'plan.create', `${next.id} · ${next.name} · Rp${next.price}`)
+      } else {
+        const i = db.plans.findIndex((p) => p.id === next.id); if (i < 0) throw new Error('Paket tidak ditemukan')
+        db.plans[i] = next; log(db, 'plan.update', `${next.id} · ${next.name} · Rp${next.price}`)
+      }
+      save(db); emit()
+    },
+    async adminDeletePlan(id) {
+      const db = load(); requireAdmin(db)
+      if (id === 'free') throw new Error('Paket gratis (free) tidak bisa dihapus')
+      if (db.users.some((u) => u.plan === id)) throw new Error('Paket masih dipakai pengguna. Nonaktifkan saja, atau pindahkan penggunanya dulu.')
+      db.plans = db.plans.filter((p) => p.id !== id); log(db, 'plan.delete', id); save(db); emit()
+    },
+  }
+}

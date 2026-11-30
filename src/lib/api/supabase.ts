@@ -1,0 +1,168 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Api } from './types'
+import type { AuditLog, Plan, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage } from '../../types'
+import { compressImage } from './util'
+
+function translate(msg: string) {
+  if (/duplicate key.*plans_pkey/i.test(msg)) return 'ID paket sudah dipakai.'
+  if (/plans_id_check/i.test(msg)) return 'ID paket hanya huruf kecil, angka, dan tanda hubung (2–31 karakter).'
+  if (/duplicate key.*(collections|entries)/i.test(msg)) return 'Slug sudah dipakai di koleksi ini.'
+  if (/Invalid login credentials/i.test(msg)) return 'Email atau kata sandi salah.'
+  if (/already registered/i.test(msg)) return 'Email sudah terdaftar.'
+  if (/duplicate key.*slug/i.test(msg)) return 'Slug sudah dipakai halaman lain.'
+  if (/duplicate key.*custom_domain/i.test(msg)) return 'Domain sudah dipakai halaman lain.'
+  if (/Email not confirmed/i.test(msg)) return 'Email belum dikonfirmasi. Cek kotak masuk Anda.'
+  return msg
+}
+
+export function supabaseApi(sb: SupabaseClient): Api {
+  const uid = async () => (await sb.auth.getSession()).data.session?.user.id ?? null
+  const must = <T,>(r: { data: unknown; error: { message: string } | null }): T => {
+    if (r.error) throw new Error(translate(r.error.message))
+    return r.data as T
+  }
+  const me = async () => { const id = await uid(); if (!id) throw new Error('Silakan masuk dulu.'); return id }
+
+  const api: Api = {
+    demo: false,
+    currentUserId: uid,
+    onAuthChange(cb) {
+      const { data } = sb.auth.onAuthStateChange(() => cb())
+      return () => data.subscription.unsubscribe()
+    },
+    async signUp(email, password, full_name) { must(await sb.auth.signUp({ email, password, options: { data: { full_name } } })) },
+    async signIn(email, password) { must(await sb.auth.signInWithPassword({ email, password })) },
+    async signOut() { await sb.auth.signOut() },
+    async getProfile() {
+      const id = await uid(); if (!id) return null
+      return must<Profile | null>(await sb.from('profiles').select('*').eq('id', id).maybeSingle())
+    },
+    async updateProfile(patch) { must(await sb.from('profiles').update(patch).eq('id', await me())) },
+    async getSettings() {
+      const r = await sb.from('platform_settings').select('announcement').eq('id', 1).maybeSingle()
+      return { announcement: (r.data as { announcement?: string } | null)?.announcement ?? '' }
+    },
+
+    async listPlans() {
+      return must<Plan[]>(await sb.from('plans').select('*').order('sort').order('price'))
+    },
+    async listPages() {
+      return must<Page[]>(await sb.from('pages').select('*').eq('owner_id', await me()).order('updated_at', { ascending: false }))
+    },
+    async getPage(id) { return must<Page | null>(await sb.from('pages').select('*').eq('id', id).maybeSingle()) },
+    async createPage(title, slug, content) {
+      return must<Page>(await sb.from('pages').insert({ owner_id: await me(), title, slug, content }).select().single())
+    },
+    async updatePage(id, patch) { return must<Page>(await sb.from('pages').update(patch).eq('id', id).select().single()) },
+    async deletePage(id) { must(await sb.from('pages').delete().eq('id', id)) },
+    async publishPage(id) { return must<Page>(await sb.rpc('publish_page', { p_page: id })) },
+    async unpublishPage(id) { return must<Page>(await sb.rpc('unpublish_page', { p_page: id })) },
+    async schedulePage(id, at) { return must<Page>(await sb.rpc('schedule_page', { p_page: id, p_at: at })) },
+
+    async uploadImage(file) {
+      if (file.size > 10 * 1024 * 1024) throw new Error('Maksimal 10 MB.')
+      const owner = await me()
+      const blob = await compressImage(file)
+      const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/gif' ? 'gif' : 'jpg'
+      const path = `${owner}/${crypto.randomUUID()}.${ext}`
+      must(await sb.storage.from('media').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' }))
+      const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl
+      must(await sb.from('media').insert({ owner_id: owner, url, path, name: file.name.slice(0, 120), size: blob.size }))
+      return url
+    },
+    async listMedia() {
+      return must<MediaItem[]>(await sb.from('media').select('*').eq('owner_id', await me()).order('created_at', { ascending: false }))
+    },
+    async deleteMedia(id) {
+      const m = must<MediaItem | null>(await sb.from('media').select('*').eq('id', id).maybeSingle())
+      if (m?.path) await sb.storage.from('media').remove([m.path])
+      must(await sb.from('media').delete().eq('id', id))
+    },
+
+    async listGlobals() {
+      return must<GlobalSection[]>(await sb.from('global_sections').select('*').eq('owner_id', await me()).order('updated_at', { ascending: false }))
+    },
+    async createGlobal(name, block) {
+      return must<GlobalSection>(await sb.from('global_sections').insert({ owner_id: await me(), name, block }).select().single())
+    },
+    async updateGlobal(id, patch) {
+      must(await sb.from('global_sections').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id))
+    },
+    async deleteGlobal(id) { must(await sb.from('global_sections').delete().eq('id', id)) },
+
+    async listCollections() {
+      return must<Collection[]>(await sb.from('collections').select('*').eq('owner_id', await me()).order('created_at'))
+    },
+    async createCollection(name, slug, fields) {
+      return must<Collection>(await sb.from('collections').insert({ owner_id: await me(), name, slug, fields }).select().single())
+    },
+    async updateCollection(id, patch) { must(await sb.from('collections').update(patch).eq('id', id)) },
+    async deleteCollection(id) { must(await sb.from('collections').delete().eq('id', id)) },
+    async listEntries(collectionId) {
+      let q = sb.from('entries').select('*').eq('owner_id', await me())
+      if (collectionId) q = q.eq('collection_id', collectionId)
+      return must<Entry[]>(await q.order('sort').order('created_at', { ascending: false }))
+    },
+    async saveEntry(e) {
+      const row = { collection_id: e.collection_id, slug: e.slug, data: e.data ?? {}, status: e.status ?? 'draft', sort: e.sort ?? 0, updated_at: new Date().toISOString() }
+      if (e.id) return must<Entry>(await sb.from('entries').update(row).eq('id', e.id).select().single())
+      return must<Entry>(await sb.from('entries').insert({ ...row, owner_id: await me() }).select().single())
+    },
+    async deleteEntry(id) { must(await sb.from('entries').delete().eq('id', id)) },
+    async reorderEntries(ids) {
+      await Promise.all(ids.map((id, i) => sb.from('entries').update({ sort: i }).eq('id', id)))
+    },
+
+    async listVersions(pageId) {
+      return must<PageVersion[]>(await sb.from('page_versions').select('*').eq('page_id', pageId).order('created_at', { ascending: false }))
+    },
+    async saveVersion(page, label) {
+      must(await sb.from('page_versions').insert({ page_id: page.id, owner_id: await me(), title: page.title, label, content: page.content }))
+    },
+
+    async getPublicPage({ slug, domain }) {
+      return must<PublicPage | null>(await sb.rpc('get_public_page', { p_slug: slug ?? null, p_domain: domain ?? null })) ?? null
+    },
+    async getPreviewPage(p_slug, p_token) {
+      return must<PublicPage | null>(await sb.rpc('get_preview_page', { p_slug, p_token })) ?? null
+    },
+    async getPublicEntry({ slug, domain, collection, entry }) {
+      return must<PublicEntry | null>(await sb.rpc('get_public_entry', { p_slug: slug ?? null, p_domain: domain ?? null, p_collection: collection, p_entry: entry })) ?? null
+    },
+    async track(p_page, p_type, p_source, p_label = '') { await sb.rpc('track_event', { p_page, p_type, p_source, p_label }) },
+    async submitLead(p_page, p_data, p_source) { must(await sb.rpc('submit_lead', { p_page, p_data, p_source })) },
+
+    async listLeads() {
+      return must<Lead[]>(await sb.from('leads').select('*').eq('owner_id', await me()).order('created_at', { ascending: false }).limit(2000))
+    },
+    async updateLead(id, patch) { must(await sb.from('leads').update(patch).eq('id', id)) },
+    async deleteLead(id) { must(await sb.from('leads').delete().eq('id', id)) },
+    async listEvents(days) {
+      const since = new Date(Date.now() - days * 864e5).toISOString()
+      return must<PageEvent[]>(await sb.from('events').select('id,page_id,type,source,label,created_at')
+        .eq('owner_id', await me()).gte('created_at', since).order('created_at', { ascending: false }).limit(50000))
+    },
+
+    async createInvoice(p_plan, p_months) { return must<Invoice>(await sb.rpc('create_invoice', { p_plan, p_months })) },
+    async listMyInvoices() {
+      return must<Invoice[]>(await sb.from('invoices').select('*').eq('user_id', await me()).order('created_at', { ascending: false }))
+    },
+    async cancelInvoice(id) { must(await sb.rpc('cancel_my_invoice', { p_invoice: id })) },
+
+    async adminListProfiles() { return must<Profile[]>(await sb.from('profiles').select('*').order('created_at', { ascending: false })) },
+    async adminListPages() { return must<Page[]>(await sb.from('pages').select('*').order('updated_at', { ascending: false })) },
+    async adminListInvoices() { return must<Invoice[]>(await sb.from('invoices').select('*').order('created_at', { ascending: false }).limit(500)) },
+    async adminMarkInvoice(id, paid) { must(await sb.rpc('mark_invoice', { p_invoice: id, p_paid: paid })) },
+    async adminSetPlan(p_user, p_plan, p_days) { must(await sb.rpc('admin_set_plan', { p_user, p_plan, p_days })) },
+    async adminSetSuspended(p_user, p_value) { must(await sb.rpc('admin_set_suspended', { p_user, p_value })) },
+    async adminSetAnnouncement(p_text) { must(await sb.rpc('admin_set_announcement', { p_text })) },
+    async adminSavePlan(plan, isNew) {
+      const { id, ...rest } = plan
+      if (isNew) must(await sb.from('plans').insert(plan))
+      else must(await sb.from('plans').update(rest).eq('id', id))
+    },
+    async adminDeletePlan(id) { must(await sb.from('plans').delete().eq('id', id)) },
+    async adminListAudit() { return must<AuditLog[]>(await sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(300)) },
+  }
+  return api
+}
