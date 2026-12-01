@@ -141,11 +141,16 @@ create policy "semua baca paket" on public.plans for select using (true);
 drop policy if exists "admin kelola paket" on public.plans;
 create policy "admin kelola paket" on public.plans for all using (public.is_admin()) with check (public.is_admin());
 
+-- Tanda "tepercaya" per transaksi: hanya dipasang oleh fungsi resmi (aktivasi paket, hitung kunjungan).
+-- Tidak bisa diset pengguna lewat API karena PostgREST tidak membuka set_config.
+create or replace function public.lk_trusted()
+returns boolean language sql stable as $$ select coalesce(current_setting('lk.trusted', true), '') = '1' $$;
+
 create or replace function public.protect_profile_fields()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   -- auth.uid() kosong = SQL Editor / service role: boleh mengubah apa pun
-  if auth.uid() is not null and not public.is_admin() then
+  if auth.uid() is not null and not public.is_admin() and not public.lk_trusted() then
     new.plan := old.plan;
     new.plan_until := old.plan_until;
     new.is_admin := old.is_admin;
@@ -258,7 +263,7 @@ begin
   if new.webhook_url is not null and new.webhook_url !~ '^https://' then
     raise exception 'URL webhook harus diawali https://';
   end if;
-  if tg_op = 'UPDATE' and not public.is_admin() then
+  if tg_op = 'UPDATE' and not public.is_admin() and not public.lk_trusted() then
     new.views := old.views;
     new.owner_id := old.owner_id;
   end if;
@@ -333,7 +338,11 @@ begin
   if v_owner is null then return; end if;
   insert into public.events (page_id, owner_id, type, source, label)
   values (p_page, v_owner, p_type, left(coalesce(nullif(p_source, ''), 'langsung'), 80), left(coalesce(p_label, ''), 80));
-  if p_type = 'view' then update public.pages set views = views + 1 where id = p_page; end if;
+  if p_type = 'view' then
+    perform set_config('lk.trusted', '1', true);
+    update public.pages set views = views + 1 where id = p_page;
+    perform set_config('lk.trusted', '', true);
+  end if;
 end $$;
 
 -- kompatibel v1
@@ -551,12 +560,18 @@ begin
 end $$;
 
 -- Aktifkan / perpanjang paket dari tagihan yang lunas
+drop function if exists public.activate_invoice_plan(public.invoices);
 create or replace function public.activate_invoice_plan(r public.invoices)
-returns void language sql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform set_config('lk.trusted', '1', true);
+  -- perpanjang bila paket sama & masih aktif; paket berbeda dihitung mulai sekarang
   update public.profiles set plan = r.plan,
-    plan_until = greatest(coalesce(plan_until, now()), now()) + make_interval(days => 30 * r.months)
-  where id = r.user_id
-$$;
+    plan_until = case when plan = r.plan and plan_until > now() then plan_until else now() end
+                 + make_interval(days => 30 * r.months)
+  where id = r.user_id;
+  perform set_config('lk.trusted', '', true);
+end $$;
 
 -- Dipanggil Edge Function webhook (service role) setelah notifikasi Midtrans terverifikasi
 create or replace function public.gateway_settle(p_number text, p_status text, p_fraud text, p_amount numeric, p_payload jsonb)

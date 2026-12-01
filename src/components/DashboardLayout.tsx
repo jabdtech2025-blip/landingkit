@@ -8,9 +8,18 @@ import { Logo } from '../pages/Home'
 
 export function DemoBanner() {
   if (!api.demo) return null
+  const local = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname) || location.protocol === 'file:'
+  if (local || location.hostname.endsWith('.claude.ai') || location.hostname.endsWith('.claudeusercontent.com')) {
+    return (
+      <div className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">
+        Mode demo: data tersimpan di browser ini saja. Hubungkan Supabase untuk produksi.
+      </div>
+    )
+  }
   return (
-    <div className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900">
-      Mode demo: data tersimpan di browser ini saja. Hubungkan Supabase untuk produksi.
+    <div className="bg-red-600 px-4 py-2 text-center text-xs font-medium text-white">
+      Situs ini berjalan dalam MODE DEMO karena VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY belum dipasang di Vercel.
+      Halaman terbit &amp; paket hanya tersimpan di browser ini dan pembayaran hanya simulasi. Pasang env lalu Redeploy.
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { Lock } from 'lucide-react'
 import { ImageInput } from '../../components/FieldEditor'
 import { ColorInput, Seg } from './ThemePanel'
 import { api, slugify, validateSlug } from '../../lib/api'
-import { ROOT_DOMAIN } from '../../config'
+import { publicHost } from '../../lib/urls'
 import type { Plan } from '../../types'
 import type { BlockStyle, Page, PageContent, PageVersion } from '../../types'
 
@@ -110,7 +110,7 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
         <div>
           <label className="label">Slug / subdomain</label>
           <input className="input" value={slug} onChange={(e) => setSlug(slugify(e.target.value))} />
-          <p className="mt-1 text-xs text-neutral-500">{slug}.{ROOT_DOMAIN}</p>
+          <p className="mt-1 text-xs text-neutral-500">{publicHost(slug)}</p>
         </div>
         <div>
           <label className="label">Domain sendiri</label>
