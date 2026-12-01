@@ -19,6 +19,13 @@ function Single({ field, value, onChange, collections }: { field: Field; value: 
           {collections && collections.length === 0 && <p className="mt-1 text-xs text-neutral-500">Belum ada koleksi. Buat di menu <b>Koleksi</b> di dashboard.</p>}
         </div>
       )
+    case 'color':
+      return (
+        <div className="flex gap-2">
+          <input type="color" className="h-9 w-12 shrink-0 cursor-pointer rounded border border-neutral-200 p-0.5" value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#000000'} onChange={(e) => onChange(e.target.value)} />
+          <input className="input" value={value} placeholder="#000000" onChange={(e) => onChange(e.target.value)} />
+        </div>
+      )
     case 'textarea':
       return <textarea className="input min-h-[72px]" rows={3} value={value} onChange={(e) => onChange(e.target.value)} />
     case 'select':
@@ -141,6 +148,7 @@ function ItemsEditor({ field, value, onChange }: { field: Field; value: Item[]; 
               <div key={f.key}>
                 <label className="mb-0.5 block text-xs text-neutral-500">{f.label}</label>
                 <Single field={f} value={it[f.key] ?? ''} onChange={(v) => set(i, f.key, v)} />
+                {f.hint && <p className="mt-0.5 text-[11px] text-neutral-400">{f.hint}</p>}
               </div>
             ))}
           </div>
@@ -159,12 +167,15 @@ export default function FieldEditor({ fields, values, onChange, collections }: {
 }) {
   return (
     <div className="space-y-4">
-      {fields.map((f) => (
+      {fields.map((f) => f.type === 'heading' ? (
+        <div key={f.key} className="!mt-6 border-t border-neutral-200 pt-3 text-[11px] font-bold uppercase tracking-wider text-neutral-400">{f.label}</div>
+      ) : (
         <div key={f.key}>
           <label className="label">{f.label}</label>
           {f.type === 'items'
             ? <ItemsEditor field={f} value={Array.isArray(values[f.key]) ? (values[f.key] as Item[]) : []} onChange={(v) => onChange(f.key, v)} />
             : <Single field={f} collections={collections} value={typeof values[f.key] === 'string' ? (values[f.key] as string) : ''} onChange={(v) => onChange(f.key, v)} />}
+          {f.hint && <p className="mt-1 text-[11px] text-neutral-400">{f.hint}</p>}
         </div>
       ))}
     </div>

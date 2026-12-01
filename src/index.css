@@ -40,7 +40,13 @@ body { @apply bg-neutral-50 text-neutral-900 antialiased font-sans; }
 [data-lk-root] .lk-h1 { font-size: calc(2.25rem * var(--hs)); line-height: 1.1; }
 [data-lk-root] .lk-h2 { font-size: calc(1.875rem * var(--hs)); line-height: 1.2; }
 [data-lk-root] .lk-h3 { font-size: calc(1.5rem * var(--hs)); line-height: 1.25; }
+[data-lk-root] [data-size='sm'] .lk-h1 { font-size: calc(1.75rem * var(--hs)); }
+[data-lk-root] [data-size='lg'] .lk-h1 { font-size: calc(2.75rem * var(--hs)); }
+[data-lk-root] [data-size='xl'] .lk-h1 { font-size: calc(3.25rem * var(--hs)); }
 @container (min-width: 48rem) {
+  [data-lk-root] [data-size='sm'] .lk-h1 { font-size: calc(2.75rem * var(--hs)); }
+  [data-lk-root] [data-size='lg'] .lk-h1 { font-size: calc(4.5rem * var(--hs)); }
+  [data-lk-root] [data-size='xl'] .lk-h1 { font-size: calc(5.25rem * var(--hs)); line-height: 1; }
   [data-lk-root] .lk-h1 { font-size: calc(3.75rem * var(--hs)); line-height: 1.05; }
   [data-lk-root] .lk-h2 { font-size: calc(2.25rem * var(--hs)); }
   [data-lk-root] .lk-h3 { font-size: calc(1.875rem * var(--hs)); }

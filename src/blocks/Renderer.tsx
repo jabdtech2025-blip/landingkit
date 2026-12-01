@@ -1,11 +1,11 @@
 import { createElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  ArrowRight, AtSign, Award, Check, ChevronDown, Clock, Gift, Globe, Heart, Mail, MapPin, Menu, Phone, Play, Rocket,
+  ArrowRight, ArrowUp, Award, Check, ChevronDown, Clock, Gift, Globe, Heart, Mail, MapPin, Menu, MessageCircle, Phone, Play, Rocket,
   Shield, ShoppingBag, Smile, Star, TrendingUp, Truck, Users, X, Zap, type LucideIcon,
 } from 'lucide-react'
 import type { Block, BlockStyle, CollectionData, Entry, Item, PageContent } from '../types'
 import { APP_NAME } from '../config'
-import { fieldKey, formFieldsOf } from './schema'
+import { fieldKey, formFieldsOf, parseLinks } from './schema'
 import { stripMarkdown } from '../lib/markdown'
 import { ensureFonts, fontStack, luminance, readableOn, resolvePalette } from '../lib/theme'
 
@@ -141,9 +141,9 @@ function T({ ctx, b, path, as = 'span', className, multiline }: { ctx: Ctx; b: B
   return createElement(as, { className }, value)
 }
 
-function Img({ src, alt, className }: { src: string; alt: string; className?: string }) {
-  if (!src) return <div className={`bg-gradient-to-br from-[var(--p)] to-[var(--p2)] opacity-90 ${className}`} aria-label={alt} />
-  return <img src={src} alt={alt} className={`object-cover ${className}`} loading="lazy" />
+function Img({ src, alt, className, style }: { src: string; alt: string; className?: string; style?: CSSProperties }) {
+  if (!src) return <div style={style} className={`bg-gradient-to-br from-[var(--p)] to-[var(--p2)] opacity-90 ${className}`} aria-label={alt} />
+  return <img src={src} alt={alt} style={style} className={`object-cover ${className}`} loading="lazy" />
 }
 
 function Section({ children, id, className = '' }: { children: ReactNode; id?: string; className?: string }) {
@@ -278,10 +278,10 @@ function youtubeId(url: string) {
   return m ? m[1] : null
 }
 
-function FaqItem({ ctx, b, i }: { ctx: Ctx; b: Block; i: number }) {
-  const [open, setOpen] = useState(!!ctx.onEdit && i === 0)
+function FaqItem({ ctx, b, i, card, first }: { ctx: Ctx; b: Block; i: number; card?: boolean; first?: boolean }) {
+  const [open, setOpen] = useState((!!ctx.onEdit && i === 0) || !!first)
   return (
-    <div className="border-b border-[var(--border)]">
+    <div className={card ? 'rounded-[var(--r)] lk-card px-5' : 'border-b border-[var(--border)]'}>
       <div className="flex w-full items-center justify-between gap-4 py-5 text-left font-semibold">
         <T ctx={ctx} b={b} path={`items.${i}.q`} className="flex-1" />
         <button onClick={() => setOpen(!open)} aria-label="Buka jawaban"><ChevronDown className={`h-5 w-5 shrink-0 transition ${open ? 'rotate-180' : ''}`} /></button>
@@ -291,32 +291,249 @@ function FaqItem({ ctx, b, i }: { ctx: Ctx; b: Block; i: number }) {
   )
 }
 
+function DropItem({ l, ctx }: { l: Item; ctx: Ctx }) {
+  const [open, setOpen] = useState(false)
+  const kids = parseLinks(l.children)
+  if (!kids.length) return <a {...linkProps(l.link, ctx, l.label)} className="hover:text-[var(--fg)]">{l.label}</a>
+  return (
+    <div className="relative" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-1 hover:text-[var(--fg)]">
+        {l.label}<ChevronDown className={`h-3.5 w-3.5 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-50 pt-2">
+          <div className="min-w-48 rounded-[var(--r)] lk-card p-1.5 shadow-xl [background:var(--bg)]">
+            {kids.map((k, i) => (
+              <a key={i} {...linkProps(k.link, ctx, k.label)} onClick={(e) => { linkProps(k.link, ctx, k.label).onClick(e); setOpen(false) }}
+                className="block rounded-[var(--r)] px-3 py-2 text-sm text-[var(--fg)] hover:bg-[var(--card)]">{k.label}</a>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Navbar({ b, ctx }: { b: Block; ctx: Ctx }) {
   const p = b.props
   const [open, setOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const [closed, setClosed] = useState(false)
   const sticky = s(p.sticky) !== 'no'
+  const layout = s(p.layout) || 'spread'
+  const look = s(p.look) || 'glass'
+  const h = { sm: 'h-12', md: 'h-16', lg: 'h-20' }[s(p.height) || 'md'] ?? 'h-16'
+  const logoH = { sm: 'h-6', md: 'h-8', lg: 'h-11' }[s(p.logoSize) || 'md'] ?? 'h-8'
+  const showBrand = s(p.showBrand) !== 'no'
+  const line = s(p.border) !== 'no'
+  const links = items(p.links)
+  useEffect(() => {
+    if (look !== 'transparent' || ctx.onEdit) return
+    const on = () => setScrolled(window.scrollY > 8)
+    on(); window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [look, ctx.onEdit])
+  const bg = look === 'solid' ? 'bg-[var(--bg)]'
+    : look === 'transparent' ? (scrolled ? 'bg-[var(--bg)] shadow-sm' : 'bg-transparent')
+    : 'bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] backdrop-blur'
+  const border = line && !(look === 'transparent' && !scrolled) ? 'border-b border-[var(--border)]' : ''
+
+  const brand = (
+    <a href="#" onClick={(e) => { e.preventDefault(); (e.currentTarget.closest('[data-lk-root]') ?? document.body).scrollIntoView({ behavior: 'smooth' }) }} className="flex shrink-0 items-center gap-2 font-extrabold">
+      {s(p.logo) && <img src={s(p.logo)} alt={s(p.brand)} className={`${logoH} w-auto`} />}
+      {(showBrand || !s(p.logo)) && <T ctx={ctx} b={b} path="brand" />}
+    </a>
+  )
+  const menu = (
+    <div className="flex items-center gap-6 text-sm font-medium text-[var(--muted)]">
+      {links.map((l, i) => <DropItem key={i} l={l} ctx={ctx} />)}
+    </div>
+  )
+  const buttons = (s(p.cta) || s(p.cta2)) && (
+    <div className="flex items-center gap-2">
+      {s(p.cta2) && <Btn link={s(p.cta2Link)} ctx={ctx} variant="outline">{s(p.cta2)}</Btn>}
+      {s(p.cta) && <Btn link={s(p.ctaLink)} ctx={ctx}>{s(p.cta)}</Btn>}
+    </div>
+  )
+  const ann = s(p.announceStyle) || 'primary'
+  const annCls = { primary: 'bg-[var(--p)] text-[var(--on-p)]', dark: 'bg-neutral-900 text-white', accent: 'bg-[var(--accent)] text-white', light: 'bg-[var(--card)] text-[var(--fg)]' }[ann] ?? 'bg-[var(--p)] text-[var(--on-p)]'
+  const showAnn = (s(p.announce) || ctx.onEdit) && !closed
+
   return (
-    <header className={`${sticky ? 'sticky top-0 z-40' : 'relative'} border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] px-5 backdrop-blur`}>
-      <div className="mx-auto flex h-16 max-w-[var(--maxw)] items-center justify-between gap-4">
-        <a href="#" onClick={(e) => { e.preventDefault(); (e.currentTarget.closest('[data-lk-root]') ?? document.body).scrollIntoView({ behavior: 'smooth' }) }} className="flex items-center gap-2 font-extrabold">
-          {s(p.logo) && <img src={s(p.logo)} alt={s(p.brand)} className="h-8 w-auto" />}
-          <T ctx={ctx} b={b} path="brand" />
-        </a>
-        <nav className="hidden items-center gap-6 text-sm font-medium text-[var(--muted)] @3xl:flex">
-          {items(p.links).map((l, i) => <a key={i} {...linkProps(l.link, ctx, l.label)} className="hover:text-[var(--fg)]">{l.label}</a>)}
-          {s(p.cta) && <Btn link={s(p.ctaLink)} ctx={ctx}>{s(p.cta)}</Btn>}
-        </nav>
-        <button onClick={() => setOpen(!open)} className="rounded-[var(--r)] p-2 @3xl:hidden" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
-      </div>
-      {open && (
-        <nav className="flex flex-col gap-1 border-t border-[var(--border)] py-3 text-sm @3xl:hidden">
-          {items(p.links).map((l, i) => (
-            <a key={i} {...linkProps(l.link, ctx, l.label)} onClick={(e) => { linkProps(l.link, ctx, l.label).onClick(e); setOpen(false) }} className="rounded-[var(--r)] px-2 py-2 font-medium hover:bg-[var(--card)]">{l.label}</a>
-          ))}
-          {s(p.cta) && <div className="pt-2"><Btn link={s(p.ctaLink)} ctx={ctx}>{s(p.cta)}</Btn></div>}
-        </nav>
+    <>
+      {showAnn && (
+        <div className={`relative px-10 py-2 text-center text-xs font-medium ${annCls}`}>
+          {s(p.announceLink)
+            ? <a {...linkProps(s(p.announceLink), ctx, s(p.announce))} className="hover:underline"><T ctx={ctx} b={b} path="announce" /></a>
+            : <T ctx={ctx} b={b} path="announce" />}
+          {s(p.announceClose) !== 'no' && !ctx.onEdit && (
+            <button onClick={() => setClosed(true)} aria-label="Tutup pengumuman" className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 opacity-80 hover:opacity-100"><X className="h-3.5 w-3.5" /></button>
+          )}
+        </div>
       )}
-    </header>
+      <header className={`${sticky ? 'sticky top-0 z-40' : 'relative'} ${border} ${bg} px-5 transition-colors`}>
+        {layout === 'stacked' ? (
+          <div className="mx-auto max-w-[var(--maxw)]">
+            <div className={`flex items-center justify-center ${h}`}>{brand}</div>
+            <nav className="hidden items-center justify-center gap-8 pb-3 @3xl:flex">
+              {menu}{buttons}
+            </nav>
+            <div className="absolute right-5 top-3 @3xl:hidden">
+              <button onClick={() => setOpen(!open)} className="rounded-[var(--r)] p-2" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+            </div>
+          </div>
+        ) : (
+          <div className={`mx-auto flex max-w-[var(--maxw)] items-center justify-between gap-4 ${h}`}>
+            {brand}
+            <nav className={`hidden flex-1 items-center gap-6 @3xl:flex ${layout === 'center' ? 'justify-between' : 'justify-end'}`}>
+              {layout === 'center' ? <><div className="flex-1" />{menu}<div className="flex flex-1 justify-end">{buttons}</div></> : <>{menu}{buttons}</>}
+            </nav>
+            <button onClick={() => setOpen(!open)} className="rounded-[var(--r)] p-2 @3xl:hidden" aria-label="Menu">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
+          </div>
+        )}
+        {open && (
+          <nav className="flex flex-col gap-1 border-t border-[var(--border)] py-3 text-sm @3xl:hidden">
+            {links.map((l, i) => (
+              <div key={i}>
+                <a {...linkProps(l.link, ctx, l.label)} onClick={(e) => { linkProps(l.link, ctx, l.label).onClick(e); setOpen(false) }} className="block rounded-[var(--r)] px-2 py-2 font-medium hover:bg-[var(--card)]">{l.label}</a>
+                {parseLinks(l.children).map((k, j) => (
+                  <a key={j} {...linkProps(k.link, ctx, k.label)} onClick={(e) => { linkProps(k.link, ctx, k.label).onClick(e); setOpen(false) }} className="block rounded-[var(--r)] py-1.5 pl-6 pr-2 text-[var(--muted)] hover:bg-[var(--card)]">{k.label}</a>
+                ))}
+              </div>
+            ))}
+            {buttons && <div className="pt-2">{buttons}</div>}
+          </nav>
+        )}
+      </header>
+    </>
+  )
+}
+
+function Social({ kind, href: h, label, icon }: { kind: string; href: string; label: string; icon: boolean }) {
+  const glyph: Record<string, ReactNode> = {
+    instagram: <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" /></svg>,
+    youtube: <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2.5" y="5" width="19" height="14" rx="4" /><path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none" /></svg>,
+    whatsapp: <MessageCircle className="h-4 w-4" />,
+    facebook: <span className="text-sm font-black leading-none">f</span>,
+    tiktok: <span className="text-xs font-black leading-none">TT</span>,
+    x: <span className="text-sm font-black leading-none">X</span>,
+    linkedin: <span className="text-xs font-black leading-none">in</span>,
+  }
+  if (!icon) return <a href={h} target="_blank" rel="noreferrer" className="hover:text-[var(--p)]">{label}</a>
+  return (
+    <a href={h} target="_blank" rel="noreferrer" aria-label={label} title={label}
+      className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] text-[var(--muted)] transition hover:border-[var(--p)] hover:text-[var(--p)]">{glyph[kind]}</a>
+  )
+}
+
+function socialUrl(kind: string, v: string) {
+  const x = v.trim()
+  if (!x) return ''
+  if (/^https?:\/\//i.test(x)) return x
+  const u = x.replace(/^@/, '')
+  return ({ instagram: `https://instagram.com/${u}`, tiktok: `https://tiktok.com/@${u}`, x: `https://x.com/${u}`, facebook: `https://facebook.com/${u}`,
+    youtube: `https://youtube.com/${u.startsWith('@') ? u : '@' + u}`, linkedin: `https://linkedin.com/in/${u}` } as Record<string, string>)[kind] ?? ''
+}
+
+function FooterBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const layout = s(p.layout) || 'simple'
+  const centered = layout === 'centered'
+  const icons = s(p.socialStyle) !== 'text'
+  const socials = (['instagram', 'facebook', 'tiktok', 'youtube', 'x', 'linkedin'] as const)
+    .map((k) => ({ kind: k, href: socialUrl(k, s(p[k])), label: { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube', x: 'X', linkedin: 'LinkedIn' }[k] }))
+    .filter((x) => x.href)
+  const wa = s(p.showWa) === 'yes' ? waLink(ctx) : ''
+  if (wa) socials.push({ kind: 'whatsapp' as never, href: wa, label: 'WhatsApp' })
+  const cols = items(p.columns)
+  const legal = items(p.legal)
+  const year = new Date().getFullYear()
+  const copyright = s(p.copyright) || `© ${year} ${s(p.brand)}. Hak cipta dilindungi.`
+  const contact = (
+    <div className={`space-y-1.5 text-[var(--muted)] ${centered ? 'flex flex-wrap justify-center gap-x-5' : ''}`}>
+      {s(p.address) && <div className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /><span className="whitespace-pre-line">{s(p.address)}</span></div>}
+      {s(p.phone) && <a href={`tel:${s(p.phone).replace(/[^\d+]/g, '')}`} className="flex items-center gap-2 hover:text-[var(--p)]"><Phone className="h-4 w-4 shrink-0" />{s(p.phone)}</a>}
+      {s(p.email) && <a href={`mailto:${s(p.email)}`} className="flex items-center gap-2 hover:text-[var(--p)]"><Mail className="h-4 w-4 shrink-0" />{s(p.email)}</a>}
+    </div>
+  )
+  const socialRow = socials.length > 0 && (
+    <div className={`flex flex-wrap items-center gap-2 ${icons ? '' : 'gap-x-4 text-[var(--muted)]'} ${centered ? 'justify-center' : ''}`}>
+      {socials.map((x) => <Social key={x.kind} kind={x.kind} href={x.href} label={x.label} icon={icons} />)}
+    </div>
+  )
+  const brandBlock = (
+    <div className={centered ? 'mx-auto max-w-md' : 'max-w-xs'}>
+      <div className={`flex items-center gap-2 font-bold ${centered ? 'justify-center' : ''}`}>
+        {s(p.logo) && <img src={s(p.logo)} alt={s(p.brand)} className="h-8 w-auto" />}
+        <T ctx={ctx} b={b} path="brand" as="span" />
+      </div>
+      <T ctx={ctx} b={b} path="text" as="div" multiline className="mt-2 whitespace-pre-line text-[var(--muted)]" />
+    </div>
+  )
+  const bottom = (
+    <div className={`mt-10 flex flex-col gap-3 border-t border-[var(--border)] pt-6 text-xs text-[var(--muted)] @3xl:flex-row @3xl:items-center @3xl:justify-between ${centered ? 'items-center text-center @3xl:flex-col' : ''}`}>
+      <span>{copyright}</span>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        {legal.map((l, i) => <a key={i} {...linkProps(l.link, ctx, l.label)} className="hover:text-[var(--fg)]">{l.label}</a>)}
+        {s(p.backTop) === 'yes' && (
+          <button type="button" onClick={(e) => (e.currentTarget.closest('[data-lk-root]') ?? document.body).scrollIntoView({ behavior: 'smooth' })} className="flex items-center gap-1 font-semibold hover:text-[var(--fg)]">
+            <ArrowUp className="h-3.5 w-3.5" />Ke atas
+          </button>
+        )}
+      </div>
+    </div>
+  )
+  const showBottomSimple = !!s(p.copyright) || legal.length > 0 || s(p.backTop) === 'yes'
+
+  // sederhana: kompatibel dengan footer lama
+  if (layout === 'simple') {
+    return (
+      <footer id={anchor} className="border-t border-[var(--border)] px-5 py-10 text-sm">
+        <div className="mx-auto max-w-[var(--maxw)]">
+          <div className="flex flex-col gap-4 @3xl:flex-row @3xl:items-center @3xl:justify-between">
+            {brandBlock}
+            <div className="flex flex-col gap-3 @3xl:items-end">{socialRow}{contact}</div>
+          </div>
+          {showBottomSimple ? bottom : null}
+        </div>
+      </footer>
+    )
+  }
+  if (centered) {
+    return (
+      <footer id={anchor} className="border-t border-[var(--border)] px-5 py-12 text-center text-sm">
+        <div className="mx-auto max-w-[var(--maxw)] space-y-5">
+          {brandBlock}
+          {cols.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-x-8 gap-y-2 text-[var(--muted)]">
+              {cols.flatMap((c) => parseLinks(c.links)).map((l, i) => <a key={i} {...linkProps(l.link, ctx, l.label)} className="hover:text-[var(--fg)]">{l.label}</a>)}
+            </div>
+          )}
+          {socialRow}{contact}
+          {bottom}
+        </div>
+      </footer>
+    )
+  }
+  return (
+    <footer id={anchor} className="border-t border-[var(--border)] px-5 py-12 text-sm">
+      <div className="mx-auto max-w-[var(--maxw)]">
+        <div className="grid gap-10 @3xl:grid-cols-[1.4fr_repeat(var(--fc),1fr)]" style={{ ['--fc' as string]: Math.min(Math.max(cols.length, 1), 4) } as CSSProperties}>
+          <div className="space-y-5">{brandBlock}{socialRow}</div>
+          {cols.slice(0, 4).map((c, i) => (
+            <div key={i}>
+              <T ctx={ctx} b={b} path={`columns.${i}.title`} as="div" className="mb-3 font-bold" />
+              <ul className="space-y-2 text-[var(--muted)]">
+                {parseLinks(c.links).map((l, j) => <li key={j}><a {...linkProps(l.link, ctx, l.label)} className="hover:text-[var(--fg)]">{l.label}</a></li>)}
+              </ul>
+            </div>
+          ))}
+          {cols.length === 0 && <div>{contact}</div>}
+        </div>
+        {cols.length > 0 && (s(p.address) || s(p.phone) || s(p.email)) && <div className="mt-8 border-t border-[var(--border)] pt-6">{contact}</div>}
+        {bottom}
+      </div>
+    </footer>
   )
 }
 
@@ -394,43 +611,93 @@ function CollectionBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: stri
   )
 }
 
+function HeroBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const layout = s(p.layout) || 'center'
+  const split = layout === 'split' || layout === 'split-reverse'
+  const rev = layout === 'split-reverse'
+  const left = layout === 'left'
+  const ratioRaw = s(p.imageRatio)
+  const ratio = (!ratioRaw || ratioRaw === 'auto' ? (split ? '4/3' : '16/9') : ratioRaw).replace('/', ' / ')
+  const frame = { shadow: 'shadow-2xl', plain: '', border: 'ring-1 ring-[var(--border)] shadow-lg', tilt: 'shadow-2xl rotate-2 transition hover:rotate-0' }[s(p.imageStyle) || 'shadow'] ?? 'shadow-2xl'
+  const minH = { auto: undefined, tall: '70vh', screen: '100vh' }[s(p.minHeight) || 'auto']
+  const align = split || left ? '' : 'text-center'
+  const justify = split || left ? '' : 'justify-center'
+  const trust = s(p.trust).split('\n').map((x) => x.trim()).filter(Boolean)
+  const logos = items(p.logos).filter((l) => l.image || l.name)
+  const hasImage = split || !!s(p.image)
+  return (
+    <section id={anchor} className="relative flex items-center overflow-hidden px-5 pb-[var(--py-lg)] pt-[var(--py)] @3xl:pt-[var(--py-lg)]" style={{ minHeight: minH }}>
+      {s(p.glow) !== 'no' && <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-[48rem] -translate-x-1/2 rounded-full bg-[var(--p)] opacity-10 blur-3xl" />}
+      <div className="relative mx-auto w-full max-w-[var(--maxw)]">
+        <div className={split ? 'grid items-center gap-12 @3xl:grid-cols-2' : ''}>
+          <div className={`${align} ${split ? (rev ? '@3xl:order-2' : '') : left ? 'max-w-3xl' : 'mx-auto max-w-3xl'}`}>
+            {(s(p.badge) || ctx.onEdit) && <span className="mb-5 inline-block rounded-full lk-card px-3 py-1 text-xs font-semibold text-[var(--p)]"><T ctx={ctx} b={b} path="badge" /></span>}
+            <h1 className="contents" data-size={s(p.titleSize) || undefined}><T ctx={ctx} b={b} path="title" as="span" multiline className="lk-h1 block whitespace-pre-line" /></h1>
+            <T ctx={ctx} b={b} path="subtitle" as="p" multiline className="mt-5 block whitespace-pre-line text-lg text-[var(--muted)]" />
+            {(s(p.cta) || s(p.cta2)) && (
+              <div className={`mt-8 flex flex-wrap gap-3 ${justify}`}>
+                {s(p.cta) && <Btn link={s(p.ctaLink)} ctx={ctx}>{s(p.cta)}</Btn>}
+                {s(p.cta2) && <Btn link={s(p.cta2Link)} ctx={ctx} variant="outline">{s(p.cta2)}</Btn>}
+              </div>
+            )}
+            {s(p.ctaNote) && <p className="mt-3 text-xs text-[var(--muted)]"><T ctx={ctx} b={b} path="ctaNote" /></p>}
+            {(s(p.rating) || trust.length > 0) && (
+              <div className={`mt-6 flex flex-col gap-3 text-sm text-[var(--muted)] ${split || left ? 'items-start' : 'items-center'}`}>
+                {s(p.rating) && (
+                  <div className="flex items-center gap-2">
+                    <span className="flex text-amber-500">{[0, 1, 2, 3, 4].map((i) => <Star key={i} className="h-4 w-4 fill-current" />)}</span>
+                    <span className="font-medium text-[var(--fg)]">{s(p.rating)}</span>
+                  </div>
+                )}
+                {trust.length > 0 && (
+                  <ul className={`flex flex-wrap gap-x-5 gap-y-1.5 ${justify}`}>
+                    {trust.map((t, i) => <li key={i} className="flex items-center gap-1.5"><Check className="h-4 w-4 text-[var(--p)]" />{t}</li>)}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+          {hasImage && (
+            <Img src={s(p.image)} alt={s(p.title)} className={`w-full rounded-[var(--r2)] ${frame} ${split ? (rev ? '@3xl:order-1' : '') : 'mx-auto mt-14 max-w-4xl'}`} style={{ aspectRatio: ratio }} />
+          )}
+        </div>
+        {logos.length > 0 && (
+          <div className={`mt-14 ${align}`}>
+            {s(p.logosTitle) && <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{s(p.logosTitle)}</p>}
+            <div className={`flex flex-wrap items-center gap-x-10 gap-y-4 opacity-70 ${justify}`}>
+              {logos.map((l, i) => l.image
+                ? <img key={i} src={l.image} alt={l.name} className="h-8 w-auto grayscale" loading="lazy" />
+                : <span key={i} className="text-lg font-bold">{l.name}</span>)}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
   const p = b.props
   switch (b.type) {
     case 'navbar':
       return <Navbar b={b} ctx={ctx} />
-    case 'hero': {
-      const split = s(p.layout) === 'split'
-      return (
-        <section id={anchor} className="relative overflow-hidden px-5 pb-[var(--py-lg)] pt-[var(--py)] @3xl:pt-[var(--py-lg)]">
-          <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-[48rem] -translate-x-1/2 rounded-full bg-[var(--p)] opacity-10 blur-3xl" />
-          <div className={`relative mx-auto max-w-[var(--maxw)] ${split ? 'grid items-center gap-12 @3xl:grid-cols-2' : 'text-center'}`}>
-            <div className={split ? '' : 'mx-auto max-w-3xl'}>
-              {(s(p.badge) || ctx.onEdit) && <span className="mb-5 inline-block rounded-full lk-card px-3 py-1 text-xs font-semibold text-[var(--p)]"><T ctx={ctx} b={b} path="badge" /></span>}
-              <T ctx={ctx} b={b} path="title" as="h1" multiline className="lk-h1 block whitespace-pre-line" />
-              <T ctx={ctx} b={b} path="subtitle" as="p" multiline className="mt-5 block whitespace-pre-line text-lg text-[var(--muted)]" />
-              <div className={`mt-8 flex flex-wrap gap-3 ${split ? '' : 'justify-center'}`}>
-                {s(p.cta) && <Btn link={s(p.ctaLink)} ctx={ctx}>{s(p.cta)}</Btn>}
-                {s(p.cta2) && <Btn link={s(p.cta2Link)} ctx={ctx} variant="outline">{s(p.cta2)}</Btn>}
-              </div>
-            </div>
-            {(split || s(p.image)) && (
-              <Img src={s(p.image)} alt={s(p.title)} className={`w-full rounded-[var(--r2)] shadow-2xl ${split ? 'aspect-[4/3]' : 'mx-auto mt-14 aspect-video max-w-4xl'}`} />
-            )}
-          </div>
-        </section>
-      )
-    }
-    case 'features':
+    case 'hero':
+      return <HeroBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'features': {
+      const cols = { '2': '@xl:grid-cols-2', '3': '@xl:grid-cols-2 @4xl:grid-cols-3', '4': '@xl:grid-cols-2 @4xl:grid-cols-4' }[s(p.columns)] ?? '@xl:grid-cols-2 @4xl:grid-cols-3'
+      const center = s(p.align) === 'center'
+      const iconStyle = s(p.iconStyle) || 'soft'
+      const iconCls = { soft: 'bg-[color-mix(in_srgb,var(--p)_12%,transparent)] text-[var(--p)]', solid: 'bg-[var(--p)] text-[var(--on-p)]', plain: 'text-[var(--p)]' }[iconStyle] ?? ''
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className="grid gap-5 @xl:grid-cols-2 @4xl:grid-cols-3">
+          <div className={`grid gap-5 ${cols}`}>
             {items(p.items).map((it, i) => {
               const Icon = ICONS[it.icon] ?? Star
               return (
-                <div key={i} className="rounded-[var(--r)] lk-card p-6">
-                  <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-[var(--r)] bg-[color-mix(in_srgb,var(--p)_12%,transparent)] text-[var(--p)]"><Icon className="h-5 w-5" /></div>
+                <div key={i} className={`rounded-[var(--r)] lk-card p-6 ${center ? 'text-center' : ''}`}>
+                  {iconStyle !== 'none' && <div className={`mb-4 flex h-11 w-11 items-center justify-center rounded-[var(--r)] ${iconCls} ${center ? 'mx-auto' : ''}`}><Icon className="h-5 w-5" /></div>}
                   <T ctx={ctx} b={b} path={`items.${i}.title`} as="h3" className="block text-lg font-bold" />
                   <T ctx={ctx} b={b} path={`items.${i}.text`} as="p" multiline className="mt-2 block whitespace-pre-line text-sm text-[var(--muted)]" />
                 </div>
@@ -439,6 +706,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
           </div>
         </Section>
       )
+    }
     case 'about': {
       const rev = s(p.reverse) === 'yes'
       return (
@@ -502,10 +770,10 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className={`grid grid-cols-2 gap-3 ${cols}`}>
+          <div className={`grid grid-cols-2 ${{ sm: 'gap-1.5', lg: 'gap-6' }[s(p.gap)] ?? 'gap-3'} ${cols}`}>
             {items(p.items).map((it, i) => (
               <figure key={i} className="group relative overflow-hidden rounded-[var(--r)]">
-                <Img src={it.image} alt={it.caption} className="aspect-[4/3] w-full transition duration-500 group-hover:scale-105" />
+                <Img src={it.image} alt={it.caption} style={{ aspectRatio: (s(p.ratio) || '4/3').replace('/', ' / ') }} className={`w-full transition duration-500 ${s(p.zoom) === 'no' ? '' : 'group-hover:scale-105'}`} />
                 {it.caption && <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-xs font-semibold text-white @md:text-sm">{it.caption}</figcaption>}
               </figure>
             ))}
@@ -565,7 +833,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
               const hl = it.highlight === 'yes'
               return (
                 <div key={i} className={`relative flex flex-col rounded-[var(--r2)] border bg-[var(--card)] p-7 ${hl ? 'border-[var(--p)] shadow-xl ring-1 ring-[var(--p)]' : 'border-[var(--border)]'}`}>
-                  {hl && <span className="absolute -top-3 left-7 rounded-full bg-[var(--p)] px-3 py-1 text-xs font-bold text-[var(--on-p)]">Populer</span>}
+                  {hl && <span className="absolute -top-3 left-7 rounded-full bg-[var(--p)] px-3 py-1 text-xs font-bold text-[var(--on-p)]">{s(p.badge) || 'Populer'}</span>}
                   <T ctx={ctx} b={b} path={`items.${i}.name`} as="h3" className="block font-bold" />
                   <div className="mt-3"><T ctx={ctx} b={b} path={`items.${i}.price`} className="text-4xl font-extrabold [font-family:var(--font-h)]" /><span className="text-[var(--muted)]">{it.period}</span></div>
                   <ul className="my-6 flex-1 space-y-2 text-sm">
@@ -578,16 +846,17 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
               )
             })}
           </div>
+          {s(p.note) && <p className="mt-6 text-center text-xs text-[var(--muted)]">{s(p.note)}</p>}
         </Section>
       )
     case 'testimonials':
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className="grid gap-5 text-left @3xl:grid-cols-3">
+          <div className={`grid gap-5 text-left ${{ '1': 'mx-auto max-w-2xl', '2': '@3xl:grid-cols-2' }[s(p.columns)] ?? '@3xl:grid-cols-3'}`}>
             {items(p.items).map((it, i) => (
               <figure key={i} className="rounded-[var(--r)] lk-card p-6">
-                <div className="mb-3 flex gap-0.5 text-amber-400">{[0, 1, 2, 3, 4].map((k) => <Star key={k} className="h-4 w-4 fill-current" />)}</div>
+                {s(p.stars) !== 'no' && <div className="mb-3 flex gap-0.5 text-amber-400">{[0, 1, 2, 3, 4].map((k) => <Star key={k} className="h-4 w-4 fill-current" />)}</div>}
                 <blockquote className="whitespace-pre-line text-sm leading-relaxed">“<T ctx={ctx} b={b} path={`items.${i}.quote`} multiline />”</blockquote>
                 <figcaption className="mt-5 flex items-center gap-3">
                   {it.avatar ? <img src={it.avatar} alt={it.name} className="h-10 w-10 rounded-full object-cover" />
@@ -606,19 +875,34 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className="mx-auto max-w-3xl text-left">{items(p.items).map((_, i) => <FaqItem key={i} ctx={ctx} b={b} i={i} />)}</div>
+          <div className={`mx-auto text-left ${s(p.layout) === 'two' ? 'max-w-6xl @3xl:grid @3xl:grid-cols-2 @3xl:gap-x-10' : 'max-w-3xl'} ${s(p.layout) === 'cards' ? 'space-y-3' : ''}`}>
+            {items(p.items).map((_, i) => <FaqItem key={i} ctx={ctx} b={b} i={i} card={s(p.layout) === 'cards'} first={i === 0 && s(p.openFirst) === 'yes'} />)}
+          </div>
         </Section>
       )
-    case 'cta':
+    case 'cta': {
+      const tone = s(p.tone) || 'primary'
+      const left = s(p.align) === 'left'
+      const box = {
+        primary: 'bg-[var(--p)] text-[var(--on-p)]', dark: 'bg-neutral-900 text-white',
+        soft: 'bg-[color-mix(in_srgb,var(--p)_10%,var(--bg))] text-[var(--fg)]', outline: 'border-2 border-[var(--p)] text-[var(--fg)]',
+      }[tone] ?? 'bg-[var(--p)] text-[var(--on-p)]'
+      const onColor = tone === 'primary' || tone === 'dark'
       return (
         <section id={anchor} className="px-5 py-[var(--py)]">
-          <div className="mx-auto max-w-5xl rounded-[var(--r2)] bg-[var(--p)] px-8 py-14 text-center text-[var(--on-p)]">
+          <div className={`mx-auto max-w-5xl rounded-[var(--r2)] px-8 ${s(p.size) === 'lg' ? 'py-24' : 'py-14'} ${left ? 'text-left' : 'text-center'} ${box}`}>
             <T ctx={ctx} b={b} path="title" as="h2" className="lk-h2 block" />
-            <T ctx={ctx} b={b} path="text" as="p" multiline className="mx-auto mt-3 block max-w-xl whitespace-pre-line opacity-90" />
-            {s(p.cta) && <div className="mt-8"><Btn link={s(p.link)} ctx={ctx} variant="light">{s(p.cta)}</Btn></div>}
+            <T ctx={ctx} b={b} path="text" as="p" multiline className={`mt-3 block max-w-xl whitespace-pre-line opacity-90 ${left ? '' : 'mx-auto'}`} />
+            {(s(p.cta) || s(p.cta2)) && (
+              <div className={`mt-8 flex flex-wrap gap-3 ${left ? '' : 'justify-center'}`}>
+                {s(p.cta) && <Btn link={s(p.link)} ctx={ctx} variant={onColor ? 'light' : 'solid'}>{s(p.cta)}</Btn>}
+                {s(p.cta2) && <Btn link={s(p.link2)} ctx={ctx} variant="outline">{s(p.cta2)}</Btn>}
+              </div>
+            )}
           </div>
         </section>
       )
+    }
     case 'form':
       return (
         <Section id={anchor}>
@@ -629,20 +913,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
         </Section>
       )
     case 'footer':
-      return (
-        <footer id={anchor} className="border-t border-[var(--border)] px-5 py-10">
-          <div className="mx-auto flex max-w-[var(--maxw)] flex-col gap-4 text-sm @3xl:flex-row @3xl:items-center @3xl:justify-between">
-            <div>
-              <T ctx={ctx} b={b} path="brand" as="div" className="font-bold" />
-              <T ctx={ctx} b={b} path="text" as="div" multiline className="mt-1 whitespace-pre-line text-[var(--muted)]" />
-            </div>
-            <div className="flex gap-4 text-[var(--muted)]">
-              {s(p.instagram) && <a className="flex items-center gap-1 hover:text-[var(--p)]" target="_blank" rel="noreferrer" href={`https://instagram.com/${s(p.instagram).replace('@', '')}`}><AtSign className="h-4 w-4" />{s(p.instagram)}</a>}
-              {s(p.email) && <a className="flex items-center gap-1 hover:text-[var(--p)]" href={`mailto:${s(p.email)}`}><Mail className="h-4 w-4" />{s(p.email)}</a>}
-            </div>
-          </div>
-        </footer>
-      )
+      return <FooterBlock b={b} ctx={ctx} anchor={anchor} />
   }
 }
 
