@@ -22,6 +22,11 @@ export type BlockType =
   | 'team'
   | 'embed'
   | 'spacer'
+  | 'cover'
+  | 'music'
+  | 'gift'
+  | 'eventinfo'
+  | 'wishes'
 
 export type Item = Record<string, string>
 
@@ -344,4 +349,13 @@ export interface PublicEntry {
   collection: Collection
   entry: Entry
   related: Entry[]
+}
+
+/** Ucapan & doa tamu pada halaman undangan */
+export interface Wish {
+  id: string
+  name: string
+  message: string
+  created_at: string
+  hidden?: boolean
 }

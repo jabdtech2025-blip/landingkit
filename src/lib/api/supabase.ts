@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api } from './types'
-import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage } from '../../types'
+import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage, Wish } from '../../types'
 import { compressImage } from './util'
 import { PAYMENT_GATEWAY } from '../../config'
 
@@ -136,6 +136,13 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async track(p_page, p_type, p_source, p_label = '') { await sb.rpc('track_event', { p_page, p_type, p_source, p_label }) },
     async submitLead(p_page, p_data, p_source) { must(await sb.rpc('submit_lead', { p_page, p_data, p_source })) },
 
+    async listPublicWishes(p_page) { return must<Wish[]>(await sb.rpc('list_wishes', { p_page, p_limit: 50 })) ?? [] },
+    async submitWish(p_page, p_name, p_message) { must(await sb.rpc('submit_wish', { p_page, p_name, p_message })) },
+    async listWishes() {
+      return must<(Wish & { page_id: string })[]>(await sb.from('wishes').select('*').eq('owner_id', await me()).order('created_at', { ascending: false }).limit(1000))
+    },
+    async updateWish(id, patch) { must(await sb.from('wishes').update(patch).eq('id', id)) },
+    async deleteWish(id) { must(await sb.from('wishes').delete().eq('id', id)) },
     async listLeads() {
       return must<Lead[]>(await sb.from('leads').select('*').eq('owner_id', await me()).order('created_at', { ascending: false }).limit(2000))
     },

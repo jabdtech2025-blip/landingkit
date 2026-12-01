@@ -529,6 +529,90 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
     defaults: { height: 'md', line: 'none', lineWidth: 'normal' },
   },
 
+  cover: {
+    type: 'cover', name: 'Sampul pembuka', description: 'Layar penuh “Buka Undangan” dengan nama tamu',
+    fields: [
+      H('Teks'),
+      { key: 'eyebrow', label: 'Label atas', type: 'text' },
+      { key: 'title', label: 'Judul / nama mempelai', type: 'textarea' },
+      { key: 'subtitle', label: 'Tanggal / keterangan', type: 'text' },
+      H('Nama tamu'),
+      { key: 'guestLabel', label: 'Teks sebelum nama tamu', type: 'text' },
+      { key: 'guest', label: 'Nama tamu', type: 'text', hint: 'Biarkan {{tamu}}: otomatis diganti nama dari link (…?to=Budi). Tanpa link, tampil “Tamu Undangan”.' },
+      { key: 'note', label: 'Catatan kecil', type: 'text' },
+      H('Tombol & latar'),
+      { key: 'button', label: 'Teks tombol', type: 'text' },
+      { key: 'image', label: 'Gambar latar', type: 'image' },
+      { key: 'overlay', label: 'Gelapkan gambar (0–90 %)', type: 'text' },
+      { key: 'tone', label: 'Warna teks', type: 'select', options: [{ value: 'light', label: 'Terang' }, { value: 'dark', label: 'Gelap' }] },
+    ],
+    defaults: { eyebrow: 'The Wedding of', title: 'Andi & Rina', subtitle: 'Sabtu, 14 Desember 2026', guestLabel: 'Kepada Yth. Bapak/Ibu/Saudara/i', guest: '{{tamu}}',
+      note: 'Mohon maaf bila ada kesalahan penulisan nama atau gelar.', button: 'Buka Undangan', image: '', overlay: '45', tone: 'light' },
+  },
+  music: {
+    type: 'music', name: 'Musik latar', description: 'Lagu latar dengan tombol putar melayang',
+    fields: [
+      { key: 'url', label: 'Link file audio (.mp3 / .m4a, https)', type: 'url', hint: 'Unggah ke hosting audio/Google Drive publik lalu tempel link langsung ke file.' },
+      { key: 'title', label: 'Judul lagu (opsional)', type: 'text' },
+      { key: 'autoplay', label: 'Putar saat tombol “Buka Undangan” ditekan', type: 'select', options: YN },
+      { key: 'position', label: 'Posisi tombol', type: 'select', options: [{ value: 'right', label: 'Kanan bawah' }, { value: 'left', label: 'Kiri bawah' }] },
+    ],
+    defaults: { url: '', title: '', autoplay: 'yes', position: 'right' },
+  },
+  gift: {
+    type: 'gift', name: 'Amplop digital / donasi', description: 'Rekening, e-wallet, QRIS & alamat kado dengan tombol salin',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'accounts', label: 'Rekening / e-wallet', type: 'items', itemLabel: 'Rekening', itemFields: [
+        { key: 'bank', label: 'Bank / e-wallet', type: 'text' },
+        { key: 'number', label: 'Nomor', type: 'text' },
+        { key: 'holder', label: 'Atas nama', type: 'text' },
+      ] },
+      { key: 'qris', label: 'Gambar QRIS / QR (opsional)', type: 'image' },
+      { key: 'addressLabel', label: 'Judul alamat kado (opsional)', type: 'text' },
+      { key: 'address', label: 'Alamat pengiriman kado', type: 'textarea' },
+    ],
+    defaults: { title: 'Amplop Digital', subtitle: 'Doa restu Anda sudah sangat berarti. Bila ingin memberi tanda kasih, dapat melalui:',
+      qris: '', addressLabel: 'Kirim kado', address: '',
+      accounts: [{ bank: 'BCA', number: '1234567890', holder: 'Nama Pemilik' }, { bank: 'DANA', number: '081234567890', holder: 'Nama Pemilik' }] },
+  },
+  eventinfo: {
+    type: 'eventinfo', name: 'Detail acara', description: 'Tanggal, jam, lokasi, peta & Tambah ke Kalender',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'items', label: 'Acara', type: 'items', itemLabel: 'Acara', itemFields: [
+        { key: 'name', label: 'Nama acara', type: 'text' },
+        { key: 'date', label: 'Mulai', type: 'datetime' },
+        { key: 'endTime', label: 'Selesai (jam, mis. 12:00 — opsional)', type: 'text' },
+        { key: 'place', label: 'Nama tempat', type: 'text' },
+        { key: 'address', label: 'Alamat', type: 'textarea' },
+        { key: 'map', label: 'Kata kunci peta (kosong = pakai alamat)', type: 'text' },
+      ] },
+      H('Tampilan'),
+      { key: 'showMap', label: 'Tombol “Lihat Peta”', type: 'select', options: YN },
+      { key: 'showCalendar', label: 'Tombol “Tambah ke Kalender”', type: 'select', options: YN },
+      { key: 'layout', label: 'Tata letak', type: 'select', options: [{ value: 'cards', label: 'Kartu berdampingan' }, { value: 'list', label: 'Daftar' }] },
+    ],
+    defaults: { title: 'Waktu & Tempat', subtitle: '', showMap: 'yes', showCalendar: 'yes', layout: 'cards', items: [
+      { name: 'Akad Nikah', date: '', endTime: '10:00', place: 'Nama Gedung / Masjid', address: 'Jl. Contoh No. 1, Jakarta', map: '' },
+      { name: 'Resepsi', date: '', endTime: '14:00', place: 'Nama Gedung / Aula', address: 'Jl. Contoh No. 1, Jakarta', map: '' },
+    ] },
+  },
+  wishes: {
+    type: 'wishes', name: 'Ucapan & doa tamu', description: 'Tamu menulis ucapan, tampil sebagai dinding ucapan',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'button', label: 'Teks tombol kirim', type: 'text' },
+      { key: 'success', label: 'Pesan setelah terkirim', type: 'text' },
+      { key: 'limit', label: 'Jumlah ucapan ditampilkan', type: 'select', options: [{ value: '10', label: '10' }, { value: '20', label: '20' }, { value: '50', label: '50' }] },
+      { key: 'showForm', label: 'Tampilkan formulir', type: 'select', options: YN },
+    ],
+    defaults: { title: 'Ucapan & Doa', subtitle: 'Tinggalkan ucapan dan doa terbaik Anda.', button: 'Kirim Ucapan', success: 'Terima kasih atas ucapan dan doanya 🤍', limit: '20', showForm: 'yes' },
+  },
+
   footer: {
     type: 'footer', name: 'Footer', description: 'Kolom tautan, kontak, sosial media & hak cipta',
     fields: [
@@ -573,7 +657,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
   },
 }
 
-export const BLOCK_ORDER: BlockType[] = ['navbar', 'hero', 'logos', 'features', 'steps', 'text', 'about', 'stats', 'team', 'products', 'collection', 'gallery', 'video', 'embed', 'countdown', 'pricing', 'testimonials', 'faq', 'cta', 'form', 'contact', 'spacer', 'footer']
+export const BLOCK_ORDER: BlockType[] = ['cover', 'music', 'navbar', 'hero', 'logos', 'features', 'steps', 'text', 'about', 'stats', 'team', 'products', 'collection', 'gallery', 'video', 'embed', 'countdown', 'pricing', 'testimonials', 'faq', 'cta', 'form', 'contact', 'eventinfo', 'gift', 'wishes', 'spacer', 'footer']
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
 

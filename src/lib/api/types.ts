@@ -1,6 +1,6 @@
 import type {
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
-  AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage,
+  AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage, Wish,
 } from '../../types'
 
 export type PagePatch = Partial<Pick<Page, 'title' | 'slug' | 'content' | 'custom_domain' | 'webhook_url'>>
@@ -53,6 +53,12 @@ export interface Api {
   getPublicEntry(q: { slug?: string; domain?: string; collection: string; entry: string }): Promise<PublicEntry | null>
   track(pageId: string, type: 'view' | 'click', source: string, label?: string): Promise<void>
   submitLead(pageId: string, data: Record<string, string>, source: string): Promise<void>
+  // ucapan tamu
+  listPublicWishes(pageId: string): Promise<Wish[]>
+  submitWish(pageId: string, name: string, message: string): Promise<void>
+  listWishes(): Promise<(Wish & { page_id: string })[]>
+  updateWish(id: string, patch: { hidden: boolean }): Promise<void>
+  deleteWish(id: string): Promise<void>
   // leads & analytics
   listLeads(): Promise<Lead[]>
   updateLead(id: string, patch: { status?: LeadStatus; notes?: string }): Promise<void>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Outlet } from 'react-router-dom'
-import { BarChart3, CreditCard, Database, FileText, Images, Inbox, LogOut, Megaphone, ShieldCheck } from 'lucide-react'
+import { BarChart3, CreditCard, Database, FileText, Heart, Images, Inbox, LogOut, Megaphone, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { usePlans } from '../lib/plans'
@@ -49,6 +49,7 @@ export default function DashboardLayout() {
             <div className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Pertumbuhan</div>
             <NavLink to="/dashboard/analitik" className={link}><BarChart3 className="h-4 w-4" />Analitik</NavLink>
             <NavLink to="/dashboard/leads" className={link}><Inbox className="h-4 w-4" />Leads (CRM)</NavLink>
+            <NavLink to="/dashboard/ucapan" className={link}><Heart className="h-4 w-4" />Ucapan tamu</NavLink>
             <div className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Akun</div>
             <NavLink to="/dashboard/paket" className={link}><CreditCard className="h-4 w-4" />Paket & tagihan</NavLink>
             {profile.is_admin && <NavLink to="/admin" className={link}><ShieldCheck className="h-4 w-4" />Superadmin</NavLink>}
@@ -71,6 +72,7 @@ export default function DashboardLayout() {
             <NavLink to="/dashboard/pustaka" className={link}>Pustaka</NavLink>
             <NavLink to="/dashboard/analitik" className={link}>Analitik</NavLink>
             <NavLink to="/dashboard/leads" className={link}>Leads</NavLink>
+            <NavLink to="/dashboard/ucapan" className={link}>Ucapan</NavLink>
             <NavLink to="/dashboard/paket" className={link}>Paket</NavLink>
             {profile.is_admin && <NavLink to="/admin" className={link}>Admin</NavLink>}
           </nav>

@@ -5,13 +5,14 @@ import { api, slugify, validateSlug } from '../lib/api'
 import { usePlans } from '../lib/plans'
 import { useAuth } from '../lib/auth'
 import { publicUrl } from '../lib/urls'
-import { templates } from '../templates'
+import { templates, TEMPLATE_CATEGORIES } from '../templates'
 import { makeBlock } from '../blocks/schema'
 import type { Page } from '../types'
 
 function NewPageModal({ onClose }: { onClose: () => void }) {
   const nav = useNavigate()
-  const [tpl, setTpl] = useState(templates[0].id)
+  const [tpl, setTpl] = useState('jasa')
+  const [cat, setCat] = useState<string>('all')
   const [title, setTitle] = useState('')
   const [slug, setSlug] = useState('')
   const [touched, setTouched] = useState(false)
@@ -40,8 +41,14 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={onClose} className="btn-ghost p-1"><X className="h-5 w-5" /></button>
         </div>
         <label className="label">Template</label>
-        <div className="mb-5 grid gap-2 sm:grid-cols-2">
-          {templates.map((t) => (
+        <div className="mb-3 flex flex-wrap gap-1.5" data-testid="tpl-cats">
+          {TEMPLATE_CATEGORIES.map((c) => (
+            <button type="button" key={c.id} onClick={() => setCat(c.id)}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold ${cat === c.id ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-200 text-neutral-600 hover:border-neutral-400'}`}>{c.label}</button>
+          ))}
+        </div>
+        <div className="mb-5 grid max-h-[40vh] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+          {templates.filter((t) => cat === 'all' || t.category === cat).map((t) => (
             <button type="button" key={t.id} onClick={() => setTpl(t.id)}
               className={`rounded-xl border p-3 text-left transition ${tpl === t.id ? 'border-neutral-900 ring-2 ring-neutral-200' : 'border-neutral-200 hover:border-neutral-300'}`}>
               <div className="mb-2 h-2 w-10 rounded-full" style={{ background: t.content.theme.primary }} />

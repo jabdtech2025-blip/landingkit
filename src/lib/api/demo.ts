@@ -1,5 +1,5 @@
 import type { Api } from './types'
-import type { AuditLog, Plan, Voucher, VoucherQuote, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage } from '../../types'
+import type { AuditLog, Plan, Voucher, VoucherQuote, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage, Wish } from '../../types'
 import { makeBlock } from '../../blocks/schema'
 import { DEFAULT_PLANS, normalPriceFor, priceFor } from '../../config'
 import { templates } from '../../templates'
@@ -9,6 +9,7 @@ interface DemoDB {
   users: (Profile & { password: string })[]
   pages: Page[]
   leads: Lead[]
+  wishes?: (Wish & { page_id: string; owner_id: string })[]
   events: PageEvent[]
   versions: (PageVersion & { owner_id: string })[]
   invoices: Invoice[]
@@ -48,7 +49,7 @@ function seed(): DemoDB {
   const navBlock = makeBlock('navbar', { brand: 'Studio Web Anda', logo: '', sticky: 'yes', cta: 'Konsultasi', ctaLink: 'wa', links: [
     { label: 'Layanan', link: '#fitur' }, { label: 'Portofolio', link: '#galeri' }, { label: 'Harga', link: '#harga' }, { label: 'Artikel', link: '#koleksi' },
   ] })
-  const content: PageContent = structuredClone(templates[0].content)
+  const content: PageContent = structuredClone(templates.find((t) => t.id === 'jasa')!.content)
   content.blocks = [
     { ...makeBlock('navbar', navBlock.props), globalId: navId },
     ...content.blocks.filter((b) => b.type !== 'navbar').map((b) => ({ ...makeBlock(b.type, b.props), style: b.style })),
@@ -418,6 +419,23 @@ export function demoApi(): Api {
       }
     },
 
+    async listPublicWishes(pageId) {
+      const db = load(); return (db.wishes ?? []).filter((w) => w.page_id === pageId && !w.hidden).slice(0, 50)
+    },
+    async submitWish(pageId, name, message) {
+      await delay(); const db = load(); const p = db.pages.find((x) => x.id === pageId && x.published)
+      if (!p) throw new Error('Halaman tidak ditemukan')
+      if (!name.trim() || !message.trim()) throw new Error('Nama dan ucapan wajib diisi')
+      db.wishes = db.wishes ?? []
+      db.wishes.unshift({ id: uuid(), page_id: pageId, owner_id: p.owner_id, name: name.trim().slice(0, 60), message: message.trim().slice(0, 400), hidden: false, created_at: now() })
+      save(db)
+    },
+    async listWishes() { const db = load(); return (db.wishes ?? []).filter((w) => w.owner_id === db.session) },
+    async updateWish(id, patch) {
+      const db = load(); const w = (db.wishes ?? []).find((x) => x.id === id && x.owner_id === db.session)
+      if (w) Object.assign(w, patch); save(db)
+    },
+    async deleteWish(id) { const db = load(); db.wishes = (db.wishes ?? []).filter((w) => !(w.id === id && w.owner_id === db.session)); save(db) },
     async listLeads() { const db = load(); return db.leads.filter((l) => l.owner_id === db.session) },
     async updateLead(id, patch) {
       const db = load(); const l = db.leads.find((x) => x.id === id && x.owner_id === db.session)

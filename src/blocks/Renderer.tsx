@@ -1,9 +1,10 @@
 import { createElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
-  ArrowRight, ArrowUp, Award, Check, ChevronDown, Clock, Gift, Globe, Heart, Mail, MapPin, Menu, MessageCircle, Phone, Play, Rocket,
-  Shield, ShoppingBag, Smile, Star, TrendingUp, Truck, Users, X, Zap, type LucideIcon,
+  ArrowRight, ArrowUp, Award, CalendarPlus, Check, ChevronDown, Clock, Copy, Gift, Globe, Heart, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Rocket,
+  Send, Shield, ShoppingBag, Smile, Star, TrendingUp, Truck, Users, X, Zap, type LucideIcon,
 } from 'lucide-react'
-import type { Block, BlockStyle, CollectionData, Entry, Item, PageContent } from '../types'
+import type { Block, BlockStyle, CollectionData, Entry, Item, PageContent, Wish } from '../types'
 import { APP_NAME } from '../config'
 import { fieldKey, formFieldsOf, parseLinks } from './schema'
 import { Markdown, stripMarkdown } from '../lib/markdown'
@@ -16,7 +17,7 @@ const ICONS: Record<string, LucideIcon> = {
 
 const ANCHORS: Partial<Record<Block['type'], string>> = {
   features: 'fitur', products: 'produk', collection: 'koleksi', gallery: 'galeri', contact: 'kontak', pricing: 'harga',
-  faq: 'faq', form: 'form', about: 'tentang', testimonials: 'testimoni', steps: 'langkah', team: 'tim', logos: 'klien', embed: 'sematkan',
+  faq: 'faq', form: 'form', about: 'tentang', testimonials: 'testimoni', steps: 'langkah', team: 'tim', logos: 'klien', embed: 'sematkan', eventinfo: 'acara', gift: 'kado', wishes: 'ucapan',
 }
 
 export interface Ctx {
@@ -31,6 +32,13 @@ export interface Ctx {
   entryHref?: (collectionSlug: string, entrySlug: string) => string
   /** Di halaman detail: tautan #anchor diarahkan kembali ke halaman utama */
   homeHref?: string
+  /** Ucapan tamu (halaman undangan) */
+  wishes?: WishesApi
+}
+
+export interface WishesApi {
+  list: Wish[]
+  submit: (name: string, message: string) => Promise<void>
 }
 
 const s = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -696,6 +704,297 @@ function HeroBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) 
   )
 }
 
+
+// ---------- undangan: nama tamu ----------
+/** Nama tamu dari link, mis. …/p/andi-rina?to=Budi+Santoso (juga di dalam #hash) */
+export function getGuest(): string {
+  if (typeof location === 'undefined') return ''
+  const q = location.search || (location.hash.includes('?') ? location.hash.slice(location.hash.indexOf('?')) : '')
+  const v = new URLSearchParams(q).get('to') ?? ''
+  return v.replace(/[<>{}]/g, '').trim().slice(0, 60)
+}
+
+const GUEST_RE = /\{\{\s*tamu\s*\}\}/gi
+function personalizeBlock(b: Block, guest: string): Block {
+  const name = guest || 'Tamu Undangan'
+  const fix = (v: string) => v.replace(GUEST_RE, name)
+  const props: Block['props'] = {}
+  for (const [k, v] of Object.entries(b.props)) {
+    props[k] = typeof v === 'string' ? fix(v) : v.map((it) => Object.fromEntries(Object.entries(it).map(([a, x]) => [a, fix(x)])))
+  }
+  return { ...b, props }
+}
+
+function CoverBlock({ b, ctx }: { b: Block; ctx: Ctx }) {
+  const p = b.props
+  const editing = !!ctx.onEdit || ctx.preview
+  const [open, setOpen] = useState(false)
+  const [gone, setGone] = useState(false)
+  useEffect(() => {
+    if (editing || open) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [editing, open])
+  const light = s(p.tone) !== 'dark'
+  const o = Math.min(90, Math.max(0, Number(s(p.overlay) || 45))) / 100
+  const bg: CSSProperties = s(p.image)
+    ? { backgroundImage: `linear-gradient(rgba(2,6,23,${o}),rgba(2,6,23,${o})), url("${s(p.image).replace(/"/g, '')}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    : { background: 'linear-gradient(160deg, var(--p), color-mix(in srgb, var(--p) 35%, #000))' }
+  const fg = light ? '#ffffff' : '#0a0a0a'
+  const inner = (
+    <div className="relative flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center" style={{ ...bg, color: fg }}>
+      {s(p.eyebrow) && <p className="text-xs font-semibold uppercase tracking-[0.3em] opacity-90"><T ctx={ctx} b={b} path="eyebrow" /></p>}
+      <T ctx={ctx} b={b} path="title" as="h1" multiline className="lk-h1 mt-5 block whitespace-pre-line" />
+      {s(p.subtitle) && <p className="mt-4 text-sm opacity-90 @md:text-base"><T ctx={ctx} b={b} path="subtitle" /></p>}
+      <div className="mt-10 w-full max-w-sm rounded-[var(--r2)] border px-6 py-5" style={{ borderColor: light ? 'rgba(255,255,255,.35)' : 'rgba(10,10,10,.25)', background: light ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.35)' }}>
+        <p className="text-xs opacity-80"><T ctx={ctx} b={b} path="guestLabel" /></p>
+        <p className="mt-1 text-xl font-bold [font-family:var(--font-h)]"><T ctx={ctx} b={b} path="guest" /></p>
+      </div>
+      {s(p.note) && <p className="mt-3 text-[11px] opacity-70"><T ctx={ctx} b={b} path="note" /></p>}
+      <button type="button"
+        onClick={() => {
+          if (editing) return
+          window.dispatchEvent(new Event('lk-open')) // memicu musik latar (butuh sentuhan pengguna)
+          window.scrollTo(0, 0)
+          setOpen(true)
+        }}
+        className="mt-8 inline-flex items-center gap-2 rounded-[var(--btn-r)] px-7 py-3 text-sm font-semibold shadow-lg transition hover:opacity-90"
+        style={{ background: light ? '#ffffff' : '#0a0a0a', color: light ? '#0a0a0a' : '#ffffff' }}>
+        <Mail className="h-4 w-4" /><T ctx={ctx} b={b} path="button" />
+      </button>
+    </div>
+  )
+  if (editing) {
+    return (
+      <section className="px-5 py-6">
+        <div className="relative mx-auto h-[30rem] max-w-5xl overflow-hidden rounded-[var(--r2)]">{inner}</div>
+        <p className="mt-2 text-center text-[11px] text-[var(--muted)]">Di halaman terbit, sampul ini tampil layar penuh sampai tamu menekan tombol.</p>
+      </section>
+    )
+  }
+  if (gone || typeof document === 'undefined') return null
+  return createPortal(
+    <div data-lk-root className={`@container fixed inset-0 z-[100] transition-transform duration-[900ms] ease-in-out ${open ? '-translate-y-full' : ''}`}
+      style={themeStyle(ctx.content)} onTransitionEnd={() => open && setGone(true)}>
+      {inner}
+    </div>,
+    document.body,
+  )
+}
+
+function MusicBlock({ b, ctx }: { b: Block; ctx: Ctx }) {
+  const p = b.props
+  const url = /^https:\/\//i.test(s(p.url)) ? s(p.url) : ''
+  const editing = !!ctx.onEdit || ctx.preview
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const auto = s(p.autoplay) !== 'no'
+  useEffect(() => {
+    if (editing || !url) return
+    const a = new Audio(url)
+    a.loop = true; a.preload = 'none'
+    a.onplay = () => setPlaying(true); a.onpause = () => setPlaying(false)
+    audio.current = a
+    const onOpen = () => { if (auto) a.play().catch(() => {}) }
+    window.addEventListener('lk-open', onOpen)
+    return () => { window.removeEventListener('lk-open', onOpen); a.pause(); audio.current = null }
+  }, [editing, url, auto])
+  if (editing) {
+    return (
+      <div className="px-5 py-3 text-center text-xs text-[var(--muted)]">
+        <Music className="mr-1 inline h-3.5 w-3.5" />{url ? `Musik latar: ${s(p.title) || 'aktif'}` : 'Musik latar belum diisi (isi link audio di panel kanan)'} — tombol putar melayang tampil di halaman terbit.
+      </div>
+    )
+  }
+  if (!url || typeof document === 'undefined') return null
+  return createPortal(
+    <div data-lk-root className={`fixed bottom-5 z-[90] ${s(p.position) === 'left' ? 'left-5' : 'right-5'}`} style={{ ...themeStyle(ctx.content), background: 'transparent' }}>
+      <button type="button" aria-label={playing ? 'Jeda musik' : 'Putar musik'} title={s(p.title) || 'Musik latar'}
+        onClick={() => { const a = audio.current; if (!a) return; a.paused ? a.play().catch(() => {}) : a.pause() }}
+        className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--p)] text-[var(--on-p)] shadow-xl ring-2 ring-white/60 transition hover:scale-105">
+        {playing ? <Pause className="h-5 w-5" /> : <Music className="h-5 w-5" />}
+      </button>
+    </div>,
+    document.body,
+  )
+}
+
+function CopyButton({ text, label = 'Salin' }: { text: string; label?: string }) {
+  const [ok, setOk] = useState(false)
+  async function copy() {
+    try { await navigator.clipboard.writeText(text) } catch {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove()
+    }
+    setOk(true); setTimeout(() => setOk(false), 1600)
+  }
+  return (
+    <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-[var(--btn-r)] border border-[var(--border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--card)]">
+      {ok ? <Check className="h-3.5 w-3.5 text-[var(--p)]" /> : <Copy className="h-3.5 w-3.5" />}{ok ? 'Tersalin' : label}
+    </button>
+  )
+}
+
+function GiftBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const accounts = items(p.accounts)
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      <div className="mx-auto grid max-w-3xl gap-4 text-left @xl:grid-cols-2">
+        {accounts.map((a, i) => (
+          <div key={i} className="rounded-[var(--r2)] lk-card p-5">
+            <T ctx={ctx} b={b} path={`accounts.${i}.bank`} as="div" className="text-xs font-bold uppercase tracking-wider text-[var(--p)]" />
+            <T ctx={ctx} b={b} path={`accounts.${i}.number`} as="div" className="mt-2 text-xl font-extrabold tracking-wide [font-family:var(--font-h)]" />
+            <T ctx={ctx} b={b} path={`accounts.${i}.holder`} as="div" className="mt-0.5 text-sm text-[var(--muted)]" />
+            {a.number && <div className="mt-3"><CopyButton text={a.number.replace(/\s/g, '')} label="Salin nomor" /></div>}
+          </div>
+        ))}
+        {s(p.qris) && (
+          <div className="rounded-[var(--r2)] lk-card p-5 text-center @xl:col-span-2">
+            <img src={s(p.qris)} alt="QR pembayaran" className="mx-auto max-h-64 w-auto rounded-[var(--r)]" loading="lazy" />
+          </div>
+        )}
+        {(s(p.address) || ctx.onEdit) && (
+          <div className="rounded-[var(--r2)] lk-card p-5 @xl:col-span-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[var(--p)]">{s(p.addressLabel) || 'Alamat'}</p>
+            <T ctx={ctx} b={b} path="address" as="p" multiline className="mt-2 block whitespace-pre-line text-sm" />
+            {s(p.address) && <div className="mt-3"><CopyButton text={s(p.address)} label="Salin alamat" /></div>}
+          </div>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+const dtParts = (v: string) => {
+  const m = v.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/)
+  return m ? { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5] } : null
+}
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const calStamp = (y: number, mo: number, d: number, h: number, mi: number) => `${y}${pad2(mo)}${pad2(d)}T${pad2(h)}${pad2(mi)}00`
+
+function eventTimes(it: Item) {
+  const st = dtParts(it.date ?? '')
+  if (!st) return null
+  const em = (it.endTime ?? '').match(/^(\d{1,2})[:.](\d{2})/)
+  let end = { ...st, h: em ? +em[1] : st.h + 2, mi: em ? +em[2] : st.mi }
+  if (end.h > 23) end = { ...end, h: 23, mi: 59 }
+  if (end.h * 60 + end.mi <= st.h * 60 + st.mi) end = { ...end, h: Math.min(23, st.h + 2) }
+  return { st, end, startStamp: calStamp(st.y, st.mo, st.d, st.h, st.mi), endStamp: calStamp(end.y, end.mo, end.d, end.h, end.mi) }
+}
+
+function eventLinks(it: Item, pageTitle: string) {
+  const t = eventTimes(it)
+  const where = [it.place, it.address].filter(Boolean).join(', ')
+  const title = `${it.name || 'Acara'}${pageTitle ? ` — ${pageTitle}` : ''}`
+  const google = t ? `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${t.startStamp}/${t.endStamp}&location=${encodeURIComponent(where)}&ctz=Asia/Jakarta` : ''
+  const ics = t ? 'data:text/calendar;charset=utf-8,' + encodeURIComponent([
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LandingKit//ID', 'BEGIN:VEVENT',
+    `UID:${t.startStamp}-${Math.random().toString(36).slice(2, 8)}@landingkit`, `DTSTAMP:${calStamp(2026, 1, 1, 0, 0)}Z`,
+    `DTSTART;TZID=Asia/Jakarta:${t.startStamp}`, `DTEND;TZID=Asia/Jakarta:${t.endStamp}`,
+    `SUMMARY:${title.replace(/[,;]/g, ' ')}`, `LOCATION:${where.replace(/[,;]/g, ' ')}`, 'END:VEVENT', 'END:VCALENDAR',
+  ].join('\r\n')) : ''
+  const map = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(it.map || where)}`
+  return { google, ics, map, t }
+}
+
+function EventInfoBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const list = items(p.items)
+  const cards = s(p.layout) !== 'list'
+  const cols = cards ? { 1: '', 2: '@xl:grid-cols-2', 3: '@xl:grid-cols-2 @4xl:grid-cols-3' }[Math.min(Math.max(list.length, 1), 3) as 1 | 2 | 3] : ''
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      <div className={`mx-auto grid max-w-5xl gap-5 ${cards ? '' : 'max-w-3xl'} ${cols}`}>
+        {list.map((it, i) => {
+          const L = eventLinks(it, ctx.content.seo.title)
+          const date = L.t ? new Date(Date.UTC(L.t.st.y, L.t.st.mo - 1, L.t.st.d)).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''
+          const time = L.t ? `${pad2(L.t.st.h)}.${pad2(L.t.st.mi)} – ${pad2(L.t.end.h)}.${pad2(L.t.end.mi)} WIB` : ''
+          return (
+            <div key={i} className={`rounded-[var(--r2)] lk-card p-6 text-center ${cards ? '' : '@xl:flex @xl:items-center @xl:gap-8 @xl:text-left'}`}>
+              <div className={cards ? '' : '@xl:w-1/3'}>
+                <T ctx={ctx} b={b} path={`items.${i}.name`} as="h3" className="lk-h3 block" />
+                <p className="mt-3 font-semibold text-[var(--p)]">{date || (ctx.onEdit ? 'Isi tanggal di panel kanan' : '')}</p>
+                {time && <p className="text-sm text-[var(--muted)]">{time}</p>}
+              </div>
+              <div className={cards ? 'mt-4' : '@xl:flex-1'}>
+                <T ctx={ctx} b={b} path={`items.${i}.place`} as="div" className="font-bold" />
+                <T ctx={ctx} b={b} path={`items.${i}.address`} as="p" multiline className="mt-1 block whitespace-pre-line text-sm text-[var(--muted)]" />
+                <div className={`mt-4 flex flex-wrap gap-2 ${cards ? 'justify-center' : ''}`}>
+                  {s(p.showMap) !== 'no' && <a href={L.map} target="_blank" rel="noreferrer" className={btnClass(ctx, 'secondary')}><MapPin className="h-4 w-4" />Lihat Peta</a>}
+                  {s(p.showCalendar) !== 'no' && L.google && (
+                    <a href={L.google} target="_blank" rel="noreferrer" className={btnClass(ctx, 'primary')}><CalendarPlus className="h-4 w-4" />Tambah ke Kalender</a>
+                  )}
+                </div>
+                {s(p.showCalendar) !== 'no' && L.ics && <a href={L.ics} download={`${(it.name || 'acara').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`} className="mt-2 inline-block text-xs text-[var(--muted)] underline">Unduh file kalender (.ics)</a>}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </Section>
+  )
+}
+
+const SAMPLE_WISHES: Wish[] = [
+  { id: 's1', name: 'Budi Santoso', message: 'Selamat menempuh hidup baru, semoga sakinah mawaddah warahmah. 🤍', created_at: '' },
+  { id: 's2', name: 'Siti Aminah', message: 'Barakallahu lakuma wa baraka alaikuma. Bahagia selalu!', created_at: '' },
+]
+
+function WishesBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const editing = !!ctx.onEdit || ctx.preview
+  const [local, setLocal] = useState<Wish[]>([])
+  const [name, setName] = useState('')
+  const [msg, setMsg] = useState('')
+  const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
+  const [err, setErr] = useState('')
+  const base = editing || !ctx.wishes ? SAMPLE_WISHES : ctx.wishes.list
+  const list = [...local, ...base].slice(0, Number(s(p.limit)) || 20)
+  const input = 'w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-sm text-[var(--fg)] outline-none focus:border-[var(--p)]'
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const n = name.trim(), m = msg.trim()
+    if (!n || !m) return
+    setState('sending'); setErr('')
+    try {
+      if (!editing) await ctx.wishes?.submit(n, m)
+      setLocal((l) => [{ id: `l${Date.now()}`, name: n, message: m, created_at: new Date().toISOString() }, ...l])
+      setName(''); setMsg(''); setState('done')
+    } catch (x) { setErr((x as Error).message); setState('error') }
+  }
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      <div className="mx-auto max-w-2xl space-y-6 text-left">
+        {s(p.showForm) !== 'no' && (
+          <form onSubmit={submit} className="space-y-3 rounded-[var(--r2)] lk-card p-5">
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Nama Anda" className={input} required />
+            <textarea value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={400} rows={3} placeholder="Tulis ucapan & doa…" className={input} required />
+            {state === 'error' && <p className="text-sm text-red-500">{err}</p>}
+            {state === 'done' && <p className="text-sm text-[var(--p)]">{s(p.success)}</p>}
+            <button disabled={state === 'sending'} className={`${btnClass(ctx, 'primary', true)} disabled:opacity-60`}><Send className="h-4 w-4" />{state === 'sending' ? 'Mengirim…' : s(p.button) || 'Kirim'}</button>
+          </form>
+        )}
+        <div className="max-h-[28rem] space-y-3 overflow-y-auto pr-1">
+          {list.map((w) => (
+            <div key={w.id} className="rounded-[var(--r)] lk-card p-4">
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--p)] text-xs font-bold text-[var(--on-p)]">{(w.name || '?')[0].toUpperCase()}</span>
+                <span className="text-sm font-semibold">{w.name}</span>
+              </div>
+              <p className="mt-2 whitespace-pre-line text-sm text-[var(--muted)]">{w.message}</p>
+            </div>
+          ))}
+          {list.length === 0 && <p className="text-center text-sm text-[var(--muted)]">Jadilah yang pertama memberi ucapan.</p>}
+        </div>
+      </div>
+    </Section>
+  )
+}
+
 function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
   const p = b.props
   switch (b.type) {
@@ -1137,6 +1436,16 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
         </div>
       )
     }
+    case 'cover':
+      return <CoverBlock b={b} ctx={ctx} />
+    case 'music':
+      return <MusicBlock b={b} ctx={ctx} />
+    case 'gift':
+      return <GiftBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'eventinfo':
+      return <EventInfoBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'wishes':
+      return <WishesBlock b={b} ctx={ctx} anchor={anchor} />
     case 'footer':
       return <FooterBlock b={b} ctx={ctx} anchor={anchor} />
   }
@@ -1298,14 +1607,16 @@ interface Props {
   /** Konten tambahan yang disisipkan setelah navigasi */
   slot?: ReactNode
   homeHref?: string
+  wishes?: WishesApi
 }
 
-export default function Renderer({ content, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref }: Props) {
-  const ctx: Ctx = { content, preview, collections: collections ?? {}, onSubmitLead, onTrack, onEdit, entryHref, homeHref }
+export default function Renderer({ content, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes }: Props) {
+  const ctx: Ctx = { content, preview, collections: collections ?? {}, onSubmitLead, onTrack, onEdit, entryHref, homeHref, wishes }
   useEffect(() => { ensureFonts([content.theme.font, content.theme.headingFont]) }, [content.theme.font, content.theme.headingFont])
   const used = new Set<string>()
   let blocks = resolveBlocks(content.blocks, globals)
   if (filter) blocks = blocks.filter(filter)
+  if (!onEdit) { const guest = getGuest(); blocks = blocks.map((x) => personalizeBlock(x, guest)) }
   const slotAt = slot ? Math.max(0, blocks.map((b) => b.type).lastIndexOf('navbar') + 1) : -1
 
   const nodes = blocks.map((b) => {

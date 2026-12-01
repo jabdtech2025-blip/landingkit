@@ -1,23 +1,14 @@
-import type { Block, BlockType, PageContent } from './types'
-import { BLOCKS } from './blocks/schema'
+import { b, type Template } from './templateKit'
+import { inviteTemplates } from './templatesInvite'
+import { bizTemplates } from './templatesBiz'
 
-export interface Template {
-  id: string
-  name: string
-  description: string
-  content: PageContent
-}
+export type { Template }
+export { TEMPLATE_CATEGORIES } from './templateKit'
 
-let n = 0
-const b = (type: BlockType, props: Block['props'] = {}): Block => ({
-  id: `t${++n}`,
-  type,
-  props: { ...structuredClone(BLOCKS[type].defaults), ...props },
-})
-
-export const templates: Template[] = [
+const base: Template[] = [
   {
     id: 'jasa',
+    category: 'produk',
     name: 'Jasa / Agensi',
     description: 'Untuk penyedia jasa: website, desain, konsultan.',
     content: {
@@ -60,6 +51,7 @@ export const templates: Template[] = [
   },
   {
     id: 'produk',
+    category: 'produk',
     name: 'Produk Digital',
     description: 'E-book, template, kelas online, aplikasi.',
     content: {
@@ -90,6 +82,7 @@ export const templates: Template[] = [
   },
   {
     id: 'event',
+    category: 'produk',
     name: 'Event / Kelas',
     description: 'Webinar, workshop, kajian, pendaftaran.',
     content: {
@@ -116,6 +109,7 @@ export const templates: Template[] = [
   },
   {
     id: 'toko',
+    category: 'bisnis',
     name: 'Toko / UMKM',
     description: 'Katalog produk dengan pesan via WhatsApp.',
     content: {
@@ -140,6 +134,7 @@ export const templates: Template[] = [
   },
   {
     id: 'kosong',
+    category: 'produk',
     name: 'Kosong',
     description: 'Mulai dari nol dan susun blok sendiri.',
     content: {
@@ -149,3 +144,5 @@ export const templates: Template[] = [
     },
   },
 ]
+
+export const templates: Template[] = [...inviteTemplates, ...bizTemplates, ...base.filter((x) => x.id !== 'kosong'), ...base.filter((x) => x.id === 'kosong')]

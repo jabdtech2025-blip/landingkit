@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowDown, ArrowLeft, ArrowUp, CalendarClock, ChevronDown, Keyboard, Search, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
-  Link2Off, Monitor, Palette, Plug, Plus, Redo2, Rocket, Settings, Smartphone, Trash2, Undo2, X,
+  Link2Off, MailPlus, Monitor, Palette, Plug, Plus, Redo2, Rocket, Settings, Smartphone, Trash2, Undo2, X,
 } from 'lucide-react'
 import Renderer, { resolveBlocks } from '../../blocks/Renderer'
 import FieldEditor from '../../components/FieldEditor'
@@ -12,12 +12,14 @@ import { usePlans } from '../../lib/plans'
 import { useAuth } from '../../lib/auth'
 import { inAppUrl, publicUrl } from '../../lib/urls'
 import type { Block, BlockStyle, BlockType, Collection, CollectionData, Entry, GlobalSection, Page, PageContent } from '../../types'
+import GuestLinks from './GuestLinks'
 import { HistoryTab, IntegrationsTab, Locked, SettingsTab, StyleEditor } from './panels'
 import ThemePanel from './ThemePanel'
 
 type Tab = 'blocks' | 'theme' | 'settings' | 'integrations' | 'history'
 const CATEGORIES: { name: string; types: BlockType[] }[] = [
   { name: 'Struktur', types: ['navbar', 'hero', 'footer'] },
+  { name: 'Undangan & acara', types: ['cover', 'music', 'eventinfo', 'gift', 'wishes'] },
   { name: 'Konten', types: ['text', 'features', 'steps', 'about', 'stats', 'team', 'gallery', 'video'] },
   { name: 'Jualan', types: ['products', 'collection', 'pricing', 'countdown', 'cta'] },
   { name: 'Kepercayaan', types: ['logos', 'testimonials', 'faq'] },
@@ -89,6 +91,7 @@ export default function Editor() {
   const [styleClip, setStyleClip] = useState<BlockStyle | null>(null)
   const [help, setHelp] = useState(false)
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit')
+  const [guestOpen, setGuestOpen] = useState(false)
   const [adding, setAdding] = useState<false | 'blocks' | 'globals'>(false)
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved')
@@ -430,6 +433,9 @@ export default function Editor() {
                 <button onClick={() => { navigator.clipboard?.writeText(previewLink).catch(() => {}); setMenu(false); flash('Tautan pratinjau disalin') }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100">
                   <Link2 className="h-4 w-4" />Salin tautan pratinjau draf
                 </button>
+                <button onClick={() => { setMenu(false); setGuestOpen(true) }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100">
+                  <MailPlus className="h-4 w-4" />Link tamu undangan (WhatsApp)
+                </button>
                 {page.published && <a href={publicUrl(page)} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-neutral-100"><ExternalLink className="h-4 w-4" />Buka halaman live</a>}
                 {unpublished && <button onClick={() => { h.set(page.published_content!, { merge: false }); setMenu(false); flash('Draf dikembalikan ke versi live') }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100"><Undo2 className="h-4 w-4" />Buang perubahan draf</button>}
                 {page.published && <button onClick={unpublish} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-red-600 hover:bg-red-50"><EyeOff className="h-4 w-4" />Batalkan terbit (offline)</button>}
@@ -438,6 +444,7 @@ export default function Editor() {
           </div>
         </div>
       </header>
+      {guestOpen && <GuestLinks page={page} onClose={() => setGuestOpen(false)} />}
       {status === 'error' && <div className="bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
 
       <div className="flex min-h-0 flex-1" onClick={() => menu && setMenu(false)}>

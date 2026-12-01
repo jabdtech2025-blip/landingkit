@@ -5,7 +5,7 @@ import Renderer, { entryView, waLink } from '../blocks/Renderer'
 import { api, trafficSource } from '../lib/api'
 import { HASH } from '../lib/urls'
 import { Markdown } from '../lib/markdown'
-import type { PublicEntry, PublicPage as PP, Tracking } from '../types'
+import type { PublicEntry, PublicPage as PP, Tracking, Wish } from '../types'
 
 type W = Window & { fbq?: (...a: unknown[]) => void; gtag?: (...a: unknown[]) => void; dataLayer?: unknown[] }
 
@@ -59,6 +59,12 @@ function PreviewBar() {
 
 export function PublicView({ data, base }: { data: PP; base: string }) {
   const { page } = data
+  const [wishes, setWishes] = useState<Wish[]>([])
+  const hasWishes = page.content.blocks.some((b) => b.type === 'wishes')
+  useEffect(() => {
+    if (!hasWishes || data.preview) return
+    api.listPublicWishes(page.id).then(setWishes).catch(() => {})
+  }, [hasWishes, page.id, data.preview])
   const source = useMemo(() => trafficSource(), [])
   useEffect(() => {
     const seo = page.content.seo
@@ -79,6 +85,13 @@ export function PublicView({ data, base }: { data: PP; base: string }) {
         globals={data.globals}
         collections={data.collections}
         showBadge={data.show_badge}
+        wishes={hasWishes ? {
+          list: wishes,
+          submit: async (n, m) => {
+            if (data.preview) throw new Error('Ini pratinjau draf — ucapan tidak dikirim.')
+            await api.submitWish(page.id, n, m)
+          },
+        } : undefined}
         entryHref={(c, e) => `${base}/${c}/${e}`}
         onTrack={data.preview ? undefined : (label) => {
           api.track(page.id, 'click', source, label)

@@ -402,6 +402,47 @@ begin
   end if;
 end $$;
 
+-- ---------- UCAPAN & DOA TAMU (undangan) ----------
+create table if not exists public.wishes (
+  id uuid primary key default gen_random_uuid(),
+  page_id uuid not null references public.pages(id) on delete cascade,
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 60),
+  message text not null check (char_length(message) between 1 and 400),
+  hidden boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists wishes_page_idx on public.wishes(page_id, created_at desc);
+alter table public.wishes enable row level security;
+drop policy if exists "pemilik lihat wishes" on public.wishes;
+create policy "pemilik lihat wishes" on public.wishes for select using (owner_id = auth.uid() or public.is_admin());
+drop policy if exists "pemilik ubah wishes" on public.wishes;
+create policy "pemilik ubah wishes" on public.wishes for update using (owner_id = auth.uid());
+drop policy if exists "pemilik hapus wishes" on public.wishes;
+create policy "pemilik hapus wishes" on public.wishes for delete using (owner_id = auth.uid() or public.is_admin());
+
+create or replace function public.submit_wish(p_page uuid, p_name text, p_message text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_owner uuid; v_recent int;
+begin
+  p_name := btrim(coalesce(p_name, '')); p_message := btrim(coalesce(p_message, ''));
+  if p_name = '' or p_message = '' then raise exception 'Nama dan ucapan wajib diisi'; end if;
+  select owner_id into v_owner from public.pages where id = p_page and published;
+  if v_owner is null then raise exception 'Halaman tidak ditemukan'; end if;
+  select count(*) into v_recent from public.wishes where page_id = p_page and created_at > now() - interval '10 minutes';
+  if v_recent >= 40 then raise exception 'Terlalu banyak kiriman, coba lagi nanti.'; end if;
+  insert into public.wishes (page_id, owner_id, name, message) values (p_page, v_owner, left(p_name, 60), left(p_message, 400));
+end $$;
+
+create or replace function public.list_wishes(p_page uuid, p_limit int default 50)
+returns table (id uuid, name text, message text, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select w.id, w.name, w.message, w.created_at from public.wishes w
+  join public.pages p on p.id = w.page_id
+  where w.page_id = p_page and p.published and not w.hidden
+  order by w.created_at desc limit least(greatest(coalesce(p_limit, 50), 1), 100)
+$$;
+
 -- ---------- INVOICES ----------
 create table if not exists public.invoices (
   id uuid primary key default gen_random_uuid(),
@@ -667,6 +708,8 @@ create policy "media hapus sendiri" on storage.objects for delete to authenticat
 grant execute on function public.track_event(uuid, text, text, text) to anon, authenticated;
 grant execute on function public.increment_view(uuid) to anon, authenticated;
 grant execute on function public.submit_lead(uuid, jsonb, text) to anon, authenticated;
+grant execute on function public.submit_wish(uuid, text, text) to anon, authenticated;
+grant execute on function public.list_wishes(uuid, int) to anon, authenticated;
 revoke execute on function public.log_action(text, text) from anon, authenticated, public;
 revoke execute on function public.gateway_settle(text, text, text, numeric, jsonb) from anon, authenticated, public;
 revoke execute on function public.gateway_attach(uuid, text) from anon, authenticated, public;

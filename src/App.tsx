@@ -11,6 +11,7 @@ import DashboardLayout from './components/DashboardLayout'
 import Dashboard from './pages/Dashboard'
 import Editor from './pages/editor/Editor'
 import Leads from './pages/Leads'
+import Wishes from './pages/Wishes'
 import Billing from './pages/Billing'
 import Admin from './pages/Admin'
 import Analytics from './pages/Analytics'
@@ -76,6 +77,7 @@ export default function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/dashboard/analitik" element={<Analytics />} />
             <Route path="/dashboard/leads" element={<Leads />} />
+            <Route path="/dashboard/ucapan" element={<Wishes />} />
             <Route path="/dashboard/koleksi" element={<CollectionsList />} />
             <Route path="/dashboard/koleksi/:id" element={<CollectionDetail />} />
             <Route path="/dashboard/pustaka" element={<Library />} />
