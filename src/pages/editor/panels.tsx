@@ -68,9 +68,13 @@ export function StyleEditor({ style, onChange, primary, clipboard, onCopy, onPas
         </div>
       )}
       <div><label className="label">Warna teks</label><Seg value={style.text ?? 'auto'} options={[['auto', 'Otomatis'], ['light', 'Terang'], ['dark', 'Gelap']]} onChange={(v) => set({ text: v })} /></div>
+      <div><label className="label">Warna teks bebas</label><ColorInput value={style.textColor ?? ''} placeholder="(ikuti tema)" onChange={(v) => set({ textColor: v })} /></div>
       <div><label className="label">Jarak atas-bawah</label><Seg value={style.padding ?? 'md'} options={[['none', '0'], ['sm', 'S'], ['md', 'M'], ['lg', 'L'], ['xl', 'XL']]} onChange={(v) => set({ padding: v })} /></div>
       <div><label className="label">Lebar konten</label><Seg value={style.width ?? 'auto'} options={[['auto', 'Tema'], ['narrow', 'Sempit'], ['normal', 'Normal'], ['wide', 'Lebar'], ['full', 'Penuh']]} onChange={(v) => set({ width: v })} /></div>
       <div><label className="label">Perataan judul</label><Seg value={style.align ?? 'auto'} options={[['auto', 'Tengah'], ['left', 'Kiri']]} onChange={(v) => set({ align: v })} /></div>
+      <div><label className="label">Tinggi minimum bagian</label><Seg value={style.minH ?? 'auto'} options={[['auto', 'Isi'], ['sm', '40%'], ['md', '60%'], ['lg', '80%'], ['screen', 'Layar']]} onChange={(v) => set({ minH: v })} /></div>
+      <div><label className="label">Sudut bagian</label><Seg value={style.rounded ?? 'none'} options={[['none', 'Penuh'], ['md', 'Kartu'], ['xl', 'Bulat besar']]} onChange={(v) => set({ rounded: v })} /></div>
+      {bg === 'image' && <div><label className="label">Gambar latar tetap saat scroll (parallax)</label><Seg value={style.parallax ?? 'no'} options={[['no', 'Tidak'], ['yes', 'Ya']]} onChange={(v) => set({ parallax: v })} /></div>}
       <div><label className="label">Garis pemisah</label><Seg value={style.divider ?? 'none'} options={[['none', 'Tidak'], ['top', 'Atas'], ['bottom', 'Bawah'], ['both', 'Dua']]} onChange={(v) => set({ divider: v })} /></div>
       <div><label className="label">Animasi saat muncul</label><Seg value={style.anim ?? 'theme'} options={[['theme', 'Tema'], ['none', 'Tidak'], ['fade', 'Pudar'], ['up', 'Naik'], ['zoom', 'Zoom']]} onChange={(v) => set({ anim: v === 'theme' ? undefined : (v as BlockStyle['anim']) })} /></div>
       <div><label className="label">Tampil di</label><Seg value={style.show ?? 'all'} options={[['all', 'Semua'], ['desktop', 'Desktop'], ['mobile', 'HP']]} onChange={(v) => set({ show: v })} /></div>

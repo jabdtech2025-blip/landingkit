@@ -165,17 +165,33 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
       { key: 'reverse', label: 'Posisi gambar', type: 'select', options: [
         { value: 'no', label: 'Kiri' }, { value: 'yes', label: 'Kanan' },
       ] },
+      H('Konten tambahan'),
+      { key: 'eyebrow', label: 'Label kecil di atas judul', type: 'text' },
+      { key: 'bullets', label: 'Poin-poin', type: 'textarea', hint: 'Satu poin per baris, tampil dengan centang.' },
+      { key: 'cta', label: 'Teks tombol', type: 'text' },
+      { key: 'ctaLink', label: 'Link tombol', type: 'url' },
+      H('Tampilan'),
+      { key: 'layout', label: 'Tata letak', type: 'select', options: [{ value: 'split', label: 'Gambar di samping' }, { value: 'stacked', label: 'Gambar di atas teks' }] },
+      { key: 'imageRatio', label: 'Rasio gambar', type: 'select', options: [{ value: '4/3', label: '4:3' }, { value: '1/1', label: 'Persegi' }, { value: '16/9', label: '16:9' }, { value: '3/4', label: 'Potret' }] },
+      { key: 'imageStyle', label: 'Bingkai gambar', type: 'select', options: [{ value: 'rounded', label: 'Membulat' }, { value: 'circle', label: 'Lingkaran' }, { value: 'shadow', label: 'Bayangan' }, { value: 'border', label: 'Garis tepi' }] },
+      { key: 'valign', label: 'Rata vertikal', type: 'select', options: [{ value: 'center', label: 'Tengah' }, { value: 'top', label: 'Atas' }] },
     ],
-    defaults: { title: 'Tentang kami', text: 'Ceritakan siapa Anda, sejak kapan, dan apa yang membuat Anda berbeda.', image: '', reverse: 'no' },
+    defaults: { eyebrow: '', bullets: '', cta: '', ctaLink: '#form', layout: 'split', imageRatio: '4/3', imageStyle: 'rounded', valign: 'center', title: 'Tentang kami', text: 'Ceritakan siapa Anda, sejak kapan, dan apa yang membuat Anda berbeda.', image: '', reverse: 'no' },
   },
   stats: {
     type: 'stats', name: 'Angka', description: 'Bukti dalam angka',
     fields: [
+      { key: 'title', label: 'Judul (opsional)', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul (opsional)', type: 'textarea' },
       { key: 'items', label: 'Angka', type: 'items', itemLabel: 'Angka', itemFields: [
         { key: 'value', label: 'Nilai', type: 'text' }, { key: 'label', label: 'Keterangan', type: 'text' },
       ] },
+      H('Tampilan'),
+      { key: 'look', label: 'Gaya', type: 'select', options: [{ value: 'band', label: 'Pita (latar penuh)' }, { value: 'cards', label: 'Kartu terpisah' }, { value: 'plain', label: 'Polos' }] },
+      { key: 'columns', label: 'Jumlah kolom (desktop)', type: 'select', options: [{ value: 'auto', label: 'Otomatis' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }] },
+      { key: 'valueSize', label: 'Ukuran angka', type: 'select', options: [{ value: 'md', label: 'Normal' }, { value: 'lg', label: 'Besar' }, { value: 'xl', label: 'Sangat besar' }] },
     ],
-    defaults: { items: [
+    defaults: { title: '', subtitle: '', look: 'band', columns: 'auto', valueSize: 'md', items: [
       { value: '500+', label: 'Pelanggan' }, { value: '4.9/5', label: 'Rating' }, { value: '24 jam', label: 'Respons' },
     ] },
   },
@@ -269,6 +285,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
         ] },
         { key: 'options', label: 'Pilihan (pisahkan koma, untuk dropdown)', type: 'text' },
         { key: 'required', label: 'Wajib diisi', type: 'select', options: [{ value: 'yes', label: 'Ya' }, { value: 'no', label: 'Tidak' }] },
+        { key: 'width', label: 'Lebar kolom', type: 'select', options: [{ value: 'full', label: 'Penuh' }, { value: 'half', label: 'Setengah (2 kolom berdampingan)' }] },
       ] },
       { key: 'button', label: 'Teks tombol', type: 'text' },
       { key: 'success', label: 'Pesan sukses', type: 'text' },
@@ -278,8 +295,13 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
         { value: 'redirect', label: 'Arahkan ke URL' },
       ] },
       { key: 'redirect', label: 'URL tujuan (jika "Arahkan ke URL")', type: 'url' },
+      H('Tampilan'),
+      { key: 'layout', label: 'Tata letak', type: 'select', options: [{ value: 'card', label: 'Kartu' }, { value: 'plain', label: 'Polos (tanpa kartu)' }, { value: 'split', label: 'Gambar di samping' }] },
+      { key: 'image', label: 'Gambar (untuk tata letak samping)', type: 'image' },
+      { key: 'consent', label: 'Teks persetujuan (opsional, jadi kotak centang wajib)', type: 'text', hint: 'Contoh: Saya setuju dihubungi melalui WhatsApp.' },
+      { key: 'note', label: 'Catatan kecil di bawah tombol', type: 'text' },
     ],
-    defaults: {
+    defaults: { layout: 'card', image: '', consent: '', note: '',
       title: 'Hubungi kami', text: 'Tinggalkan kontak Anda, kami balas secepatnya.',
       formFields: [
         { label: 'Nama', type: 'text', options: '', required: 'yes' },
@@ -298,14 +320,21 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
       { key: 'button', label: 'Teks tombol', type: 'text' },
       { key: 'items', label: 'Produk', type: 'items', itemLabel: 'Produk', itemFields: [
         { key: 'image', label: 'Foto', type: 'image' },
+        { key: 'badge', label: 'Label (mis. Terlaris, Baru)', type: 'text' },
         { key: 'name', label: 'Nama', type: 'text' },
         { key: 'price', label: 'Harga', type: 'text' },
         { key: 'oldPrice', label: 'Harga coret (opsional)', type: 'text' },
         { key: 'desc', label: 'Deskripsi', type: 'textarea' },
         { key: 'link', label: 'Link khusus (kosong = pesan via WA)', type: 'url' },
       ] },
+      H('Tampilan'),
+      { key: 'columns', label: 'Jumlah kolom', type: 'select', options: [{ value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }] },
+      { key: 'imageRatio', label: 'Rasio foto', type: 'select', options: [{ value: '1/1', label: 'Persegi' }, { value: '4/3', label: '4:3' }, { value: '3/4', label: 'Potret' }, { value: '16/9', label: '16:9' }] },
+      { key: 'align', label: 'Rata teks kartu', type: 'select', options: [{ value: 'left', label: 'Kiri' }, { value: 'center', label: 'Tengah' }] },
+      { key: 'buttonStyle', label: 'Gaya tombol', type: 'select', options: [{ value: 'solid', label: 'Solid' }, { value: 'outline', label: 'Garis tepi' }] },
+      { key: 'buttonIcon', label: 'Ikon keranjang di tombol', type: 'select', options: YN },
     ],
-    defaults: {
+    defaults: { columns: '3', imageRatio: '1/1', align: 'left', buttonStyle: 'solid', buttonIcon: 'yes',
       title: 'Produk kami', subtitle: '', button: 'Pesan sekarang',
       items: [
         { image: '', name: 'Produk A', price: 'Rp75.000', oldPrice: 'Rp99.000', desc: 'Deskripsi singkat produk.', link: '' },
@@ -348,13 +377,18 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
     ] },
   },
   video: {
-    type: 'video', name: 'Video', description: 'Sematkan video YouTube',
+    type: 'video', name: 'Video', description: 'Sematkan video YouTube / Vimeo',
     fields: [
       { key: 'title', label: 'Judul', type: 'text' },
       { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
-      { key: 'url', label: 'Link YouTube', type: 'url' },
+      { key: 'url', label: 'Link YouTube atau Vimeo', type: 'url' },
+      { key: 'caption', label: 'Keterangan di bawah video', type: 'text' },
+      H('Tampilan'),
+      { key: 'ratio', label: 'Rasio video', type: 'select', options: [{ value: '16/9', label: '16:9' }, { value: '4/3', label: '4:3' }, { value: '21/9', label: 'Sinematik 21:9' }, { value: '1/1', label: 'Persegi' }] },
+      { key: 'width', label: 'Lebar', type: 'select', options: [{ value: 'narrow', label: 'Sempit' }, { value: 'normal', label: 'Sedang' }, { value: 'wide', label: 'Lebar' }, { value: 'full', label: 'Penuh' }] },
+      { key: 'autoplay', label: 'Putar otomatis (tanpa suara)', type: 'select', options: YN },
     ],
-    defaults: { title: 'Lihat cara kerjanya', subtitle: '', url: '' },
+    defaults: { caption: '', ratio: '16/9', width: 'wide', autoplay: 'no', title: 'Lihat cara kerjanya', subtitle: '', url: '' },
   },
   countdown: {
     type: 'countdown', name: 'Hitung Mundur', description: 'Timer promo / pendaftaran',
@@ -365,8 +399,12 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
       { key: 'expired', label: 'Teks setelah berakhir', type: 'text' },
       { key: 'cta', label: 'Teks tombol', type: 'text' },
       { key: 'link', label: 'Link tombol', type: 'url' },
+      H('Tampilan'),
+      { key: 'look', label: 'Gaya angka', type: 'select', options: [{ value: 'boxes', label: 'Kotak solid' }, { value: 'outline', label: 'Kotak garis tepi' }, { value: 'plain', label: 'Polos besar' }] },
+      { key: 'showSeconds', label: 'Tampilkan detik', type: 'select', options: YN },
+      { key: 'card', label: 'Bingkai kartu', type: 'select', options: YN },
     ],
-    defaults: { title: 'Promo berakhir dalam', text: '', until: '', expired: 'Promo telah berakhir.', cta: 'Ambil promo', link: '#form' },
+    defaults: { look: 'boxes', showSeconds: 'yes', card: 'yes', title: 'Promo berakhir dalam', text: '', until: '', expired: 'Promo telah berakhir.', cta: 'Ambil promo', link: '#form' },
   },
   contact: {
     type: 'contact', name: 'Kontak & Peta', description: 'Alamat, jam buka, dan Google Maps',
@@ -377,9 +415,120 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
       { key: 'email', label: 'Email', type: 'text' },
       { key: 'hours', label: 'Jam buka', type: 'textarea' },
       { key: 'map', label: 'Lokasi untuk peta (alamat / nama tempat)', type: 'text' },
+      H('Tombol & tampilan'),
+      { key: 'cta', label: 'Teks tombol (opsional)', type: 'text' },
+      { key: 'ctaLink', label: 'Link tombol', type: 'url' },
+      { key: 'showMap', label: 'Tampilkan peta', type: 'select', options: YN },
+      { key: 'mapHeight', label: 'Tinggi peta', type: 'select', options: [{ value: 'sm', label: 'Pendek' }, { value: 'md', label: 'Sedang' }, { value: 'lg', label: 'Tinggi' }] },
+      { key: 'layout', label: 'Tata letak', type: 'select', options: [{ value: 'side', label: 'Info kiri · peta kanan' }, { value: 'side-rev', label: 'Peta kiri · info kanan' }, { value: 'stacked', label: 'Info di atas peta' }] },
     ],
-    defaults: { title: 'Kunjungi kami', address: 'Jl. Contoh No. 1, Jakarta', phone: '', email: '', hours: 'Senin–Sabtu, 08.00–17.00', map: 'Monas Jakarta' },
+    defaults: { cta: '', ctaLink: 'wa', showMap: 'yes', mapHeight: 'md', layout: 'side', title: 'Kunjungi kami', address: 'Jl. Contoh No. 1, Jakarta', phone: '', email: '', hours: 'Senin–Sabtu, 08.00–17.00', map: 'Monas Jakarta' },
   },
+  text: {
+    type: 'text', name: 'Teks bebas', description: 'Judul + paragraf (mendukung Markdown) + tombol',
+    fields: [
+      H('Konten'),
+      { key: 'eyebrow', label: 'Label kecil', type: 'text' },
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'body', label: 'Isi (Markdown: **tebal**, *miring*, ## judul, - daftar, > kutipan, [teks](url))', type: 'textarea' },
+      H('Tombol'),
+      { key: 'cta', label: 'Teks tombol', type: 'text' },
+      { key: 'ctaLink', label: 'Link tombol', type: 'url' },
+      { key: 'cta2', label: 'Teks tombol kedua', type: 'text' },
+      { key: 'cta2Link', label: 'Link tombol kedua', type: 'url' },
+      H('Tampilan'),
+      { key: 'align', label: 'Perataan', type: 'select', options: [{ value: 'left', label: 'Kiri' }, { value: 'center', label: 'Tengah' }, { value: 'right', label: 'Kanan' }] },
+      { key: 'size', label: 'Ukuran teks', type: 'select', options: [{ value: 'sm', label: 'Kecil' }, { value: 'md', label: 'Normal' }, { value: 'lg', label: 'Besar' }] },
+      { key: 'width', label: 'Lebar teks', type: 'select', options: [{ value: 'narrow', label: 'Sempit' }, { value: 'normal', label: 'Sedang' }, { value: 'wide', label: 'Lebar' }] },
+      { key: 'columns', label: 'Kolom teks', type: 'select', options: [{ value: '1', label: '1 kolom' }, { value: '2', label: '2 kolom' }] },
+    ],
+    defaults: { eyebrow: '', title: 'Judul bagian', body: 'Tulis cerita, penjelasan, atau pengumuman Anda di sini.\n\n- Poin pertama\n- Poin kedua', cta: '', ctaLink: '#form', cta2: '', cta2Link: '#fitur', align: 'left', size: 'md', width: 'normal', columns: '1' },
+  },
+  steps: {
+    type: 'steps', name: 'Langkah / Alur', description: 'Cara kerja, tahapan, atau timeline',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'items', label: 'Langkah', type: 'items', itemLabel: 'Langkah', itemFields: [
+        { key: 'icon', label: 'Ikon (dipakai bila penanda = ikon)', type: 'select', options: icons },
+        { key: 'title', label: 'Judul', type: 'text' },
+        { key: 'text', label: 'Deskripsi', type: 'textarea' },
+      ] },
+      H('Tampilan'),
+      { key: 'layout', label: 'Tata letak', type: 'select', options: [{ value: 'horizontal', label: 'Berjajar (kolom)' }, { value: 'vertical', label: 'Garis waktu vertikal' }, { value: 'cards', label: 'Kartu' }] },
+      { key: 'marker', label: 'Penanda', type: 'select', options: [{ value: 'number', label: 'Nomor' }, { value: 'icon', label: 'Ikon' }, { value: 'none', label: 'Tanpa penanda' }] },
+    ],
+    defaults: { title: 'Cara kerjanya', subtitle: 'Tiga langkah sederhana.', layout: 'horizontal', marker: 'number', items: [
+      { icon: 'check', title: 'Konsultasi', text: 'Ceritakan kebutuhan Anda.' },
+      { icon: 'rocket', title: 'Pengerjaan', text: 'Kami kerjakan sesuai kesepakatan.' },
+      { icon: 'smile', title: 'Selesai', text: 'Anda terima hasil dan dukungan purnajual.' },
+    ] },
+  },
+  logos: {
+    type: 'logos', name: 'Logo klien', description: 'Barisan logo klien / media / mitra',
+    fields: [
+      { key: 'title', label: 'Judul kecil', type: 'text' },
+      { key: 'items', label: 'Logo', type: 'items', itemLabel: 'Logo', itemFields: [
+        { key: 'image', label: 'Gambar logo (kosong = teks nama)', type: 'image' },
+        { key: 'name', label: 'Nama', type: 'text' },
+        { key: 'link', label: 'Link (opsional)', type: 'url' },
+      ] },
+      H('Tampilan'),
+      { key: 'look', label: 'Gaya', type: 'select', options: [{ value: 'row', label: 'Satu baris' }, { value: 'grid', label: 'Grid' }, { value: 'marquee', label: 'Bergulir otomatis' }] },
+      { key: 'size', label: 'Ukuran logo', type: 'select', options: [{ value: 'sm', label: 'Kecil' }, { value: 'md', label: 'Sedang' }, { value: 'lg', label: 'Besar' }] },
+      { key: 'gray', label: 'Hitam-putih (warna saat disentuh)', type: 'select', options: YN },
+    ],
+    defaults: { title: 'Dipercaya oleh', look: 'row', size: 'md', gray: 'yes', items: [
+      { image: '', name: 'Klien A', link: '' }, { image: '', name: 'Klien B', link: '' }, { image: '', name: 'Klien C', link: '' }, { image: '', name: 'Klien D', link: '' },
+    ] },
+  },
+  team: {
+    type: 'team', name: 'Tim', description: 'Foto, nama, jabatan & bio anggota tim',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'items', label: 'Anggota', type: 'items', itemLabel: 'Anggota', itemFields: [
+        { key: 'image', label: 'Foto', type: 'image' },
+        { key: 'name', label: 'Nama', type: 'text' },
+        { key: 'role', label: 'Jabatan', type: 'text' },
+        { key: 'bio', label: 'Bio singkat', type: 'textarea' },
+        { key: 'link', label: 'Link profil (opsional)', type: 'url' },
+      ] },
+      H('Tampilan'),
+      { key: 'columns', label: 'Jumlah kolom', type: 'select', options: [{ value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }] },
+      { key: 'photoStyle', label: 'Bentuk foto', type: 'select', options: [{ value: 'circle', label: 'Lingkaran' }, { value: 'rounded', label: 'Membulat' }, { value: 'square', label: 'Persegi' }] },
+      { key: 'look', label: 'Gaya', type: 'select', options: [{ value: 'card', label: 'Kartu' }, { value: 'plain', label: 'Polos' }] },
+    ],
+    defaults: { title: 'Kenalan dengan tim kami', subtitle: '', columns: '3', photoStyle: 'circle', look: 'card', items: [
+      { image: '', name: 'Nama Anggota', role: 'Pendiri', bio: 'Satu kalimat tentang peran dan keahlian.', link: '' },
+      { image: '', name: 'Nama Anggota', role: 'Desainer', bio: 'Satu kalimat tentang peran dan keahlian.', link: '' },
+      { image: '', name: 'Nama Anggota', role: 'Developer', bio: 'Satu kalimat tentang peran dan keahlian.', link: '' },
+    ] },
+  },
+  embed: {
+    type: 'embed', name: 'Sematkan', description: 'Peta, kalender, Google Form, Calendly, atau kode HTML',
+    fields: [
+      { key: 'title', label: 'Judul (opsional)', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul (opsional)', type: 'textarea' },
+      { key: 'mode', label: 'Jenis', type: 'select', options: [{ value: 'url', label: 'Tautan halaman (URL https)' }, { value: 'html', label: 'Kode HTML / widget' }], hint: 'Kode HTML dijalankan di kotak terisolasi (sandbox) sehingga aman bagi pengunjung.' },
+      { key: 'url', label: 'URL (untuk jenis tautan)', type: 'url' },
+      { key: 'html', label: 'Kode HTML (untuk jenis kode)', type: 'textarea' },
+      { key: 'height', label: 'Tinggi', type: 'select', options: [{ value: 'sm', label: 'Pendek (300px)' }, { value: 'md', label: 'Sedang (500px)' }, { value: 'lg', label: 'Tinggi (700px)' }, { value: 'xl', label: 'Sangat tinggi (900px)' }] },
+      { key: 'width', label: 'Lebar', type: 'select', options: [{ value: 'narrow', label: 'Sempit' }, { value: 'normal', label: 'Sedang' }, { value: 'wide', label: 'Lebar' }, { value: 'full', label: 'Penuh' }] },
+      { key: 'frame', label: 'Bingkai membulat', type: 'select', options: YN },
+    ],
+    defaults: { title: '', subtitle: '', mode: 'url', url: '', html: '', height: 'md', width: 'wide', frame: 'yes' },
+  },
+  spacer: {
+    type: 'spacer', name: 'Jarak / Pemisah', description: 'Ruang kosong atau garis pemisah',
+    fields: [
+      { key: 'height', label: 'Tinggi', type: 'select', options: [{ value: 'xs', label: 'Sangat kecil' }, { value: 'sm', label: 'Kecil' }, { value: 'md', label: 'Sedang' }, { value: 'lg', label: 'Besar' }, { value: 'xl', label: 'Sangat besar' }] },
+      { key: 'line', label: 'Garis', type: 'select', options: [{ value: 'none', label: 'Tanpa garis' }, { value: 'solid', label: 'Garis' }, { value: 'dashed', label: 'Putus-putus' }, { value: 'dots', label: 'Titik-titik' }] },
+      { key: 'lineWidth', label: 'Lebar garis', type: 'select', options: [{ value: 'narrow', label: 'Pendek' }, { value: 'normal', label: 'Sedang' }, { value: 'full', label: 'Penuh' }] },
+    ],
+    defaults: { height: 'md', line: 'none', lineWidth: 'normal' },
+  },
+
   footer: {
     type: 'footer', name: 'Footer', description: 'Kolom tautan, kontak, sosial media & hak cipta',
     fields: [
@@ -424,7 +573,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
   },
 }
 
-export const BLOCK_ORDER: BlockType[] = ['navbar', 'hero', 'features', 'about', 'stats', 'products', 'collection', 'gallery', 'video', 'countdown', 'pricing', 'testimonials', 'faq', 'cta', 'form', 'contact', 'footer']
+export const BLOCK_ORDER: BlockType[] = ['navbar', 'hero', 'logos', 'features', 'steps', 'text', 'about', 'stats', 'team', 'products', 'collection', 'gallery', 'video', 'embed', 'countdown', 'pricing', 'testimonials', 'faq', 'cta', 'form', 'contact', 'spacer', 'footer']
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
 

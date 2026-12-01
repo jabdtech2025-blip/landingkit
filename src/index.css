@@ -52,3 +52,9 @@ body { @apply bg-neutral-50 text-neutral-900 antialiased font-sans; }
   [data-lk-root] .lk-h3 { font-size: calc(1.875rem * var(--hs)); }
 }
 [data-lk-root] .lk-card { background: var(--card-bg, var(--card)); border: var(--card-bw, 1px) solid var(--border); box-shadow: var(--card-sh, none); backdrop-filter: var(--card-blur, none); }
+
+/* logo bergulir otomatis */
+@keyframes lk-marquee { to { transform: translateX(-50%); } }
+[data-lk-root] .lk-marquee { animation: lk-marquee 30s linear infinite; }
+[data-lk-root] .lk-marquee:hover { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { [data-lk-root] .lk-marquee { animation: none; } }

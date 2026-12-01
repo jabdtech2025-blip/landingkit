@@ -16,6 +16,12 @@ export type BlockType =
   | 'form'
   | 'contact'
   | 'footer'
+  | 'text'
+  | 'steps'
+  | 'logos'
+  | 'team'
+  | 'embed'
+  | 'spacer'
 
 export type Item = Record<string, string>
 
@@ -35,6 +41,14 @@ export interface BlockStyle {
   anim?: 'none' | 'fade' | 'up' | 'zoom'
   show?: 'all' | 'desktop' | 'mobile'
   anchor?: string
+  /** warna teks bebas (hex) */
+  textColor?: string
+  /** tinggi minimum bagian */
+  minH?: 'auto' | 'sm' | 'md' | 'lg' | 'screen'
+  /** sudut membulat + jarak tepi (bagian tampil seperti kartu) */
+  rounded?: 'none' | 'md' | 'xl'
+  /** gambar latar tetap saat scroll */
+  parallax?: 'yes' | 'no'
 }
 
 export interface Block {

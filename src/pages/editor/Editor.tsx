@@ -18,10 +18,11 @@ import ThemePanel from './ThemePanel'
 type Tab = 'blocks' | 'theme' | 'settings' | 'integrations' | 'history'
 const CATEGORIES: { name: string; types: BlockType[] }[] = [
   { name: 'Struktur', types: ['navbar', 'hero', 'footer'] },
-  { name: 'Konten', types: ['features', 'about', 'stats', 'gallery', 'video'] },
+  { name: 'Konten', types: ['text', 'features', 'steps', 'about', 'stats', 'team', 'gallery', 'video'] },
   { name: 'Jualan', types: ['products', 'collection', 'pricing', 'countdown', 'cta'] },
-  { name: 'Kepercayaan', types: ['testimonials', 'faq'] },
+  { name: 'Kepercayaan', types: ['logos', 'testimonials', 'faq'] },
   { name: 'Kontak', types: ['form', 'contact'] },
+  { name: 'Lanjutan', types: ['embed', 'spacer'] },
 ]
 const DEVICES = { desktop: '100%', tablet: '820px', mobile: '390px' } as const
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)

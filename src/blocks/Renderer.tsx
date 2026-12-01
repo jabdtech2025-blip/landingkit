@@ -6,7 +6,7 @@ import {
 import type { Block, BlockStyle, CollectionData, Entry, Item, PageContent } from '../types'
 import { APP_NAME } from '../config'
 import { fieldKey, formFieldsOf, parseLinks } from './schema'
-import { stripMarkdown } from '../lib/markdown'
+import { Markdown, stripMarkdown } from '../lib/markdown'
 import { ensureFonts, fontStack, luminance, readableOn, resolvePalette } from '../lib/theme'
 
 const ICONS: Record<string, LucideIcon> = {
@@ -16,7 +16,7 @@ const ICONS: Record<string, LucideIcon> = {
 
 const ANCHORS: Partial<Record<Block['type'], string>> = {
   features: 'fitur', products: 'produk', collection: 'koleksi', gallery: 'galeri', contact: 'kontak', pricing: 'harga',
-  faq: 'faq', form: 'form', about: 'tentang', testimonials: 'testimoni',
+  faq: 'faq', form: 'form', about: 'tentang', testimonials: 'testimoni', steps: 'langkah', team: 'tim', logos: 'klien', embed: 'sematkan',
 }
 
 export interface Ctx {
@@ -205,31 +205,39 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
     )
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-[var(--r)] lk-card p-6 text-left">
+    <form onSubmit={submit} className={`grid grid-cols-2 gap-3 text-left ${s(p.layout) === 'plain' ? '' : 'rounded-[var(--r)] lk-card p-6'}`}>
       <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
       {fields.map((f, i) => {
+        const span = f.width === 'half' ? 'col-span-2 @md:col-span-1' : 'col-span-2'
+        const wrap = (node: ReactNode) => <div key={i} className={span}>{node}</div>
         const name = fieldKey(f.label)
         const req = f.required !== 'no'
         const ph = f.label + (req ? '' : ' (opsional)')
-        if (f.type === 'textarea') return <textarea key={i} name={name} rows={4} placeholder={ph} className={input} required={req} />
+        if (f.type === 'textarea') return wrap(<textarea name={name} rows={4} placeholder={ph} className={input} required={req} />)
         if (f.type === 'select')
-          return (
-            <select key={i} name={name} className={input} required={req} defaultValue="">
+          return wrap(
+            <select name={name} className={input} required={req} defaultValue="">
               <option value="" disabled>{ph}</option>
               {(f.options || '').split(',').map((o) => o.trim()).filter(Boolean).map((o) => <option key={o}>{o}</option>)}
-            </select>
+            </select>,
           )
-        return (
-          <div key={i}>
+        return wrap(
+          <>
             {f.type === 'date' && <label className="mb-1 block text-xs text-[var(--muted)]">{ph}</label>}
             <input name={name} type={f.type || 'text'} placeholder={ph} className={input} required={req} />
-          </div>
+          </>,
         )
       })}
-      {state === 'error' && <p className="text-sm text-red-500">{err}</p>}
-      <button disabled={state === 'sending'} className={`${btnClass(ctx, 'primary', true)} disabled:opacity-60`}>
+      {s(p.consent) && (
+        <label className="col-span-2 flex items-start gap-2 text-xs text-[var(--muted)]">
+          <input type="checkbox" required className="mt-0.5 accent-[var(--p)]" />{s(p.consent)}
+        </label>
+      )}
+      {state === 'error' && <p className="col-span-2 text-sm text-red-500">{err}</p>}
+      <button disabled={state === 'sending'} className={`${btnClass(ctx, 'primary', true)} col-span-2 disabled:opacity-60`}>
         {state === 'sending' ? 'Mengirim…' : s(p.button) || 'Kirim'}
       </button>
+      {s(p.note) && <p className="col-span-2 text-center text-xs text-[var(--muted)]">{s(p.note)}</p>}
     </form>
   )
 }
@@ -246,13 +254,16 @@ function Countdown({ b, ctx }: { b: Block; ctx: Ctx }) {
   const [nowMs, setNow] = useState(() => Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
   const left = Math.max(0, target.getTime() - nowMs)
-  const parts = ([['Hari', 864e5], ['Jam', 36e5], ['Menit', 6e4], ['Detik', 1e3]] as const).map(([l, ms], i, arr) => {
+  const all = ([['Hari', 864e5], ['Jam', 36e5], ['Menit', 6e4], ['Detik', 1e3]] as const).map(([l, ms], i, arr) => {
     const prev = i === 0 ? Infinity : arr[i - 1][1]
     return [l, Math.floor((left % prev) / ms)] as const
   })
+  const parts = s(p.showSeconds) === 'no' ? all.slice(0, 3) : all
+  const look = s(p.look) || 'boxes'
+  const tile = { boxes: 'rounded-[var(--r)] bg-[var(--p)] text-[var(--on-p)]', outline: 'rounded-[var(--r)] border-2 border-[var(--p)] text-[var(--p)]', plain: 'text-[var(--p)]' }[look] ?? ''
   return (
     <section className="px-5 py-[var(--py)]">
-      <div className="mx-auto max-w-3xl rounded-[var(--r2)] lk-card px-6 py-10 text-center">
+      <div className={`mx-auto max-w-3xl px-6 py-10 text-center ${s(p.card) === 'no' ? '' : 'rounded-[var(--r2)] lk-card'}`}>
         {left > 0
           ? <T ctx={ctx} b={b} path="title" as="h2" className="lk-h3 block" />
           : <h2 className="lk-h3">{s(p.expired)}</h2>}
@@ -260,8 +271,8 @@ function Countdown({ b, ctx }: { b: Block; ctx: Ctx }) {
         {left > 0 && (
           <div className="mt-6 flex justify-center gap-3">
             {parts.map(([l, v]) => (
-              <div key={l} className="w-16 rounded-[var(--r)] bg-[var(--p)] py-3 text-[var(--on-p)] @md:w-20">
-                <div className="text-2xl font-extrabold tabular-nums @md:text-3xl">{String(v).padStart(2, '0')}</div>
+              <div key={l} className={`${look === 'plain' ? 'w-16 @md:w-24' : 'w-16 @md:w-20'} py-3 ${tile}`}>
+                <div className={`font-extrabold tabular-nums ${look === 'plain' ? 'text-4xl @md:text-6xl' : 'text-2xl @md:text-3xl'}`}>{String(v).padStart(2, '0')}</div>
                 <div className="text-[10px] uppercase tracking-wide opacity-80">{l}</div>
               </div>
             ))}
@@ -271,6 +282,14 @@ function Countdown({ b, ctx }: { b: Block; ctx: Ctx }) {
       </div>
     </section>
   )
+}
+
+function videoSrc(url: string, autoplay: boolean): string {
+  const yt = youtubeId(url)
+  const ap = autoplay ? '&autoplay=1&mute=1&playsinline=1' : ''
+  if (yt) return `https://www.youtube-nocookie.com/embed/${yt}?rel=0${ap}`
+  const vm = url.match(/vimeo\.com\/(?:video\/)?(\d+)/)
+  return vm ? `https://player.vimeo.com/video/${vm[1]}?dnt=1${autoplay ? '&autoplay=1&muted=1' : ''}` : ''
 }
 
 function youtubeId(url: string) {
@@ -709,51 +728,75 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
     }
     case 'about': {
       const rev = s(p.reverse) === 'yes'
+      const stacked = s(p.layout) === 'stacked'
+      const ratio = (s(p.imageRatio) || '4/3').replace('/', ' / ')
+      const frame = { rounded: 'rounded-[var(--r2)]', circle: 'rounded-full', shadow: 'rounded-[var(--r2)] shadow-2xl', border: 'rounded-[var(--r2)] ring-1 ring-[var(--border)]' }[s(p.imageStyle) || 'rounded'] ?? 'rounded-[var(--r2)]'
+      const bullets = s(p.bullets).split('\n').map((x) => x.trim()).filter(Boolean)
       return (
         <Section id={anchor}>
-          <div className="grid items-center gap-10 @3xl:grid-cols-2">
-            <Img src={s(p.image)} alt={s(p.title)} className={`aspect-[4/3] w-full rounded-[var(--r2)] ${rev ? '@3xl:order-2' : ''}`} />
-            <div>
+          <div className={stacked ? 'mx-auto max-w-3xl space-y-10 text-center' : `grid gap-10 @3xl:grid-cols-2 ${s(p.valign) === 'top' ? 'items-start' : 'items-center'}`}>
+            <Img src={s(p.image)} alt={s(p.title)} style={{ aspectRatio: ratio }} className={`w-full ${frame} ${rev && !stacked ? '@3xl:order-2' : ''} ${stacked ? 'mx-auto' : ''}`} />
+            <div className={stacked ? 'text-left' : ''}>
+              {s(p.eyebrow) && <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--p)]">{s(p.eyebrow)}</p>}
               <T ctx={ctx} b={b} path="title" as="h2" className="lk-h2 block" />
               <T ctx={ctx} b={b} path="text" as="p" multiline className="mt-4 block whitespace-pre-line leading-relaxed text-[var(--muted)]" />
+              {bullets.length > 0 && (
+                <ul className="mt-5 space-y-2">
+                  {bullets.map((x, i) => <li key={i} className="flex gap-2"><Check className="mt-0.5 h-5 w-5 shrink-0 text-[var(--p)]" />{x}</li>)}
+                </ul>
+              )}
+              {s(p.cta) && <div className="mt-7"><Btn link={s(p.ctaLink)} ctx={ctx}>{s(p.cta)}</Btn></div>}
             </div>
           </div>
         </Section>
       )
     }
-    case 'stats':
-      return (
-        <section id={anchor} className="border-y border-[var(--border)] bg-[var(--card)] px-5 py-12">
-          <div className="mx-auto grid max-w-5xl grid-cols-2 gap-8 text-center @3xl:grid-cols-4">
+    case 'stats': {
+      const look = s(p.look) || 'band'
+      const n = items(p.items).length
+      const num = Number(s(p.columns)) || Math.min(Math.max(n, 2), 4)
+      const grid = { 2: 'grid-cols-2', 3: 'grid-cols-2 @3xl:grid-cols-3', 4: 'grid-cols-2 @3xl:grid-cols-4' }[Math.min(Math.max(num, 2), 4) as 2 | 3 | 4]
+      const vs = { md: 'text-3xl @3xl:text-4xl', lg: 'text-4xl @3xl:text-5xl', xl: 'text-5xl @3xl:text-7xl' }[s(p.valueSize) || 'md'] ?? 'text-3xl @3xl:text-4xl'
+      const body = (
+        <>
+          <Heading ctx={ctx} b={b} />
+          <div className={`mx-auto grid max-w-5xl gap-8 text-center ${grid}`}>
             {items(p.items).map((_, i) => (
-              <div key={i}>
-                <T ctx={ctx} b={b} path={`items.${i}.value`} as="div" className="text-3xl font-extrabold text-[var(--p)] [font-family:var(--font-h)] @3xl:text-4xl" />
+              <div key={i} className={look === 'cards' ? 'rounded-[var(--r)] lk-card p-6' : ''}>
+                <T ctx={ctx} b={b} path={`items.${i}.value`} as="div" className={`${vs} font-extrabold text-[var(--p)] [font-family:var(--font-h)]`} />
                 <T ctx={ctx} b={b} path={`items.${i}.label`} as="div" className="mt-1 text-sm text-[var(--muted)]" />
               </div>
             ))}
           </div>
-        </section>
+        </>
       )
-    case 'products':
+      if (look === 'band') return <section id={anchor} className="border-y border-[var(--border)] bg-[var(--card)] px-5 py-12"><div className="mx-auto max-w-5xl">{body}</div></section>
+      return <Section id={anchor}>{body}</Section>
+    }
+    case 'products': {
+      const cols = { '2': '@xl:grid-cols-2', '3': '@xl:grid-cols-2 @4xl:grid-cols-3', '4': '@xl:grid-cols-2 @4xl:grid-cols-4' }[s(p.columns)] ?? '@xl:grid-cols-2 @4xl:grid-cols-3'
+      const center = s(p.align) === 'center'
+      const ratio = (s(p.imageRatio) || '1/1').replace('/', ' / ')
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className="grid gap-5 @xl:grid-cols-2 @4xl:grid-cols-3">
+          <div className={`grid gap-5 ${cols}`}>
             {items(p.items).map((it, i) => {
               const link = it.link || waLink(ctx, `Halo, saya mau pesan ${it.name} (${it.price}).`) || '#form'
               return (
-                <div key={i} className="flex flex-col overflow-hidden rounded-[var(--r2)] lk-card">
-                  <Img src={it.image} alt={it.name} className="aspect-square w-full" />
-                  <div className="flex flex-1 flex-col p-5">
+                <div key={i} className="relative flex flex-col overflow-hidden rounded-[var(--r2)] lk-card">
+                  {it.badge && <span className="absolute left-3 top-3 z-10 rounded-full bg-[var(--p)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-p)]">{it.badge}</span>}
+                  <Img src={it.image} alt={it.name} style={{ aspectRatio: ratio }} className="w-full" />
+                  <div className={`flex flex-1 flex-col p-5 ${center ? 'text-center' : ''}`}>
                     <T ctx={ctx} b={b} path={`items.${i}.name`} as="h3" className="block font-bold" />
-                    <div className="mt-1 flex items-baseline gap-2">
+                    <div className={`mt-1 flex items-baseline gap-2 ${center ? 'justify-center' : ''}`}>
                       <T ctx={ctx} b={b} path={`items.${i}.price`} className="text-lg font-extrabold text-[var(--p)]" />
                       {it.oldPrice && <span className="text-sm text-[var(--muted)] line-through">{it.oldPrice}</span>}
                     </div>
                     <T ctx={ctx} b={b} path={`items.${i}.desc`} as="p" multiline className="mt-2 block flex-1 whitespace-pre-line text-sm text-[var(--muted)]" />
                     <div className="mt-4">
-                      <a {...linkProps(link, ctx, `Pesan: ${it.name}`)} className={btnClass(ctx, 'primary', true)}>
-                        <ShoppingBag className="h-4 w-4" />{s(p.button) || 'Pesan'}
+                      <a {...linkProps(link, ctx, `Pesan: ${it.name}`)} className={btnClass(ctx, s(p.buttonStyle) === 'outline' ? 'secondary' : 'primary', true)}>
+                        {s(p.buttonIcon) !== 'no' && <ShoppingBag className="h-4 w-4" />}{s(p.button) || 'Pesan'}
                       </a>
                     </div>
                   </div>
@@ -763,6 +806,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
           </div>
         </Section>
       )
+    }
     case 'collection':
       return <CollectionBlock b={b} ctx={ctx} anchor={anchor} />
     case 'gallery': {
@@ -782,48 +826,63 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       )
     }
     case 'video': {
-      const id = youtubeId(s(p.url))
+      const src = videoSrc(s(p.url), s(p.autoplay) === 'yes')
+      const maxW = { narrow: 'max-w-2xl', normal: 'max-w-3xl', wide: 'max-w-4xl', full: 'max-w-6xl' }[s(p.width) || 'wide'] ?? 'max-w-4xl'
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className="mx-auto aspect-video max-w-4xl overflow-hidden rounded-[var(--r2)] bg-black shadow-xl">
-            {id && !ctx.preview ? (
-              <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${id}`} title={s(p.title)} allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen loading="lazy" />
-            ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[var(--p)] to-[var(--p2)] text-white">
-                <Play className="h-14 w-14 fill-current" />
-                <span className="text-xs opacity-90">{id ? 'Video tampil di halaman terbit' : 'Tempel link YouTube di panel kanan'}</span>
-              </div>
-            )}
+          <div className={`mx-auto ${maxW}`}>
+            <div className="overflow-hidden rounded-[var(--r2)] bg-black shadow-xl" style={{ aspectRatio: (s(p.ratio) || '16/9').replace('/', ' / ') }}>
+              {src && !ctx.preview ? (
+                <iframe className="h-full w-full" src={src} title={s(p.title)} allow="autoplay; accelerometer; encrypted-media; picture-in-picture" allowFullScreen loading="lazy" />
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[var(--p)] to-[var(--p2)] text-white">
+                  <Play className="h-14 w-14 fill-current" />
+                  <span className="text-xs opacity-90">{src ? 'Video tampil di halaman terbit' : 'Tempel link YouTube atau Vimeo di panel kanan'}</span>
+                </div>
+              )}
+            </div>
+            {s(p.caption) && <p className="mt-3 text-center text-sm text-[var(--muted)]">{s(p.caption)}</p>}
           </div>
         </Section>
       )
     }
     case 'countdown':
       return <Countdown b={b} ctx={ctx} />
-    case 'contact':
+    case 'contact': {
+      const layout = s(p.layout) || 'side'
+      const showMap = s(p.showMap) !== 'no'
+      const mh = { sm: 'min-h-[200px]', md: 'min-h-[260px]', lg: 'min-h-[400px]' }[s(p.mapHeight) || 'md'] ?? 'min-h-[260px]'
+      const info = (
+        <div className="space-y-5 rounded-[var(--r2)] lk-card p-6 text-sm">
+          {(s(p.address) || ctx.onEdit) && <div className="flex gap-3"><MapPin className="h-5 w-5 shrink-0 text-[var(--p)]" /><T ctx={ctx} b={b} path="address" as="p" multiline className="flex-1 whitespace-pre-line" /></div>}
+          {s(p.phone) && <div className="flex gap-3"><Phone className="h-5 w-5 shrink-0 text-[var(--p)]" /><a href={`tel:${s(p.phone).replace(/[^\d+]/g, '')}`}>{s(p.phone)}</a></div>}
+          {s(p.email) && <div className="flex gap-3"><Mail className="h-5 w-5 shrink-0 text-[var(--p)]" /><a href={`mailto:${s(p.email)}`}>{s(p.email)}</a></div>}
+          {(s(p.hours) || ctx.onEdit) && <div className="flex gap-3"><Clock className="h-5 w-5 shrink-0 text-[var(--p)]" /><T ctx={ctx} b={b} path="hours" as="p" multiline className="flex-1 whitespace-pre-line" /></div>}
+          {s(p.cta) && <div className="pt-1"><Btn link={s(p.ctaLink)} ctx={ctx}>{s(p.cta)}</Btn></div>}
+        </div>
+      )
+      const map = showMap && (
+        <div className={`${mh} overflow-hidden rounded-[var(--r2)] border border-[var(--border)]`}>
+          {s(p.map) && !ctx.preview ? (
+            <iframe title="Peta" className={`h-full ${mh} w-full`} loading="lazy" src={`https://www.google.com/maps?q=${encodeURIComponent(s(p.map))}&output=embed`} />
+          ) : (
+            <div className={`flex h-full ${mh} flex-col items-center justify-center gap-2 bg-[var(--card)] text-[var(--muted)]`}>
+              <MapPin className="h-10 w-10 text-[var(--p)]" /><span className="text-xs">Peta: {s(p.map) || '—'}</span>
+            </div>
+          )}
+        </div>
+      )
+      const grid = !showMap || layout === 'stacked' ? 'grid gap-6 text-left' : 'grid gap-6 text-left @3xl:grid-cols-[1fr_1.4fr]'
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className="grid gap-6 text-left @3xl:grid-cols-[1fr_1.4fr]">
-            <div className="space-y-5 rounded-[var(--r2)] lk-card p-6 text-sm">
-              {(s(p.address) || ctx.onEdit) && <div className="flex gap-3"><MapPin className="h-5 w-5 shrink-0 text-[var(--p)]" /><T ctx={ctx} b={b} path="address" as="p" multiline className="flex-1 whitespace-pre-line" /></div>}
-              {s(p.phone) && <div className="flex gap-3"><Phone className="h-5 w-5 shrink-0 text-[var(--p)]" /><a href={`tel:${s(p.phone).replace(/[^\d+]/g, '')}`}>{s(p.phone)}</a></div>}
-              {s(p.email) && <div className="flex gap-3"><Mail className="h-5 w-5 shrink-0 text-[var(--p)]" /><a href={`mailto:${s(p.email)}`}>{s(p.email)}</a></div>}
-              {(s(p.hours) || ctx.onEdit) && <div className="flex gap-3"><Clock className="h-5 w-5 shrink-0 text-[var(--p)]" /><T ctx={ctx} b={b} path="hours" as="p" multiline className="flex-1 whitespace-pre-line" /></div>}
-            </div>
-            <div className="min-h-[260px] overflow-hidden rounded-[var(--r2)] border border-[var(--border)]">
-              {s(p.map) && !ctx.preview ? (
-                <iframe title="Peta" className="h-full min-h-[260px] w-full" loading="lazy" src={`https://www.google.com/maps?q=${encodeURIComponent(s(p.map))}&output=embed`} />
-              ) : (
-                <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-2 bg-[var(--card)] text-[var(--muted)]">
-                  <MapPin className="h-10 w-10 text-[var(--p)]" /><span className="text-xs">Peta: {s(p.map) || '—'}</span>
-                </div>
-              )}
-            </div>
+          <div className={grid}>
+            {layout === 'side-rev' && map}{info}{layout !== 'side-rev' && map}
           </div>
         </Section>
       )
+    }
     case 'pricing':
       return (
         <Section id={anchor}>
@@ -903,7 +962,16 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
         </section>
       )
     }
-    case 'form':
+    case 'form': {
+      const split = s(p.layout) === 'split'
+      if (split) return (
+        <Section id={anchor}>
+          <div className="mx-auto grid max-w-5xl items-center gap-8 @3xl:grid-cols-2">
+            <Img src={s(p.image)} alt={s(p.title)} className="aspect-[4/3] w-full rounded-[var(--r2)] @3xl:aspect-auto @3xl:min-h-[26rem] @3xl:h-full" />
+            <div><Heading ctx={ctx} b={b} sub="text" /><LeadForm p={p} ctx={ctx} /></div>
+          </div>
+        </Section>
+      )
       return (
         <Section id={anchor}>
           <div className="mx-auto max-w-xl">
@@ -912,6 +980,163 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
           </div>
         </Section>
       )
+    }
+    case 'text': {
+      const al = { left: 'text-left', center: 'text-center', right: 'text-right' }[s(p.align) || 'left'] ?? 'text-left'
+      const mx = { left: '', center: 'mx-auto', right: 'ml-auto' }[s(p.align) || 'left'] ?? ''
+      const w = { narrow: 'max-w-xl', normal: 'max-w-3xl', wide: 'max-w-5xl' }[s(p.width) || 'normal'] ?? 'max-w-3xl'
+      const sz = { sm: 'text-sm', md: 'text-base', lg: 'text-lg' }[s(p.size) || 'md'] ?? 'text-base'
+      const two = s(p.columns) === '2'
+      const just = { left: '', center: 'justify-center', right: 'justify-end' }[s(p.align) || 'left'] ?? ''
+      return (
+        <Section id={anchor}>
+          <div className={`${w} ${mx} ${al}`}>
+            {s(p.eyebrow) && <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--p)]">{s(p.eyebrow)}</p>}
+            <T ctx={ctx} b={b} path="title" as="h2" className="lk-h2 mb-5 block" />
+            {s(p.body) && <div className={`${sz} text-[var(--muted)] ${two ? '@3xl:columns-2 @3xl:gap-10 [&>*]:break-inside-avoid' : ''}`}><Markdown text={s(p.body)} /></div>}
+            {(s(p.cta) || s(p.cta2)) && (
+              <div className={`mt-7 flex flex-wrap gap-3 ${just}`}>
+                {s(p.cta) && <Btn link={s(p.ctaLink)} ctx={ctx}>{s(p.cta)}</Btn>}
+                {s(p.cta2) && <Btn link={s(p.cta2Link)} ctx={ctx} variant="outline">{s(p.cta2)}</Btn>}
+              </div>
+            )}
+          </div>
+        </Section>
+      )
+    }
+    case 'steps': {
+      const layout = s(p.layout) || 'horizontal'
+      const marker = s(p.marker) || 'number'
+      const list = items(p.items)
+      const mk = (it: Item, i: number) => {
+        if (marker === 'none') return null
+        const Icon = ICONS[it.icon] ?? Check
+        return (
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--p)] text-sm font-extrabold text-[var(--on-p)]">
+            {marker === 'icon' ? <Icon className="h-5 w-5" /> : i + 1}
+          </div>
+        )
+      }
+      if (layout === 'vertical') return (
+        <Section id={anchor}>
+          <Heading ctx={ctx} b={b} />
+          <ol className="mx-auto max-w-2xl">
+            {list.map((it, i) => (
+              <li key={i} className="relative flex gap-5 pb-10 last:pb-0">
+                {marker !== 'none' && i < list.length - 1 && <span className="absolute bottom-0 left-[1.3rem] top-12 w-px bg-[var(--border)]" />}
+                {mk(it, i)}
+                <div className="pt-1.5">
+                  <T ctx={ctx} b={b} path={`items.${i}.title`} as="h3" className="block text-lg font-bold" />
+                  <T ctx={ctx} b={b} path={`items.${i}.text`} as="p" multiline className="mt-1 block whitespace-pre-line text-[var(--muted)]" />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      )
+      const cols = { 1: '', 2: '@xl:grid-cols-2', 3: '@xl:grid-cols-3', 4: '@xl:grid-cols-2 @4xl:grid-cols-4' }[Math.min(Math.max(list.length, 1), 4) as 1 | 2 | 3 | 4]
+      return (
+        <Section id={anchor}>
+          <Heading ctx={ctx} b={b} />
+          <ol className={`grid gap-6 ${cols}`}>
+            {list.map((it, i) => (
+              <li key={i} className={layout === 'cards' ? 'rounded-[var(--r)] lk-card p-6' : 'text-center'}>
+                <div className={layout === 'cards' ? 'mb-4' : 'mb-4 flex justify-center'}>{mk(it, i)}</div>
+                <T ctx={ctx} b={b} path={`items.${i}.title`} as="h3" className="block text-lg font-bold" />
+                <T ctx={ctx} b={b} path={`items.${i}.text`} as="p" multiline className="mt-2 block whitespace-pre-line text-sm text-[var(--muted)]" />
+              </li>
+            ))}
+          </ol>
+        </Section>
+      )
+    }
+    case 'logos': {
+      const list = items(p.items).filter((l) => l.image || l.name)
+      const look = s(p.look) || 'row'
+      const h = { sm: 'h-6', md: 'h-9', lg: 'h-12' }[s(p.size) || 'md'] ?? 'h-9'
+      const gray = s(p.gray) !== 'no' ? 'grayscale opacity-70 transition hover:grayscale-0 hover:opacity-100' : ''
+      const node = (l: Item, i: number) => {
+        const inner = l.image ? <img src={l.image} alt={l.name} loading="lazy" className={`${h} w-auto max-w-[10rem] object-contain ${gray}`} /> : <span className={`text-lg font-bold text-[var(--muted)] ${gray}`}>{l.name}</span>
+        return l.link ? <a key={i} href={l.link} target="_blank" rel="noreferrer">{inner}</a> : <span key={i}>{inner}</span>
+      }
+      return (
+        <section id={anchor} className="px-5 py-12">
+          <div className="mx-auto max-w-[var(--maxw)] text-center">
+            {(s(p.title) || ctx.onEdit) && <T ctx={ctx} b={b} path="title" as="p" className="mb-6 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]" />}
+            {look === 'marquee' ? (
+              <div className="overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]">
+                <div className="lk-marquee flex w-max items-center">
+                  {[...list, ...list].map((l, i) => <div key={i} className="px-7">{node(l, i)}</div>)}
+                </div>
+              </div>
+            ) : look === 'grid' ? (
+              <div className="grid grid-cols-2 items-center justify-items-center gap-8 @xl:grid-cols-3 @4xl:grid-cols-4">{list.map(node)}</div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-center gap-x-12 gap-y-6">{list.map(node)}</div>
+            )}
+          </div>
+        </section>
+      )
+    }
+    case 'team': {
+      const cols = { '2': '@xl:grid-cols-2', '3': '@xl:grid-cols-2 @4xl:grid-cols-3', '4': '@xl:grid-cols-2 @4xl:grid-cols-4' }[s(p.columns)] ?? '@xl:grid-cols-2 @4xl:grid-cols-3'
+      const shape = { circle: 'rounded-full', rounded: 'rounded-[var(--r2)]', square: 'rounded-none' }[s(p.photoStyle) || 'circle'] ?? 'rounded-full'
+      const card = s(p.look) === 'plain' ? '' : 'rounded-[var(--r2)] lk-card p-6'
+      return (
+        <Section id={anchor}>
+          <Heading ctx={ctx} b={b} />
+          <div className={`grid gap-6 ${cols}`}>
+            {items(p.items).map((it, i) => (
+              <div key={i} className={`text-center ${card}`}>
+                <Img src={it.image} alt={it.name} className={`mx-auto mb-4 aspect-square w-32 ${shape}`} />
+                <T ctx={ctx} b={b} path={`items.${i}.name`} as="h3" className="block text-lg font-bold" />
+                <T ctx={ctx} b={b} path={`items.${i}.role`} as="div" className="block text-sm font-medium text-[var(--p)]" />
+                <T ctx={ctx} b={b} path={`items.${i}.bio`} as="p" multiline className="mt-2 block whitespace-pre-line text-sm text-[var(--muted)]" />
+                {it.link && <a {...linkProps(it.link, ctx, `Profil: ${it.name}`)} className="mt-3 inline-block text-sm font-semibold text-[var(--p)] hover:underline">Lihat profil →</a>}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )
+    }
+    case 'embed': {
+      const h = { sm: 300, md: 500, lg: 700, xl: 900 }[s(p.height) || 'md'] ?? 500
+      const maxW = { narrow: 'max-w-2xl', normal: 'max-w-3xl', wide: 'max-w-5xl', full: 'max-w-full' }[s(p.width) || 'wide'] ?? 'max-w-5xl'
+      const isHtml = s(p.mode) === 'html'
+      const url = /^https:\/\//i.test(s(p.url)) ? s(p.url) : ''
+      const ready = isHtml ? !!s(p.html).trim() : !!url
+      const frame = s(p.frame) !== 'no' ? 'rounded-[var(--r2)] border border-[var(--border)]' : ''
+      return (
+        <Section id={anchor}>
+          <Heading ctx={ctx} b={b} />
+          <div className={`mx-auto overflow-hidden ${maxW} ${frame}`} style={{ height: h }}>
+            {ready && !ctx.preview ? (
+              isHtml
+                // sandbox tanpa allow-same-origin: kode pelanggan terisolasi dari aplikasi ini
+                ? <iframe title={s(p.title) || 'Sematan'} className="h-full w-full bg-white" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" srcDoc={s(p.html)} loading="lazy" />
+                : <iframe title={s(p.title) || 'Sematan'} className="h-full w-full bg-white" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" src={url} loading="lazy" referrerPolicy="no-referrer" />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-2 bg-[var(--card)] text-center text-[var(--muted)]">
+                <Globe className="h-10 w-10 text-[var(--p)]" />
+                <span className="px-6 text-xs">{ready ? 'Sematan tampil di halaman terbit' : isHtml ? 'Tempel kode HTML di panel kanan' : 'Isi URL https di panel kanan (peta, Calendly, Google Form, dll.)'}</span>
+              </div>
+            )}
+          </div>
+        </Section>
+      )
+    }
+    case 'spacer': {
+      const hh = { xs: '1rem', sm: '2rem', md: '4rem', lg: '6rem', xl: '9rem' }[s(p.height) || 'md'] ?? '4rem'
+      const line = s(p.line) || 'none'
+      const lw = { narrow: 'max-w-xs', normal: 'max-w-3xl', full: 'max-w-full' }[s(p.lineWidth) || 'normal'] ?? 'max-w-3xl'
+      return (
+        <div id={anchor} className="flex items-center px-5" style={{ height: hh }} aria-hidden>
+          {line === 'dots'
+            ? <div className="mx-auto flex gap-2 text-[var(--border)]">{[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 rounded-full bg-current" />)}</div>
+            : line !== 'none' && <div className={`mx-auto w-full ${lw} border-t ${line === 'dashed' ? 'border-dashed' : ''} border-[var(--border)]`} />}
+        </div>
+      )
+    }
     case 'footer':
       return <FooterBlock b={b} ctx={ctx} anchor={anchor} />
   }
@@ -1005,6 +1230,17 @@ function sectionStyle(st: BlockStyle | undefined, content: PageContent): { style
   if (tone && (st?.bg && st.bg !== 'default' && st.bg !== 'muted' || st?.text && st.text !== 'auto')) {
     Object.assign(style, tone === 'light' ? LIGHT_TEXT : DARK_TEXT, { color: tone === 'light' ? '#ffffff' : '#0a0a0a' })
     if (st?.bg === 'primary') Object.assign(style, { '--muted': tone === 'light' ? 'rgba(255,255,255,.82)' : 'rgba(10,10,10,.7)' })
+  }
+  if (st?.textColor && /^#[0-9a-f]{3,8}$/i.test(st.textColor)) {
+    Object.assign(style, { '--fg': st.textColor, '--muted': `color-mix(in srgb, ${st.textColor} 70%, transparent)`, color: st.textColor })
+  }
+  if (st?.minH && st.minH !== 'auto') {
+    style.minHeight = { sm: '40vh', md: '60vh', lg: '80vh', screen: '100vh' }[st.minH]
+    cls += ' flex flex-col justify-center [&>*]:w-full'
+  }
+  if (st?.parallax === 'yes' && st.bg === 'image') style.backgroundAttachment = 'fixed'
+  if (st?.rounded === 'md' || st?.rounded === 'xl') {
+    Object.assign(style, { margin: st.rounded === 'xl' ? '1.25rem' : '0.75rem', borderRadius: st.rounded === 'xl' ? '2.5rem' : '1.25rem', overflow: 'hidden' })
   }
   const pad = { none: ['0rem', '0rem'], sm: ['2.5rem', '3.5rem'], md: null, lg: ['6rem', '9rem'], xl: ['8rem', '12rem'] }[st?.padding ?? 'md']
   if (pad) Object.assign(style, { '--py': pad[0], '--py-lg': pad[1] })
