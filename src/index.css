@@ -25,7 +25,8 @@ body { @apply bg-neutral-50 text-neutral-900 antialiased font-sans; }
 /* edit langsung di kanvas */
 .lk-editable { outline: none; border-radius: 4px; cursor: text; min-width: 1ch; transition: box-shadow .15s; }
 .lk-editable:hover { box-shadow: 0 0 0 1px rgba(99,102,241,.45); }
-.lk-editable:focus { box-shadow: 0 0 0 2px #6366f1; background: rgba(99,102,241,.06); }
+.lk-editable:focus { box-shadow: 0 0 0 2px #6366f1, 0 0 0 6px rgba(99,102,241,.18); background: rgba(99,102,241,.08); }
+[data-lk-root] .lk-editable:hover { box-shadow: 0 0 0 1px rgba(99,102,241,.6); }
 .lk-editable:empty::before { content: attr(data-placeholder); opacity: .4; }
 
 /* tombol untuk latar gelap (landing bisnis) */
@@ -51,6 +52,19 @@ body { @apply bg-neutral-50 text-neutral-900 antialiased font-sans; }
   [data-lk-root] .lk-h2 { font-size: calc(2.25rem * var(--hs)); }
   [data-lk-root] .lk-h3 { font-size: calc(1.875rem * var(--hs)); }
 }
+/* judul seimbang (tanpa kata yatim) & warna judul per bagian */
+[data-lk-root] :is(.lk-h1, .lk-h2, .lk-h3) { text-wrap: balance; color: var(--hc, inherit); }
+[data-lk-root] p { text-wrap: pretty; }
+
+/* grid geser horizontal di HP, kembali jadi grid di layar lebar */
+[data-lk-root] .lk-hscroll { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: -1.25rem; padding-inline: 1.25rem; scroll-padding-inline: 1.25rem; }
+[data-lk-root] .lk-hscroll::-webkit-scrollbar { display: none; }
+[data-lk-root] .lk-hscroll > * { flex: 0 0 78%; scroll-snap-align: start; }
+@container (min-width: 36rem) {
+  [data-lk-root] .lk-hscroll { display: grid; overflow: visible; margin-inline: 0; padding-inline: 0; }
+  [data-lk-root] .lk-hscroll > * { flex: none; }
+}
+
 [data-lk-root] .lk-card { background: var(--card-bg, var(--card)); border: var(--card-bw, 1px) solid var(--border); box-shadow: var(--card-sh, none); backdrop-filter: var(--card-blur, none); }
 
 /* logo bergulir otomatis */

@@ -21,8 +21,9 @@ export function inAppUrl(slug: string) {
 }
 
 /** URL publik "resmi" untuk dibagikan */
-export function publicUrl(p: Pick<Page, 'slug' | 'custom_domain'>) {
-  if (p.custom_domain) return `https://${p.custom_domain}`
+export function publicUrl(p: Pick<Page, 'slug' | 'custom_domain'> & { domain_verified?: boolean }) {
+  // domain sendiri dipakai hanya setelah terverifikasi (data lama tanpa kolom ini dianggap aktif)
+  if (p.custom_domain && p.domain_verified !== false) return `https://${p.custom_domain}`
   if (SUBDOMAINS) return `https://${p.slug}.${ROOT_DOMAIN}`
   return inAppUrl(p.slug)
 }

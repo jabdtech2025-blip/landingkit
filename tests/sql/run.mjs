@@ -1,0 +1,148 @@
+// Uji skema + migrasi v8 di PGlite dengan tiruan auth/storage/net Supabase
+import { PGlite } from '@electric-sql/pglite'
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
+import { readFileSync } from 'node:fs'
+
+const root = process.argv[2]
+const db = new PGlite({ extensions: { pgcrypto } })
+const stub = `
+create role anon; create role authenticated; create role service_role;
+create schema auth;
+create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create schema storage;
+create table storage.buckets (id text primary key, name text, public boolean, file_size_limit int, allowed_mime_types text[]);
+create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text);
+alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name, '/') $$;
+create schema net;
+create table net.calls (url text, body jsonb, headers jsonb);
+create function net.http_post(url text, body jsonb, headers jsonb) returns bigint language plpgsql as $$ begin insert into net.calls values (url, body, headers); return 1; end $$;
+`
+await db.exec(stub)
+let schema = readFileSync(`${root}/supabase/schema.sql`, 'utf8').replace(/create extension if not exists "pg_net";/, '')
+await db.exec(schema)
+await db.exec(readFileSync(`${root}/supabase/migrations/v8_maraton.sql`, 'utf8'))
+await db.exec(readFileSync(`${root}/supabase/migrations/v8_maraton.sql`, 'utf8')) // aman dijalankan ulang?
+await db.exec(`grant usage on schema public, auth, net to anon, authenticated, service_role;
+grant all on all tables in schema public to anon, authenticated, service_role;
+grant all on all tables in schema net to anon, authenticated, service_role;
+grant execute on all functions in schema auth to anon, authenticated, service_role;`)
+console.log('✓ schema.sql + v8 berjalan (2× tanpa error)')
+
+let fails = 0
+const ok = (cond, msg) => { if (cond) console.log('  ✓', msg); else { fails++; console.log('  ✗', msg) } }
+async function as(uid, fn) {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false);`)
+  if (uid) await db.exec('set role authenticated'); else if (uid === null) await db.exec('set role anon')
+  try { return await fn() } finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`) }
+}
+const q = async (sql, params) => (await db.query(sql, params)).rows
+const err = async (p) => { try { await p; return null } catch (e) { return e.message } }
+
+const A = '11111111-1111-1111-1111-111111111111', B = '22222222-2222-2222-2222-222222222222', ADM = '33333333-3333-3333-3333-333333333333'
+await db.exec(`insert into auth.users (id, email) values ('${A}', 'a@x.com'), ('${ADM}', 'admin@x.com');
+update public.profiles set is_admin = true where id = '${ADM}';`)
+ok((await q(`select count(*)::int n from public.profiles`))[0].n === 2, 'profil otomatis dibuat')
+
+console.log('\n[Slug & halaman]')
+ok(/tidak tersedia/.test(await as(A, () => err(q(`insert into public.pages (owner_id, title, slug) values ($1,'x','bca-login')`, [A]))) ?? ''), 'slug "bca-login" ditolak')
+ok(/tidak tersedia/.test(await as(A, () => err(q(`insert into public.pages (owner_id, title, slug) values ($1,'x','support')`, [A]))) ?? ''), 'slug "support" ditolak')
+await as(A, () => q(`insert into public.pages (owner_id, title, slug, content) values ($1,'Kopi','kopi-enak','{"blocks":[]}')`, [A]))
+const page = (await q(`select * from public.pages where slug='kopi-enak'`))[0]
+ok(!!page, 'slug biasa diterima')
+
+console.log('\n[Domain sendiri]')
+ok(/tidak tersedia di paket/.test(await as(A, () => err(q(`update public.pages set custom_domain='kopi.com' where id=$1`, [page.id]))) ?? ''), 'paket Gratis tidak bisa pakai domain')
+await as(ADM, () => q(`select public.admin_set_plan($1, 'bisnis', 30)`, [A]))
+ok(/Format domain/.test(await as(A, () => err(q(`update public.pages set custom_domain='bukan domain' where id=$1`, [page.id]))) ?? ''), 'format domain divalidasi')
+ok(/tidak bisa dipakai/.test(await as(A, () => err(q(`update public.pages set custom_domain='hack.vercel.app' where id=$1`, [page.id]))) ?? ''), 'domain platform ditolak')
+await as(A, () => q(`update public.pages set custom_domain='WWW.Kopi.com', published=true, published_content=content where id=$1`, [page.id]))
+let p2 = (await q(`select custom_domain, domain_verified, domain_token from public.pages where id=$1`, [page.id]))[0]
+ok(p2.custom_domain === 'www.kopi.com' && p2.domain_verified === false && p2.domain_token.length === 18, 'domain dinormalisasi, belum terverifikasi, token dibuat')
+await as(A, () => q(`update public.pages set domain_verified=true where id=$1`, [page.id]))
+ok((await q(`select domain_verified v from public.pages where id=$1`, [page.id]))[0].v === false, 'pengguna tidak bisa menandai sendiri terverifikasi')
+ok((await as(null, () => q(`select public.get_public_page(null, 'www.kopi.com') r`)))[0].r === null, 'domain belum terverifikasi tidak dilayani')
+await q(`update public.pages set domain_verified=true where id=$1`, [page.id]) // service role (Edge Function)
+ok((await as(null, () => q(`select public.get_public_page(null, 'WWW.KOPI.COM') r`)))[0].r?.page?.slug === 'kopi-enak', 'setelah verifikasi, domain dilayani')
+await as(A, () => q(`update public.pages set custom_domain='kopi2.com' where id=$1`, [page.id]))
+ok((await q(`select domain_verified v from public.pages where id=$1`, [page.id]))[0].v === false, 'ganti domain → wajib verifikasi ulang')
+
+console.log('\n[Tagihan]')
+await as(ADM, () => q(`select public.admin_set_plan($1, 'free', 0)`, [A]))
+const inv = (await as(A, () => q(`select public.create_invoice('pro', 1, 'manual', null) r`)))[0].r
+ok(inv.status === 'unpaid' && inv.amount > 49000, 'tagihan manual dibuat dengan kode unik')
+await as(A, () => q(`select public.cancel_my_invoice($1)`, [inv.id]))
+await as(ADM, () => q(`select public.mark_invoice($1, true)`, [inv.id]))
+const prof = (await q(`select plan, plan_until from public.profiles where id=$1`, [A]))[0]
+ok(prof.plan === 'pro', 'admin bisa menandai lunas tagihan yang sempat dibatalkan')
+ok(/sudah diproses/.test(await as(ADM, () => err(q(`select public.mark_invoice($1, false)`, [inv.id]))) ?? ''), 'tagihan lunas tidak bisa dibatalkan')
+await as(ADM, () => q(`select public.admin_set_plan($1, 'free', 0)`, [A]))
+ok(/dibayar sekali/.test((await as(A, () => q(`select public.check_voucher('', 'undangan', 12) r`)))[0].r.message ?? ''), 'paket sekali bayar menolak periode tahunan')
+const inv2 = (await as(A, () => q(`select public.create_invoice('undangan', 1, 'manual', null) r`)))[0].r
+ok(inv2.amount >= 79000 && inv2.amount < 80000, 'harga paket Undangan Rp79.000 + kode unik')
+await as(ADM, () => q(`select public.mark_invoice($1, true)`, [inv2.id]))
+const days = (await q(`select extract(day from plan_until - now())::int d, plan from public.profiles where id=$1`, [A]))[0]
+ok(days.plan === 'undangan' && days.d >= 179 && days.d <= 180, `paket sekali bayar aktif ${days.d} hari`)
+
+console.log('\n[Masa coba]')
+await db.exec(`insert into auth.users (id, email) values ('${B}', 'b@x.com')`)
+await as(B, () => q(`select public.start_trial()`))
+const pb = (await q(`select plan, trial_used, extract(day from plan_until - now())::int d from public.profiles where id=$1`, [B]))[0]
+ok(pb.plan === 'pro' && pb.trial_used && pb.d >= 13, 'masa coba Pro 14 hari aktif')
+ok(/sudah pernah/.test(await as(B, () => err(q(`select public.start_trial()`))) ?? ''), 'masa coba hanya sekali')
+await as(B, () => q(`update public.profiles set trial_used=false, plan='bisnis' where id=$1`, [B]))
+const pb2 = (await q(`select plan, trial_used from public.profiles where id=$1`, [B]))[0]
+ok(pb2.trial_used === true && pb2.plan === 'pro', 'pengguna tidak bisa mereset masa coba / mengubah paket')
+await as(B, () => q(`update public.profiles set brand='{"name":"Toko B","primary":"#ff0000"}'::jsonb, notify='{"email":"b@x.com","onLead":true}'::jsonb where id=$1`, [B]))
+ok((await q(`select brand->>'name' n from public.profiles where id=$1`, [B]))[0].n === 'Toko B', 'merek & notifikasi tersimpan')
+
+console.log('\n[Tim]')
+ok(/penuh/.test(await as(A, () => err(q(`select public.invite_member('b@x.com', 'editor')`))) ?? ''), 'paket tanpa kursi tim tidak bisa mengundang')
+await as(ADM, () => q(`select public.admin_set_plan($1, 'bisnis', 30)`, [A]))
+await as(A, () => q(`select public.invite_member('B@X.com', 'viewer')`))
+ok((await q(`select status from public.team_members where owner_id=$1`, [A]))[0].status === 'active', 'undangan ke pengguna terdaftar langsung aktif')
+ok((await as(B, () => q(`select count(*)::int n from public.pages where owner_id=$1`, [A])))[0].n === 1, 'viewer bisa melihat halaman pemilik')
+await as(B, () => q(`update public.pages set title='diubah viewer' where owner_id=$1`, [A]))
+ok((await q(`select title from public.pages where id=$1`, [page.id]))[0].title === 'Kopi', 'viewer tidak bisa mengubah halaman')
+ok(/tidak ditemukan/.test(await as(B, () => err(q(`select public.publish_page($1)`, [page.id]))) ?? ''), 'viewer tidak bisa menerbitkan')
+await as(A, () => q(`select public.invite_member('b@x.com', 'editor')`))
+await as(B, () => q(`update public.pages set title='diubah editor' where owner_id=$1`, [A]))
+ok((await q(`select title from public.pages where id=$1`, [page.id]))[0].title === 'diubah editor', 'editor bisa mengubah halaman pemilik')
+ok(!!(await as(B, () => q(`select public.publish_page($1) r`, [page.id])))[0].r, 'editor bisa menerbitkan')
+await as(B, () => q(`delete from public.pages where id=$1`, [page.id]))
+ok((await q(`select count(*)::int n from public.pages where id=$1`, [page.id]))[0].n === 1, 'editor tidak bisa menghapus halaman pemilik')
+ok((await as(B, () => q(`select * from public.my_workspaces()`)))[0]?.owner_id === A, 'my_workspaces menampilkan ruang kerja tim')
+await db.exec(`insert into auth.users (id, email) values ('44444444-4444-4444-4444-444444444444', 'c@x.com')`)
+ok((await as('44444444-4444-4444-4444-444444444444', () => q(`select count(*)::int n from public.pages where owner_id=$1`, [A])))[0].n === 0, 'orang luar tidak bisa melihat halaman')
+await as(A, () => q(`select public.invite_member('baru@x.com', 'editor')`))
+await db.exec(`insert into auth.users (id, email) values ('55555555-5555-5555-5555-555555555555', 'Baru@x.com')`)
+ok((await q(`select status from public.team_members where email='baru@x.com'`))[0].status === 'active', 'undangan aktif otomatis saat pengguna baru mendaftar')
+
+console.log('\n[Template pribadi]')
+await as(B, () => q(`insert into public.user_templates (owner_id, name, content) values ($1, 'Tpl tim', '{}')`, [A]))
+ok((await as(A, () => q(`select count(*)::int n from public.user_templates`)))[0].n === 1, 'editor tim menyimpan template ke ruang kerja pemilik')
+
+console.log('\n[Lead, notifikasi, laporan]')
+await db.exec(`update public.platform_secrets set notify_url='https://fn/notify-lead', notify_secret='s3cret' where id=1;
+update public.profiles set notify='{"email":"a@x.com","onLead":true,"onOrder":true}'::jsonb where id='${A}';`)
+await as(null, () => q(`select public.submit_lead($1, '{"nama":"Budi","_type":"order","total":"Rp95.000"}'::jsonb, 'instagram')`, [page.id]))
+const calls = await q(`select url, body, headers from net.calls`)
+ok(calls.some((c) => c.url === 'https://fn/notify-lead' && c.body.kind === 'order' && c.headers['x-notify-secret'] === 's3cret'), 'pesanan memicu notifikasi ke Edge Function')
+ok((await as(null, () => err(q(`select * from public.platform_secrets`)))) !== null || (await as(null, () => q(`select count(*)::int n from public.platform_secrets`)))[0].n === 0, 'rahasia platform tidak bisa dibaca anon')
+ok((await as(A, () => q(`select count(*)::int n from public.platform_secrets`)))[0].n === 0, 'rahasia platform tidak bisa dibaca pengguna')
+await as(null, () => q(`select public.report_page($1, 'Penipuan / phishing', 'menyamar bank', '')`, [page.id]))
+ok((await as(A, () => q(`select count(*)::int n from public.abuse_reports`)))[0].n === 0, 'pengguna biasa tidak bisa melihat laporan')
+const reps = await as(ADM, () => q(`select * from public.admin_list_reports()`))
+ok(reps.length === 1 && reps[0].page_slug === 'kopi-enak', 'admin melihat laporan')
+await as(ADM, () => q(`select public.admin_resolve_report($1, true)`, [reps[0].id]))
+ok((await q(`select published from public.pages where id=$1`, [page.id]))[0].published === false, 'admin menurunkan halaman yang dilaporkan')
+
+console.log('\n[Pengaturan admin]')
+await as(ADM, () => q(`select public.admin_save_settings('{"trial_days":7,"trial_plan":"bisnis"}'::jsonb)`))
+const st = (await q(`select trial_days, trial_plan from public.platform_settings`))[0]
+ok(st.trial_days === 7 && st.trial_plan === 'bisnis', 'admin mengubah masa coba')
+ok(/Khusus admin/.test(await as(A, () => err(q(`select public.admin_save_settings('{"trial_days":60}'::jsonb)`))) ?? ''), 'non-admin tidak bisa mengubah pengaturan')
+
+console.log(fails ? `\n✗ ${fails} uji gagal` : '\n✓ Semua uji lulus')
+process.exit(fails ? 1 : 0)

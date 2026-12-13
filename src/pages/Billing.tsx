@@ -29,7 +29,8 @@ export default function Billing() {
   const [params, setParams] = useSearchParams()
   const returned = params.get('bayar') === 'selesai'
   const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [months, setMonths] = useState<1 | 12>(1)
+  const [monthsSel, setMonths] = useState<1 | 12>(1)
+  const months = monthsSel
   const [method, setMethod] = useState<'gateway' | 'manual'>(api.gatewayEnabled ? 'gateway' : 'manual')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -45,7 +46,7 @@ export default function Billing() {
   useEffect(() => {
     if (!code) { setQuotes({}); return }
     let alive = true
-    Promise.all(visible.filter((p) => p.price > 0).map(async (p) => [p.id, await api.checkVoucher(code, p.id, months).catch((e) => ({ ok: false, message: (e as Error).message }))] as const))
+    Promise.all(visible.filter((p) => p.price > 0).map(async (p) => [p.id, await api.checkVoucher(code, p.id, p.billing === 'once' ? 1 : months).catch((e) => ({ ok: false, message: (e as Error).message }))] as const))
       .then((list) => { if (alive) setQuotes(Object.fromEntries(list)) })
     return () => { alive = false }
   }, [code, months, visible.map((p) => p.id + p.price + (p.promo_price ?? '')).join()]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,6 +85,8 @@ export default function Billing() {
   async function choose(plan: PlanId) {
     setErr(''); setBusy(plan)
     const voucher = code && quotes[plan]?.ok ? code : undefined
+    // paket sekali bayar selalu dihitung 1 periode
+    const months = (visible.find((x) => x.id === plan)?.billing === 'once' ? 1 : monthsSel) as 1 | 12
     try {
       if (method === 'gateway') {
         const res = await api.startGatewayPayment(plan, months, voucher)
@@ -217,10 +220,19 @@ export default function Billing() {
               </div>
             </div>
             {(() => {
+              const once = p.billing === 'once'
+              const m = once ? 1 : months
               const q = quotes[p.id]
               const withVoucher = q?.ok && (q.discount ?? 0) > 0
-              const final = withVoucher ? q!.total! : priceFor(p, months)
-              const struck = promoActive(p) ? normalPriceFor(p, months) : withVoucher ? priceFor(p, months) : null
+              const final = withVoucher ? q!.total! : priceFor(p, m)
+              const struck = promoActive(p) ? normalPriceFor(p, m) : withVoucher ? priceFor(p, m) : null
+              if (once) return (
+                <div className="mt-2">
+                  {struck != null && struck > final && <div className="text-sm text-neutral-400 line-through">{rupiah(struck)}</div>}
+                  <span className="text-2xl font-extrabold">{rupiah(final)}</span><span className="text-sm text-neutral-500"> sekali bayar</span>
+                  <div className="mt-1 text-xs text-neutral-500">Aktif {p.once_days ?? 180} hari · tanpa perpanjangan otomatis</div>
+                </div>
+              )
               return (
                 <div className="mt-2">
                   {struck != null && struck > final && <div className="text-sm text-neutral-400 line-through">{rupiah(struck)}</div>}

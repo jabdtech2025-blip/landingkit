@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, ExternalLink, MessageCircle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ExternalLink, Flag, Loader2, MessageCircle, X } from 'lucide-react'
+import { normalizeContent } from '../lib/content'
 import Renderer, { entryView, waLink } from '../blocks/Renderer'
 import { api, trafficSource } from '../lib/api'
 import { HASH } from '../lib/urls'
@@ -15,12 +16,62 @@ function setMeta(attr: 'name' | 'property', key: string, value: string) {
   m.setAttribute('content', value)
 }
 
-export function applySeo(title: string, description: string, image?: string) {
+export function applySeo(title: string, description: string, image?: string, extra?: { favicon?: string; noindex?: boolean }) {
   if (title) document.title = title
   setMeta('name', 'description', description)
   setMeta('property', 'og:title', title)
   setMeta('property', 'og:description', description)
-  if (image && !image.startsWith('data:')) setMeta('property', 'og:image', image)
+  setMeta('property', 'og:url', location.href.split('#')[0])
+  if (image && !image.startsWith('data:')) setMeta('property', 'og:image', image.replace(/#fp=.*$/, ''))
+  setMeta('name', 'robots', extra?.noindex ? 'noindex, nofollow' : 'index, follow')
+  if (extra?.favicon && !extra.favicon.startsWith('data:')) {
+    let l = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l) }
+    l.href = extra.favicon.replace(/#fp=.*$/, '')
+  }
+}
+
+/** Varian A/B tetap untuk pengunjung yang sama */
+function useVariant(pageId: string, enabled: boolean): 'A' | 'B' | undefined {
+  return useMemo(() => {
+    if (!enabled) return undefined
+    const key = `lk-ab-${pageId}`
+    try {
+      const saved = localStorage.getItem(key)
+      if (saved === 'A' || saved === 'B') return saved
+      const v = Math.random() < 0.5 ? 'A' : 'B'
+      localStorage.setItem(key, v)
+      return v
+    } catch { return Math.random() < 0.5 ? 'A' : 'B' }
+  }, [pageId, enabled])
+}
+
+const REASONS = ['Penipuan / phishing', 'Menyamar sebagai merek atau orang lain', 'Konten terlarang / SARA', 'Pelanggaran hak cipta', 'Lainnya']
+function ReportDialog({ pageId, onClose }: { pageId: string; onClose: () => void }) {
+  const [reason, setReason] = useState(REASONS[0])
+  const [detail, setDetail] = useState('')
+  const [contact, setContact] = useState('')
+  const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
+  const [err, setErr] = useState('')
+  async function send(e: React.FormEvent) {
+    e.preventDefault(); setState('sending')
+    try { await api.reportPage(pageId, reason, detail.trim().slice(0, 1000), contact.trim().slice(0, 120)); setState('done') }
+    catch (x) { setErr((x as Error).message); setState('error') }
+  }
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4 font-sans text-neutral-900" onClick={onClose}>
+      <form onSubmit={send} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5 shadow-2xl">
+        <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 font-bold"><Flag className="h-4 w-4 text-red-500" />Laporkan halaman</h3><button type="button" onClick={onClose}><X className="h-4 w-4" /></button></div>
+        {state === 'done' ? <p className="py-4 text-sm">Terima kasih. Tim kami akan meninjau laporan Anda.</p> : <>
+          <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}>{REASONS.map((r) => <option key={r}>{r}</option>)}</select>
+          <textarea className="input" rows={3} placeholder="Jelaskan singkat (opsional)" value={detail} onChange={(e) => setDetail(e.target.value)} />
+          <input className="input" placeholder="Email/WA Anda untuk tindak lanjut (opsional)" value={contact} onChange={(e) => setContact(e.target.value)} />
+          {state === 'error' && <p className="text-xs text-red-600">{err}</p>}
+          <button className="btn-primary w-full" disabled={state === 'sending'}>{state === 'sending' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Kirim laporan'}</button>
+        </>}
+      </form>
+    </div>
+  )
 }
 
 /** Pasang Meta Pixel & Google Analytics 4 jika ID diisi */
@@ -57,8 +108,11 @@ function PreviewBar() {
   )
 }
 
-export function PublicView({ data, base }: { data: PP; base: string }) {
+export function PublicView({ data: raw, base }: { data: PP; base: string }) {
+  const data = useMemo(() => ({ ...raw, page: { ...raw.page, content: normalizeContent(raw.page.content) } }), [raw])
   const { page } = data
+  const variant = useVariant(page.id, !!page.content.abtest?.enabled && !data.preview)
+  const [reporting, setReporting] = useState(false)
   const [wishes, setWishes] = useState<Wish[]>([])
   const hasWishes = page.content.blocks.some((b) => b.type === 'wishes')
   useEffect(() => {
@@ -68,20 +122,23 @@ export function PublicView({ data, base }: { data: PP; base: string }) {
   const source = useMemo(() => trafficSource(), [])
   useEffect(() => {
     const seo = page.content.seo
-    applySeo(seo.title || page.title, seo.description, seo.ogImage)
+    applySeo(seo.title || page.title, seo.description, seo.ogImage, { favicon: seo.favicon, noindex: seo.noindex || data.preview })
     if (data.preview) return
     installTracking(page.content.tracking)
     const k = `lk-view-${page.id}`
     let first = true
     try { first = !sessionStorage.getItem(k); sessionStorage.setItem(k, '1') } catch { /* abaikan */ }
-    if (first) api.track(page.id, 'view', source)
-  }, [page, source, data.preview])
+    if (first) api.track(page.id, 'view', source, variant ? `ab:${variant}` : '')
+  }, [page, source, data.preview, variant])
 
   return (
     <>
       {data.preview && <PreviewBar />}
+      {reporting && <ReportDialog pageId={page.id} onClose={() => setReporting(false)} />}
       <Renderer
         content={page.content}
+        variant={variant}
+        onReport={data.preview ? undefined : () => setReporting(true)}
         globals={data.globals}
         collections={data.collections}
         showBadge={data.show_badge}
@@ -154,7 +211,7 @@ export function EntryPage({ slug: forcedSlug, domain }: { slug?: string; domain?
   const v = data ? entryView({ collection: data.collection, entries: [] }, data.entry) : null
   useEffect(() => {
     if (!data || !v) return
-    applySeo(`${v.title} — ${data.page.content.seo.title || data.page.title}`, v.excerpt, v.image)
+    applySeo(`${v.title} — ${data.page.content.seo.title || data.page.title}`, v.excerpt, v.image, { favicon: data.page.content.seo.favicon, noindex: data.page.content.seo.noindex })
     installTracking(data.page.content.tracking)
     api.track(data.page.id, 'view', source)
   }, [data]) // eslint-disable-line react-hooks/exhaustive-deps

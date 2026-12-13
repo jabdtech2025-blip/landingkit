@@ -1,0 +1,67 @@
+import type { Block, BlockStyle, BlockType } from '../types'
+import { BLOCKS, makeBlock } from './schema'
+import { stockOf } from '../lib/stock'
+
+/** Variasi desain siap pakai per jenis blok (dipratinjau langsung dengan tema halaman) */
+export interface SectionPreset {
+  id: string
+  type: BlockType
+  name: string
+  make: () => Block
+}
+
+const mk = (type: BlockType, over: Block['props'], style?: BlockStyle) => () => {
+  const b = makeBlock(type, { ...structuredClone(BLOCKS[type].defaults), ...structuredClone(over) })
+  return style ? { ...b, style: { ...style } } : b
+}
+
+export const SECTION_PRESETS: SectionPreset[] = [
+  // ---------- HERO ----------
+  { id: 'hero-center', type: 'hero', name: 'Hero tengah', make: mk('hero', { layout: 'center', titleSize: 'lg', badge: 'Baru', title: 'Judul utama yang menjelaskan manfaat', subtitle: 'Satu kalimat yang membuat pengunjung ingin tahu lebih banyak.', cta: 'Mulai sekarang', ctaLink: 'wa', cta2: 'Pelajari dulu', cta2Link: '#fitur', glow: 'yes' }) },
+  { id: 'hero-split', type: 'hero', name: 'Hero + gambar samping', make: mk('hero', { layout: 'split', titleSize: 'lg', title: 'Tampilkan produk Anda\ndengan percaya diri', subtitle: 'Jelaskan penawaran utama dalam satu-dua kalimat singkat.', cta: 'Pesan sekarang', ctaLink: 'wa', cta2: 'Lihat katalog', cta2Link: '#produk', image: stockOf('Kantor & teknologi', 0), imageRatio: '4/3', trust: 'Respon cepat\nGaransi puas' }) },
+  { id: 'hero-photo', type: 'hero', name: 'Hero foto layar penuh', make: mk('hero', { layout: 'center', titleSize: 'xl', title: 'Kalimat besar yang menggugah', subtitle: 'Foto latar penuh untuk kesan premium.', cta: 'Lihat penawaran', ctaLink: '#produk', cta2: 'Hubungi kami', cta2Link: 'wa', minHeight: 'screen', glow: 'no' }, { bg: 'image', bgImage: stockOf('Alam', 0, 1920), overlay: '55', text: 'light', anim: 'fade' }) },
+  { id: 'hero-left', type: 'hero', name: 'Hero rata kiri minimalis', make: mk('hero', { layout: 'left', titleSize: 'lg', badge: 'Konsultasi gratis', title: 'Solusi jelas untuk masalah pelanggan Anda', subtitle: 'Gaya minimalis yang fokus pada pesan.', cta: 'Konsultasi', ctaLink: 'wa', cta2: '', rating: '4.9/5 dari ulasan pelanggan', glow: 'no' }) },
+  { id: 'hero-gradient', type: 'hero', name: 'Hero latar gradien', make: mk('hero', { layout: 'split-reverse', titleSize: 'lg', title: 'Penawaran spesial bulan ini', subtitle: 'Gradien warna merek membuat bagian ini menonjol.', cta: 'Ambil promo', ctaLink: 'wa', cta2: '', image: stockOf('Fashion & toko', 1), imageStyle: 'tilt', glow: 'no' }, { bg: 'gradient', gradAngle: '135' }) },
+  // ---------- FITUR ----------
+  { id: 'features-cards', type: 'features', name: 'Keunggulan — kartu 3 kolom', make: mk('features', { columns: '3', iconStyle: 'soft' }) },
+  { id: 'features-center', type: 'features', name: 'Keunggulan — ikon tengah', make: mk('features', { columns: '3', iconStyle: 'solid', align: 'center' }, { bg: 'muted' }) },
+  { id: 'features-two', type: 'features', name: 'Keunggulan — 2 kolom, 4 poin', make: mk('features', { columns: '2', iconStyle: 'plain', items: [
+    { icon: 'zap', title: 'Cepat', text: 'Jelaskan keunggulan pertama.' }, { icon: 'shield', title: 'Aman', text: 'Jelaskan keunggulan kedua.' },
+    { icon: 'heart', title: 'Ramah', text: 'Jelaskan keunggulan ketiga.' }, { icon: 'award', title: 'Berpengalaman', text: 'Jelaskan keunggulan keempat.' },
+  ] }) },
+  // ---------- TENTANG ----------
+  { id: 'about-split', type: 'about', name: 'Tentang — gambar samping', make: mk('about', { image: stockOf('Kantor & teknologi', 1), layout: 'split', eyebrow: 'Cerita kami' }) },
+  { id: 'about-dark', type: 'about', name: 'Tentang — latar gelap', make: mk('about', { image: stockOf('Kopi & kafe', 3), layout: 'split', reverse: 'yes', eyebrow: 'Tentang kami' }, { bg: 'dark' }) },
+  // ---------- ANGKA ----------
+  { id: 'stats-band', type: 'stats', name: 'Angka — pita', make: mk('stats', { look: 'band' }) },
+  { id: 'stats-cards', type: 'stats', name: 'Angka — kartu besar', make: mk('stats', { look: 'cards', valueSize: 'lg', title: 'Bukti dalam angka' }) },
+  // ---------- LANGKAH ----------
+  { id: 'steps-row', type: 'steps', name: 'Langkah — berjajar', make: mk('steps', { layout: 'horizontal', marker: 'number' }) },
+  { id: 'steps-timeline', type: 'steps', name: 'Langkah — garis waktu', make: mk('steps', { layout: 'vertical', marker: 'number' }, { bg: 'muted' }) },
+  // ---------- KATALOG ----------
+  { id: 'products-3', type: 'products', name: 'Katalog — 3 kolom', make: mk('products', { columns: '3', mobileColumns: '2' }) },
+  { id: 'products-scroll', type: 'products', name: 'Katalog — geser di HP', make: mk('products', { columns: '4', mobileColumns: 'scroll', imageRatio: '3/4' }) },
+  // ---------- HARGA ----------
+  { id: 'pricing-default', type: 'pricing', name: 'Paket harga', make: mk('pricing', {}) },
+  { id: 'pricing-muted', type: 'pricing', name: 'Paket harga — latar lembut', make: mk('pricing', {}, { bg: 'muted' }) },
+  // ---------- CTA ----------
+  { id: 'cta-primary', type: 'cta', name: 'Ajakan — warna utama', make: mk('cta', { tone: 'primary' }) },
+  { id: 'cta-dark', type: 'cta', name: 'Ajakan — gelap, tinggi', make: mk('cta', { tone: 'dark', size: 'lg' }) },
+  { id: 'cta-soft', type: 'cta', name: 'Ajakan — lembut rata kiri', make: mk('cta', { tone: 'soft', align: 'left' }) },
+  { id: 'cta-photo', type: 'text', name: 'Ajakan — foto latar penuh', make: mk('text', { title: 'Siap melangkah bersama kami?', body: 'Hubungi kami hari ini untuk konsultasi gratis.', align: 'center', cta: 'Chat WhatsApp', ctaLink: 'wa' }, { bg: 'image', bgImage: stockOf('Kantor & teknologi', 5, 1920), overlay: '60', text: 'light', padding: 'lg' }) },
+  // ---------- KEPERCAYAAN ----------
+  { id: 'testimonials-3', type: 'testimonials', name: 'Testimoni — 3 kolom', make: mk('testimonials', {}) },
+  { id: 'testimonials-scroll', type: 'testimonials', name: 'Testimoni — geser di HP', make: mk('testimonials', { mobileColumns: 'scroll' }, { bg: 'muted' }) },
+  { id: 'faq-single', type: 'faq', name: 'FAQ — satu kolom', make: mk('faq', { layout: 'single', openFirst: 'yes' }) },
+  { id: 'faq-cards', type: 'faq', name: 'FAQ — kartu', make: mk('faq', { layout: 'cards' }, { bg: 'muted', width: 'narrow' }) },
+  { id: 'logos-marquee', type: 'logos', name: 'Logo klien — bergulir', make: mk('logos', { look: 'marquee' }) },
+  // ---------- GALERI ----------
+  { id: 'gallery-3', type: 'gallery', name: 'Galeri — 3 kolom', make: mk('gallery', { columns: '3', items: [0, 1, 2].map((i) => ({ image: stockOf('Kopi & kafe', 12 + i, 900), caption: '' })) }) },
+  { id: 'gallery-square', type: 'gallery', name: 'Galeri — persegi rapat', make: mk('gallery', { columns: '4', ratio: '1/1', gap: 'sm', items: [0, 1, 2, 3].map((i) => ({ image: stockOf('Makanan', i, 700), caption: '' })) }) },
+  // ---------- KONTAK ----------
+  { id: 'form-card', type: 'form', name: 'Formulir — kartu', make: mk('form', { layout: 'card' }) },
+  { id: 'form-split', type: 'form', name: 'Formulir — gambar samping', make: mk('form', { layout: 'split', image: stockOf('Kantor & teknologi', 3) }) },
+  { id: 'contact-map', type: 'contact', name: 'Kontak + peta', make: mk('contact', {}) },
+]
+
+export const presetsFor = (t: BlockType) => SECTION_PRESETS.filter((p) => p.type === t)

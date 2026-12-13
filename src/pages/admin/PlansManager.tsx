@@ -136,10 +136,25 @@ function PlanEditor({ initial, isNew, onClose, onSaved }: { initial: Plan; isNew
               </section>
             )}
 
+            {!isFree && (
+              <section className="space-y-3 rounded-xl border border-neutral-200 p-4">
+                <h3 className="text-sm font-bold">Cara bayar</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  {([['monthly', 'Langganan bulanan/tahunan'], ['once', 'Bayar sekali (per acara)']] as const).map(([v, l]) => (
+                    <button key={v} type="button" onClick={() => set({ billing: v, once_days: p.once_days ?? 180 })} className={`rounded-lg border px-3 py-2 text-left text-sm ${(p.billing ?? 'monthly') === v ? 'border-neutral-900 bg-neutral-50 font-semibold' : 'border-neutral-200'}`}>{l}</button>
+                  ))}
+                </div>
+                {p.billing === 'once' && <>
+                  <NumberField label="Masa aktif (hari)" value={p.once_days ?? 180} min={1} onChange={(n) => set({ once_days: n })} />
+                  <p className="text-xs text-neutral-500">Harga di atas dibayar satu kali; paket aktif {p.once_days ?? 180} hari lalu kembali ke Gratis (halaman tetap tersimpan). Cocok untuk undangan pernikahan, aqiqah, atau event.</p>
+                </>}
+              </section>
+            )}
+
             <section className="space-y-4">
               <h3 className="text-sm font-bold">Batas penggunaan</h3>
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                {PLAN_LIMITS.map((l) => <NumberField key={l.key} label={l.label} value={p[l.key]} min={l.key === 'versions' ? 1 : 0} onChange={(n) => set({ [l.key]: n } as Partial<Plan>)} />)}
+                {PLAN_LIMITS.map((l) => <NumberField key={l.key} label={l.label} value={p[l.key] ?? 0} min={l.key === 'versions' ? 1 : 0} onChange={(n) => set({ [l.key]: n } as Partial<Plan>)} />)}
               </div>
             </section>
 
@@ -249,7 +264,7 @@ export default function PlansManager({ users }: { users: Profile[] }) {
               {promoActive(p) && <div className="mt-1 inline-flex rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-600">{p.promo_label || 'Promo'}{p.promo_until && ` · s/d ${new Date(p.promo_until).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}`}</div>}
             </div>
             <div className="mt-3 grid grid-cols-4 gap-1 text-center text-[11px]">
-              {PLAN_LIMITS.map((l) => <div key={l.key} className="rounded-md bg-neutral-50 py-1.5"><div className="font-bold">{fmt(p[l.key])}</div><div className="text-neutral-500">{l.label.split(' ')[0]}</div></div>)}
+              {PLAN_LIMITS.map((l) => <div key={l.key} className="rounded-md bg-neutral-50 py-1.5"><div className="font-bold">{fmt(p[l.key] ?? 0)}</div><div className="text-neutral-500">{l.label.split(' ')[0]}</div></div>)}
             </div>
             <div className="mt-3 flex flex-wrap gap-1">
               {PLAN_FLAGS.filter((f) => f.key !== 'badge' && p[f.key]).map((f) => <span key={f.key} className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-700">{f.label}</span>)}

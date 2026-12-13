@@ -1,10 +1,12 @@
-import { createElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowRight, ArrowUp, Award, CalendarPlus, Check, ChevronDown, Clock, Copy, Gift, Globe, Heart, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Rocket,
-  Send, Shield, ShoppingBag, Smile, Star, TrendingUp, Truck, Users, X, Zap, type LucideIcon,
+  Minus, Plus, Send, Shield, ShoppingBag, ShoppingCart, Smile, Star, TrendingUp, Truck, Users, X, Zap, type LucideIcon,
 } from 'lucide-react'
-import type { Block, BlockStyle, CollectionData, Entry, Item, PageContent, Wish } from '../types'
+import ErrorBoundary from '../components/ErrorBoundary'
+import { normalizeContent } from '../lib/content'
+import type { Block, BlockStyle, CollectionData, Entry, Item, PageContent, Widgets, Wish } from '../types'
 import { APP_NAME } from '../config'
 import { fieldKey, formFieldsOf, parseLinks } from './schema'
 import { Markdown, stripMarkdown } from '../lib/markdown'
@@ -15,7 +17,7 @@ const ICONS: Record<string, LucideIcon> = {
   globe: Globe, phone: Phone, gift: Gift, truck: Truck, award: Award, users: Users, trending: TrendingUp,
 }
 
-const ANCHORS: Partial<Record<Block['type'], string>> = {
+export const ANCHORS: Partial<Record<Block['type'], string>> = {
   features: 'fitur', products: 'produk', collection: 'koleksi', gallery: 'galeri', contact: 'kontak', pricing: 'harga',
   faq: 'faq', form: 'form', about: 'tentang', testimonials: 'testimoni', steps: 'langkah', team: 'tim', logos: 'klien', embed: 'sematkan', eventinfo: 'acara', gift: 'kado', wishes: 'ucapan',
 }
@@ -26,8 +28,12 @@ export interface Ctx {
   collections: Record<string, CollectionData>
   onSubmitLead?: (data: Record<string, string>) => Promise<void>
   onTrack?: (label: string) => void
-  /** Edit langsung di kanvas (hanya di editor) */
-  onEdit?: (blockId: string, path: string, value: string) => void
+  /** Edit langsung di kanvas (hanya di editor). typing=true: ketikan berjalan (digabung untuk undo) */
+  onEdit?: (blockId: string, path: string, value: string, typing?: boolean) => void
+  /** Varian A/B yang dilihat pengunjung */
+  variant?: 'A' | 'B'
+  /** Keranjang belanja (bila diaktifkan) */
+  cart?: CartApi
   /** URL halaman detail entri */
   entryHref?: (collectionSlug: string, entrySlug: string) => string
   /** Di halaman detail: tautan #anchor diarahkan kembali ke halaman utama */
@@ -35,6 +41,25 @@ export interface Ctx {
   /** Ucapan tamu (halaman undangan) */
   wishes?: WishesApi
 }
+
+export interface CartItem { name: string; price: string; qty: number; image?: string }
+export interface CartApi {
+  items: CartItem[]
+  add: (it: Omit<CartItem, 'qty'>) => void
+  setQty: (name: string, qty: number) => void
+  open: () => void
+}
+
+/** Angka dari teks harga: "Rp95.000" → 95000, "Rp1,5 jt" → 1500000, "25rb" → 25000 */
+export function parsePrice(v: string): number {
+  const t = (v || '').toLowerCase().replace(/\s/g, '')
+  const m = t.match(/(\d[\d.,]*)/)
+  if (!m) return 0
+  if (/jt|juta/.test(t)) return Math.round(parseFloat(m[1].replace(/\./g, '').replace(',', '.')) * 1e6)
+  if (/rb|ribu|k\b/.test(t)) return Math.round(parseFloat(m[1].replace(/\./g, '').replace(',', '.')) * 1e3)
+  return Number(m[1].replace(/[.,]/g, '')) || 0
+}
+export const rp = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID')
 
 export interface WishesApi {
   list: Wish[]
@@ -55,7 +80,19 @@ export function scrollToAnchor(e: React.MouseEvent, h: string) {
   if (!h.startsWith('#') || h.length < 2) return false
   e.preventDefault()
   const root = (e.currentTarget as HTMLElement).closest('[data-lk-root]') ?? document
-  root.querySelector(`[id="${h.slice(1)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const target = root.querySelector<HTMLElement>(`[id="${h.slice(1)}"]`)
+  if (!target) return true
+  // tunggu menu HP menutup dulu, lalu beri jarak aman agar judul bagian tidak tertutup navbar/banner yang menempel
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    let offset = 0
+    root.querySelectorAll<HTMLElement>('[data-lk-sticky]').forEach((el) => { offset = Math.max(offset, el.offsetHeight) })
+    // gulir ke pembungkus terluar bagian: bagian itu sendiri bisa sedang bergeser oleh animasi "naik saat muncul"
+    let el: HTMLElement = target
+    while (el.parentElement && !el.parentElement.hasAttribute('data-lk-root')) el = el.parentElement
+    if (getComputedStyle(el).display === 'contents') el = el.firstElementChild as HTMLElement ?? target
+    el.style.scrollMarginTop = `${Math.round(offset) + 8}px`
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }))
   return true
 }
 
@@ -114,7 +151,7 @@ function getPath(props: Block['props'], path: string): string {
 }
 
 function EditableText({ tag, value, multiline, className, onCommit }: {
-  tag: string; value: string; multiline?: boolean; className?: string; onCommit: (v: string) => void
+  tag: string; value: string; multiline?: boolean; className?: string; onCommit: (v: string, typing?: boolean) => void
 }) {
   const ref = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -126,7 +163,15 @@ function EditableText({ tag, value, multiline, className, onCommit }: {
     'data-placeholder': 'Ketik di sini…',
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
       e.stopPropagation() // jangan memicu pintasan editor saat mengetik
-      if ((e.key === 'Enter' && !multiline) || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() }
+      // Enter = selesai; Shift+Enter = baris baru (hanya teks multibaris)
+      if (e.key === 'Enter' && multiline && e.shiftKey) { e.preventDefault(); document.execCommand('insertLineBreak'); return }
+      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() }
+    },
+    onInput: (e: React.FormEvent<HTMLElement>) => {
+      // sinkronkan ke panel kanan selagi mengetik
+      let v = e.currentTarget.innerText.replace(/\u00a0/g, ' ').replace(/\n+$/, '')
+      if (!multiline) v = v.replace(/\n/g, ' ')
+      onCommit(v, true)
     },
     onPaste: (e: React.ClipboardEvent) => {
       e.preventDefault()
@@ -144,14 +189,26 @@ function EditableText({ tag, value, multiline, className, onCommit }: {
 /** Teks dari props blok; di editor otomatis bisa diklik & diketik */
 function T({ ctx, b, path, as = 'span', className, multiline }: { ctx: Ctx; b: Block; path: string; as?: string; className?: string; multiline?: boolean }) {
   const value = getPath(b.props, path)
-  if (ctx.onEdit) return <EditableText tag={as} value={value} multiline={multiline} className={className} onCommit={(v) => ctx.onEdit!(b.id, path, v)} />
+  if (ctx.onEdit) return <EditableText tag={as} value={value} multiline={multiline} className={className} onCommit={(v, typing) => ctx.onEdit!(b.id, path, v, typing)} />
   if (!value) return null
   return createElement(as, { className }, value)
 }
 
+/** Titik fokus gambar disimpan di URL: …#fp=30,70 (persen x,y) */
+export function focalOf(src: string): string | undefined {
+  const m = src.match(/#fp=(\d{1,3}),(\d{1,3})$/)
+  return m ? `${Math.min(100, +m[1])}% ${Math.min(100, +m[2])}%` : undefined
+}
 function Img({ src, alt, className, style }: { src: string; alt: string; className?: string; style?: CSSProperties }) {
   if (!src) return <div style={style} className={`bg-gradient-to-br from-[var(--p)] to-[var(--p2)] opacity-90 ${className}`} aria-label={alt} />
-  return <img src={src} alt={alt} style={style} className={`object-cover ${className}`} loading="lazy" />
+  const pos = focalOf(src)
+  return <img src={src} alt={alt} style={pos ? { ...style, objectPosition: pos } : style} className={`object-cover ${className}`} loading="lazy" decoding="async" />
+}
+
+/** Kelas grid di HP: 1 kolom (bawaan), 2 kolom, atau geser horizontal */
+function mobileCols(p: Block['props'], def: '1' | '2' = '1') {
+  const m = s(p.mobileColumns) || def
+  return m === '2' ? 'grid-cols-2' : m === 'scroll' ? 'lk-hscroll' : 'grid-cols-1'
 }
 
 function Section({ children, id, className = '' }: { children: ReactNode; id?: string; className?: string }) {
@@ -187,7 +244,14 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
     const fd = new FormData(form)
     if (fd.get('website')) return // honeypot anti-spam
     const data: Record<string, string> = {}
-    fields.forEach((f) => (data[fieldKey(f.label)] = String(fd.get(fieldKey(f.label)) ?? '').trim().slice(0, 1000)))
+    fields.forEach((f) => {
+      const k = fieldKey(f.label)
+      data[k] = f.type === 'checkbox'
+        ? fd.getAll(k).map(String).join(', ').slice(0, 1000)
+        : String(fd.get(k) ?? (f.type === 'hidden' ? f.options ?? '' : '')).trim().slice(0, 1000)
+    })
+    Object.assign(data, utmData())
+    if (ctx.variant) data._ab = ctx.variant
     setState('sending')
     try {
       await ctx.onSubmitLead?.(data)
@@ -221,7 +285,22 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
         const name = fieldKey(f.label)
         const req = f.required !== 'no'
         const ph = f.label + (req ? '' : ' (opsional)')
+        if (f.type === 'hidden') return <input key={i} type="hidden" name={name} value={f.options ?? ''} />
         if (f.type === 'textarea') return wrap(<textarea name={name} rows={4} placeholder={ph} className={input} required={req} />)
+        const opts = (f.options || '').split(',').map((o) => o.trim()).filter(Boolean)
+        if (f.type === 'radio' || f.type === 'checkbox')
+          return wrap(
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium">{f.label}{req ? '' : ' (opsional)'}</legend>
+              <div className="flex flex-wrap gap-2">
+                {opts.map((o) => (
+                  <label key={o} className="flex cursor-pointer items-center gap-2 rounded-[var(--r)] border border-[var(--border)] px-3 py-2 text-sm has-[:checked]:border-[var(--p)]">
+                    <input type={f.type} name={name} value={o} required={f.type === 'radio' && req} className="accent-[var(--p)]" />{o}
+                  </label>
+                ))}
+              </div>
+            </fieldset>,
+          )
         if (f.type === 'select')
           return wrap(
             <select name={name} className={input} required={req} defaultValue="">
@@ -248,6 +327,19 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
       {s(p.note) && <p className="col-span-2 text-center text-xs text-[var(--muted)]">{s(p.note)}</p>}
     </form>
   )
+}
+
+/** Data kampanye (UTM, rujukan) ikut tersimpan di lead */
+function utmData(): Record<string, string> {
+  const out: Record<string, string> = {}
+  try {
+    const q = new URLSearchParams(location.search || location.hash.split('?')[1] || '')
+    for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+      const v = q.get(k); if (v) out[`_${k}`] = v.slice(0, 120)
+    }
+    if (document.referrer && !document.referrer.includes(location.hostname)) out._referrer = document.referrer.slice(0, 200)
+  } catch { /* abaikan */ }
+  return out
 }
 
 function parseDate(v: string) {
@@ -384,7 +476,10 @@ function Navbar({ b, ctx }: { b: Block; ctx: Ctx }) {
   )
   const ann = s(p.announceStyle) || 'primary'
   const annCls = { primary: 'bg-[var(--p)] text-[var(--on-p)]', dark: 'bg-neutral-900 text-white', accent: 'bg-[var(--accent)] text-white', light: 'bg-[var(--card)] text-[var(--fg)]' }[ann] ?? 'bg-[var(--p)] text-[var(--on-p)]'
-  const showAnn = (s(p.announce) || ctx.onEdit) && !closed
+  const annStart = parseDate(s(p.announceStart)), annEnd = parseDate(s(p.announceEnd))
+  const [nowTs] = useState(() => Date.now())
+  const annLive = (!annStart || annStart.getTime() <= nowTs) && (!annEnd || annEnd.getTime() > nowTs)
+  const showAnn = (s(p.announce) || ctx.onEdit) && !closed && (annLive || !!ctx.onEdit)
 
   return (
     <>
@@ -638,7 +733,12 @@ function CollectionBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: stri
   )
 }
 
-function HeroBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+function HeroBlock({ b: orig, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  // A/B test: varian B mengganti judul/subjudul/tombol
+  const ab = ctx.content.abtest
+  const b: Block = ab?.enabled && ab.blockId === orig.id && ctx.variant === 'B' && !ctx.onEdit
+    ? { ...orig, props: { ...orig.props, ...(ab.title ? { title: ab.title } : {}), ...(ab.subtitle ? { subtitle: ab.subtitle } : {}), ...(ab.cta ? { cta: ab.cta } : {}) } }
+    : orig
   const p = b.props
   const layout = s(p.layout) || 'center'
   const split = layout === 'split' || layout === 'split-reverse'
@@ -658,7 +758,7 @@ function HeroBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) 
       {s(p.glow) !== 'no' && <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-[48rem] -translate-x-1/2 rounded-full bg-[var(--p)] opacity-10 blur-3xl" />}
       <div className="relative mx-auto w-full max-w-[var(--maxw)]">
         <div className={split ? 'grid items-center gap-12 @3xl:grid-cols-2' : ''}>
-          <div className={`${align} ${split ? (rev ? '@3xl:order-2' : '') : left ? 'max-w-3xl' : 'mx-auto max-w-3xl'}`}>
+          <div className={`${align} ${split ? (rev ? '@3xl:order-2' : '') : `${left ? '' : 'mx-auto'} ${s(p.titleSize) === 'xl' ? 'max-w-5xl' : 'max-w-3xl'}`}`}>
             {(s(p.badge) || ctx.onEdit) && <span className="mb-5 inline-block rounded-full lk-card px-3 py-1 text-xs font-semibold text-[var(--p)]"><T ctx={ctx} b={b} path="badge" /></span>}
             <h1 className="contents" data-size={s(p.titleSize) || undefined}><T ctx={ctx} b={b} path="title" as="span" multiline className="lk-h1 block whitespace-pre-line" /></h1>
             <T ctx={ctx} b={b} path="subtitle" as="p" multiline className="mt-5 block whitespace-pre-line text-lg text-[var(--muted)]" />
@@ -1010,7 +1110,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className={`grid gap-5 ${cols}`}>
+          <div className={`grid gap-5 ${mobileCols(p)} ${cols}`}>
             {items(p.items).map((it, i) => {
               const Icon = ICONS[it.icon] ?? Star
               return (
@@ -1079,9 +1179,10 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className={`grid gap-5 ${cols}`}>
+          <div className={`grid gap-3 @md:gap-5 ${mobileCols(p)} ${cols}`}>
             {items(p.items).map((it, i) => {
               const link = it.link || waLink(ctx, `Halo, saya mau pesan ${it.name} (${it.price}).`) || '#form'
+              const toCart = !!ctx.cart && !it.link && parsePrice(it.price) > 0
               return (
                 <div key={i} className="relative flex flex-col overflow-hidden rounded-[var(--r2)] lk-card">
                   {it.badge && <span className="absolute left-3 top-3 z-10 rounded-full bg-[var(--p)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-p)]">{it.badge}</span>}
@@ -1094,9 +1195,16 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
                     </div>
                     <T ctx={ctx} b={b} path={`items.${i}.desc`} as="p" multiline className="mt-2 block flex-1 whitespace-pre-line text-sm text-[var(--muted)]" />
                     <div className="mt-4">
-                      <a {...linkProps(link, ctx, `Pesan: ${it.name}`)} className={btnClass(ctx, s(p.buttonStyle) === 'outline' ? 'secondary' : 'primary', true)}>
-                        {s(p.buttonIcon) !== 'no' && <ShoppingBag className="h-4 w-4" />}{s(p.button) || 'Pesan'}
-                      </a>
+                      {toCart ? (
+                        <button type="button" onClick={() => { if (!ctx.preview) ctx.onTrack?.(`Keranjang: ${it.name}`); ctx.cart!.add({ name: it.name, price: it.price, image: it.image }) }}
+                          className={btnClass(ctx, s(p.buttonStyle) === 'outline' ? 'secondary' : 'primary', true)}>
+                          {s(p.buttonIcon) !== 'no' && <ShoppingCart className="h-4 w-4" />}{s(p.cartButton) || 'Tambah ke keranjang'}
+                        </button>
+                      ) : (
+                        <a {...linkProps(link, ctx, `Pesan: ${it.name}`)} className={btnClass(ctx, s(p.buttonStyle) === 'outline' ? 'secondary' : 'primary', true)}>
+                          {s(p.buttonIcon) !== 'no' && <ShoppingBag className="h-4 w-4" />}{s(p.button) || 'Pesan'}
+                        </a>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1113,7 +1221,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className={`grid grid-cols-2 ${{ sm: 'gap-1.5', lg: 'gap-6' }[s(p.gap)] ?? 'gap-3'} ${cols}`}>
+          <div className={`grid ${mobileCols(p, '2')} ${{ sm: 'gap-1.5', lg: 'gap-6' }[s(p.gap)] ?? 'gap-3'} ${cols}`}>
             {items(p.items).map((it, i) => (
               <figure key={i} className="group relative overflow-hidden rounded-[var(--r)]">
                 <Img src={it.image} alt={it.caption} style={{ aspectRatio: (s(p.ratio) || '4/3').replace('/', ' / ') }} className={`w-full transition duration-500 ${s(p.zoom) === 'no' ? '' : 'group-hover:scale-105'}`} />
@@ -1211,7 +1319,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className={`grid gap-5 text-left ${{ '1': 'mx-auto max-w-2xl', '2': '@3xl:grid-cols-2' }[s(p.columns)] ?? '@3xl:grid-cols-3'}`}>
+          <div className={`grid gap-5 text-left ${mobileCols(p)} ${{ '1': 'mx-auto max-w-2xl', '2': '@3xl:grid-cols-2' }[s(p.columns)] ?? '@3xl:grid-cols-3'}`}>
             {items(p.items).map((it, i) => (
               <figure key={i} className="rounded-[var(--r)] lk-card p-6">
                 {s(p.stars) !== 'no' && <div className="mb-3 flex gap-0.5 text-amber-400">{[0, 1, 2, 3, 4].map((k) => <Star key={k} className="h-4 w-4 fill-current" />)}</div>}
@@ -1384,7 +1492,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       return (
         <Section id={anchor}>
           <Heading ctx={ctx} b={b} />
-          <div className={`grid gap-6 ${cols}`}>
+          <div className={`grid gap-6 ${mobileCols(p)} ${cols}`}>
             {items(p.items).map((it, i) => (
               <div key={i} className={`text-center ${card}`}>
                 <Img src={it.image} alt={it.name} className={`mx-auto mb-4 aspect-square w-32 ${shape}`} />
@@ -1510,7 +1618,8 @@ function sectionStyle(st: BlockStyle | undefined, content: PageContent): { style
   switch (st?.bg) {
     case 'muted':
       Object.assign(style, { '--bg': c.surface, '--card': c.bg, background: c.surface })
-      if (content.theme.card !== 'glass' && content.theme.card !== 'shadow') style['--card-bg'] = c.bg
+      // kartu di bagian berlatar lembut harus kontras dengan latarnya
+      if (content.theme.card !== 'glass') style['--card-bg'] = c.bg
       break
     case 'dark':
       Object.assign(style, { '--bg': '#020617', '--card': '#0f172a', '--card-bg': '#0f172a', '--border': '#1e293b', '--muted': '#94a3b8', '--fg': '#f1f5f9', background: '#020617' }); tone = 'light'; break
@@ -1553,6 +1662,12 @@ function sectionStyle(st: BlockStyle | undefined, content: PageContent): { style
   }
   const pad = { none: ['0rem', '0rem'], sm: ['2.5rem', '3.5rem'], md: null, lg: ['6rem', '9rem'], xl: ['8rem', '12rem'] }[st?.padding ?? 'md']
   if (pad) Object.assign(style, { '--py': pad[0], '--py-lg': pad[1] })
+  const padM = (({ none: '0rem', sm: '2rem', md: '3.5rem', lg: '5rem' }) as Record<string, string>)[st?.paddingMobile ?? 'auto']
+  if (padM) style['--py'] = padM
+  if (st?.headingColor && /^#[0-9a-f]{3,8}$/i.test(st.headingColor)) style['--hc'] = st.headingColor
+  if (st?.btnColor && /^#[0-9a-f]{3,8}$/i.test(st.btnColor)) Object.assign(style, { '--p': st.btnColor, '--on-p': readableOn(st.btnColor) })
+  const ts = (({ sm: 0.85, md: 1, lg: 1.15, xl: 1.3 }) as Record<string, number>)[st?.titleScale ?? 'auto']
+  if (ts) style['--hs'] = `calc(${ts} * ${{ sm: 0.88, md: 1, lg: 1.12, xl: 1.25 }[content.theme.scale ?? 'md'] ?? 1})`
   if (st?.width && st.width !== 'auto') style['--maxw'] = { narrow: '48rem', normal: '72rem', wide: '84rem', full: '100%' }[st.width]
   if (st?.align === 'left') Object.assign(style, { '--align': 'left', '--mx': '0' })
   if (st?.divider === 'top' || st?.divider === 'both') cls += ' border-t border-[var(--border)]'
@@ -1608,10 +1723,206 @@ interface Props {
   slot?: ReactNode
   homeHref?: string
   wishes?: WishesApi
+  /** Varian A/B pengunjung */
+  variant?: 'A' | 'B'
+  /** Tampilkan widget (WA melayang, bar menempel, keranjang). Bawaan: ya, kecuali halaman detail */
+  widgets?: boolean
+  /** Tautan "Laporkan halaman" (halaman publik) */
+  onReport?: () => void
 }
 
-export default function Renderer({ content, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes }: Props) {
-  const ctx: Ctx = { content, preview, collections: collections ?? {}, onSubmitLead, onTrack, onEdit, entryHref, homeHref, wishes }
+// ---------- widget konversi ----------
+function WaFloat({ w, ctx }: { w: NonNullable<Widgets['wa']>; ctx: Ctx }) {
+  const link = waLink(ctx, w.text || undefined)
+  if (!link) return null
+  return (
+    <a href={ctx.preview ? '#' : link} target="_blank" rel="noreferrer" onClick={(e) => { if (ctx.preview) e.preventDefault(); else ctx.onTrack?.('WA melayang') }}
+      className={`pointer-events-auto flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-sm font-semibold text-white shadow-xl transition hover:scale-105 ${w.position === 'left' ? 'mr-auto' : 'ml-auto'}`}
+      aria-label="Chat WhatsApp">
+      <MessageCircle className="h-5 w-5" />{w.label && <span className="hidden @md:inline">{w.label}</span>}
+    </a>
+  )
+}
+
+function StickyBar({ w, ctx }: { w: NonNullable<Widgets['stickyBar']>; ctx: Ctx }) {
+  const [shown, setShown] = useState(!!ctx.onEdit || !w.after || w.after === '0')
+  useEffect(() => {
+    if (shown) return
+    const px = Number(w.after) || 0
+    const on = () => { if (window.scrollY > px) setShown(true) }
+    on(); window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [shown, w.after])
+  if (!shown || !w.cta) return null
+  return (
+    <div className={`pointer-events-auto flex items-center gap-3 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_94%,transparent)] px-4 py-3 shadow-[0_-8px_24px_-12px_rgba(0,0,0,.25)] backdrop-blur ${w.show === 'all' ? '' : '@3xl:hidden'}`}>
+      {w.text && <span className="min-w-0 flex-1 truncate text-sm font-semibold">{w.text}</span>}
+      <a {...linkProps(w.link || 'wa', ctx, `Bar: ${w.cta}`)} className={`${btnClass(ctx)} ${w.text ? '' : 'w-full'} shrink-0`}>{w.cta}</a>
+    </div>
+  )
+}
+
+function Popup({ w, ctx }: { w: NonNullable<Widgets['popup']>; ctx: Ctx }) {
+  const [open, setOpen] = useState(false)
+  const key = `lk-popup-${(ctx.content.seo.title + (w.title ?? '')).replace(/\W/g, '').slice(0, 40)}`
+  useEffect(() => {
+    const nowMs = Date.now()
+    const st = parseDate(w.start ?? ''), en = parseDate(w.end ?? '')
+    if ((st && st.getTime() > nowMs) || (en && en.getTime() < nowMs)) return
+    try {
+      const last = Number(localStorage.getItem(key) || sessionStorage.getItem(key) || 0)
+      if (w.frequency !== 'always' && last) {
+        if (w.frequency === 'day' && nowMs - last < 864e5) return
+        if (w.frequency !== 'day' && sessionStorage.getItem(key)) return
+      }
+    } catch { /* abaikan */ }
+    const show = () => {
+      setOpen(true)
+      try { localStorage.setItem(key, String(Date.now())); sessionStorage.setItem(key, '1') } catch { /* abaikan */ }
+    }
+    if (w.trigger === 'exit') {
+      const onLeave = (e: MouseEvent) => { if (e.clientY <= 0) { show(); document.removeEventListener('mouseout', onLeave) } }
+      document.addEventListener('mouseout', onLeave)
+      // HP tidak punya "exit intent": tampilkan setelah 25 detik
+      const t = window.matchMedia?.('(pointer: coarse)').matches ? setTimeout(show, 25000) : undefined
+      return () => { document.removeEventListener('mouseout', onLeave); clearTimeout(t) }
+    }
+    if (w.trigger === 'scroll') {
+      const pct = Math.min(95, Math.max(5, Number(w.scroll) || 50))
+      const on = () => {
+        const h = document.documentElement.scrollHeight - innerHeight
+        if (h > 0 && (scrollY / h) * 100 >= pct) { show(); window.removeEventListener('scroll', on) }
+      }
+      window.addEventListener('scroll', on, { passive: true })
+      return () => window.removeEventListener('scroll', on)
+    }
+    const t = setTimeout(show, Math.max(1, Number(w.delay) || 8) * 1000)
+    return () => clearTimeout(t)
+  }, [key, w.trigger, w.delay, w.scroll, w.frequency, w.start, w.end])
+  if (!open) return null
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onClick={() => setOpen(false)} role="dialog" aria-modal="true">
+      <div className="relative w-full max-w-md overflow-hidden rounded-[var(--r2)] bg-[var(--bg)] text-[var(--fg)] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <button onClick={() => setOpen(false)} aria-label="Tutup" className="absolute right-3 top-3 z-10 rounded-full bg-black/40 p-1.5 text-white"><X className="h-4 w-4" /></button>
+        {w.image && <Img src={w.image} alt={w.title ?? ''} className="aspect-[16/9] w-full" />}
+        <div className="p-6 text-center">
+          {w.title && <h3 className="lk-h3 text-2xl">{w.title}</h3>}
+          {w.text && <p className="mt-2 whitespace-pre-line text-sm text-[var(--muted)]">{w.text}</p>}
+          {w.cta && <a {...linkProps(w.link || 'wa', ctx, `Popup: ${w.cta}`)} onClick={(e) => { linkProps(w.link || 'wa', ctx, `Popup: ${w.cta}`).onClick(e); setOpen(false) }} className={`${btnClass(ctx, 'primary', true)} mt-5`}>{w.cta}</a>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
+  ctx: Ctx; items: CartItem[]; onClose: () => void; setQty: (n: string, q: number) => void; onDone: () => void
+}) {
+  const c = ctx.content.cart ?? {}
+  const sub = list.reduce((a, it) => a + parsePrice(it.price) * it.qty, 0)
+  const fee = c.shipping === 'flat' ? (Number(c.minFree) && sub >= Number(c.minFree) ? 0 : Number(c.flatFee) || 0) : 0
+  const total = sub + fee
+  const methods = (c.methods || 'Transfer bank, QRIS, COD').split(',').map((x) => x.trim()).filter(Boolean)
+  const [state, setState] = useState<'idle' | 'sending' | 'error'>('idle')
+  const [err, setErr] = useState('')
+  const input = 'w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-sm text-[var(--fg)] outline-none focus:border-[var(--p)]'
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!list.length) return
+    const fd = new FormData(e.currentTarget)
+    if (fd.get('website')) return
+    const g = (k: string) => String(fd.get(k) ?? '').trim().slice(0, 500)
+    const lines = list.map((it) => `${it.qty}× ${it.name} @ ${it.price} = ${rp(parsePrice(it.price) * it.qty)}`)
+    const ship = c.shipping === 'flat' ? (fee ? rp(fee) : 'Gratis') : c.shipping === 'free' ? 'Gratis' : c.shipping === 'none' ? '-' : 'Dihitung via WhatsApp'
+    const data: Record<string, string> = {
+      _type: 'order', nama: g('nama'), whatsapp: g('whatsapp'), ...(c.askAddress !== 'no' ? { alamat: g('alamat') } : {}),
+      catatan: g('catatan'), metode_bayar: g('metode'), pesanan: lines.join('\n'), subtotal: rp(sub), ongkir: ship, total: rp(total), ...utmData(),
+    }
+    if (ctx.variant) data._ab = ctx.variant
+    setState('sending'); setErr('')
+    try {
+      if (!ctx.preview) await ctx.onSubmitLead?.(data)
+      const text = `Halo, saya mau pesan:\n${lines.join('\n')}\n\nSubtotal: ${rp(sub)}\nOngkir: ${ship}\nTotal: ${rp(total)}\n\nNama: ${data.nama}\nWA: ${data.whatsapp}${data.alamat ? `\nAlamat: ${data.alamat}` : ''}\nBayar: ${data.metode_bayar}${data.catatan ? `\nCatatan: ${data.catatan}` : ''}`
+      onDone()
+      const link = waLink(ctx, text)
+      if (link && !ctx.preview) location.href = link
+    } catch (x) { setErr((x as Error).message); setState('error') }
+  }
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-[70] flex justify-end bg-black/40" onClick={onClose}>
+      <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-md flex-col bg-[var(--bg)] text-[var(--fg)] shadow-2xl">
+        <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
+        <div className="flex items-center justify-between border-b border-[var(--border)] p-4">
+          <h3 className="text-lg font-bold">Keranjang</h3>
+          <button type="button" onClick={onClose} aria-label="Tutup"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="flex-1 space-y-4 overflow-y-auto p-4">
+          {list.length === 0 && <p className="py-10 text-center text-sm text-[var(--muted)]">Keranjang masih kosong.</p>}
+          {list.map((it) => (
+            <div key={it.name} className="flex items-center gap-3">
+              {it.image ? <img src={it.image} alt="" className="h-14 w-14 shrink-0 rounded-[var(--r)] object-cover" /> : <div className="h-14 w-14 shrink-0 rounded-[var(--r)] bg-[var(--card)]" />}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-semibold">{it.name}</div>
+                <div className="text-xs text-[var(--muted)]">{it.price}</div>
+              </div>
+              <div className="flex items-center gap-1 rounded-full border border-[var(--border)]">
+                <button type="button" onClick={() => setQty(it.name, it.qty - 1)} className="p-1.5" aria-label="Kurangi"><Minus className="h-3.5 w-3.5" /></button>
+                <span className="w-6 text-center text-sm tabular-nums">{it.qty}</span>
+                <button type="button" onClick={() => setQty(it.name, it.qty + 1)} className="p-1.5" aria-label="Tambah"><Plus className="h-3.5 w-3.5" /></button>
+              </div>
+            </div>
+          ))}
+          {list.length > 0 && (
+            <div className="space-y-3 border-t border-[var(--border)] pt-4">
+              <input name="nama" required placeholder="Nama lengkap" className={input} />
+              <input name="whatsapp" type="tel" required placeholder="Nomor WhatsApp" className={input} />
+              {c.askAddress !== 'no' && <textarea name="alamat" required rows={2} placeholder="Alamat pengiriman" className={input} />}
+              <select name="metode" required defaultValue="" className={input}>
+                <option value="" disabled>Metode pembayaran</option>
+                {methods.map((m) => <option key={m}>{m}</option>)}
+              </select>
+              <input name="catatan" placeholder="Catatan (opsional)" className={input} />
+              {c.note && <p className="text-xs text-[var(--muted)]">{c.note}</p>}
+            </div>
+          )}
+        </div>
+        {list.length > 0 && (
+          <div className="space-y-1 border-t border-[var(--border)] p-4 text-sm">
+            <div className="flex justify-between"><span className="text-[var(--muted)]">Subtotal</span><span>{rp(sub)}</span></div>
+            <div className="flex justify-between"><span className="text-[var(--muted)]">Ongkir</span><span>{c.shipping === 'flat' ? (fee ? rp(fee) : 'Gratis') : c.shipping === 'free' ? 'Gratis' : c.shipping === 'none' ? '-' : 'via WhatsApp'}</span></div>
+            <div className="flex justify-between text-base font-bold"><span>Total</span><span>{rp(total)}</span></div>
+            {state === 'error' && <p className="text-xs text-red-500">{err}</p>}
+            <button disabled={state === 'sending'} className={`${btnClass(ctx, 'primary', true)} mt-3 disabled:opacity-60`}>{state === 'sending' ? 'Memproses…' : 'Pesan via WhatsApp'}</button>
+          </div>
+        )}
+      </form>
+    </div>
+  )
+}
+
+/** Satu blok rusak tidak boleh membuat seluruh halaman putih */
+function BlockGuard({ b, editing, children }: { b: Block; editing: boolean; children: ReactNode }) {
+  return (
+    <ErrorBoundary resetKey={JSON.stringify(b)} fallback={(e) => editing ? (
+      <div className="m-4 rounded-lg border border-dashed border-red-300 bg-red-50 p-4 text-sm text-red-700">
+        Blok <b>{b.type}</b> gagal ditampilkan: {e.message}. Periksa isiannya di panel kanan, atau hapus blok ini.
+      </div>
+    ) : null}>{children}</ErrorBoundary>
+  )
+}
+
+export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes, variant, widgets: showWidgets = true, onReport }: Props) {
+  const content = useMemo(() => normalizeContent(rawContent), [rawContent])
+  const cartOn = !!content.cart?.enabled && !filter
+  const [cart, setCart] = useState<CartItem[]>([])
+  const [cartOpen, setCartOpen] = useState(false)
+  const cartApi: CartApi | undefined = cartOn ? {
+    items: cart,
+    add: (it) => { setCart((c) => c.some((x) => x.name === it.name) ? c.map((x) => (x.name === it.name ? { ...x, qty: x.qty + 1 } : x)) : [...c, { ...it, qty: 1 }]); setCartOpen(true) },
+    setQty: (n, q) => setCart((c) => (q <= 0 ? c.filter((x) => x.name !== n) : c.map((x) => (x.name === n ? { ...x, qty: q } : x)))),
+    open: () => setCartOpen(true),
+  } : undefined
+  const ctx: Ctx = { content, preview, collections: collections ?? {}, onSubmitLead, onTrack, onEdit, entryHref, homeHref, wishes, variant, cart: cartApi }
   useEffect(() => { ensureFonts([content.theme.font, content.theme.headingFont]) }, [content.theme.font, content.theme.headingFont])
   const used = new Set<string>()
   let blocks = resolveBlocks(content.blocks, globals)
@@ -1625,13 +1936,13 @@ export default function Renderer({ content, globals, collections, preview = fals
     if (anchor && used.has(anchor)) anchor = undefined
     if (anchor) used.add(anchor)
     const { style, cls } = sectionStyle(b.style, content)
-    const inner = <Reveal anim={b.style?.anim ?? content.theme.anim} disabled={!!onSelect}>{renderBlock(b, ctx, anchor)}</Reveal>
+    const inner = <BlockGuard b={b} editing={!!onEdit}><Reveal anim={b.style?.anim ?? content.theme.anim} disabled={!!onSelect}>{renderBlock(b, ctx, anchor)}</Reveal></BlockGuard>
     const isNav = b.type === 'navbar' && b.props.sticky !== 'no'
-    const node = <div style={style} className={`${cls} ${isNav ? 'sticky top-0 z-40' : ''}`}>{inner}</div>
+    const node = <div style={style} className={`${cls} ${isNav ? 'sticky top-0 z-40' : ''}`} data-lk-sticky={isNav || undefined}>{inner}</div>
     if (!onSelect) return <div key={b.id} className={isNav ? 'contents' : undefined}>{node}</div>
     const badges = [b.hidden && 'DISEMBUNYIKAN', b.globalId && 'GLOBAL', b.style?.show === 'desktop' && 'DESKTOP SAJA', b.style?.show === 'mobile' && 'HP SAJA'].filter(Boolean)
     return (
-      <div key={b.id} onClickCapture={() => onSelect(b.id)}
+      <div key={b.id} data-block-id={b.id} onClickCapture={() => onSelect(b.id)}
         className={`relative cursor-pointer outline-offset-[-2px] ${b.hidden ? 'opacity-35' : ''} ${selectedId === b.id ? 'outline outline-2 outline-indigo-500' : 'hover:outline hover:outline-1 hover:outline-indigo-300'}`}>
         {badges.length > 0 && (
           <div className="pointer-events-none absolute left-2 top-2 z-50 flex gap-1">
@@ -1645,6 +1956,10 @@ export default function Renderer({ content, globals, collections, preview = fals
   })
   if (slotAt >= 0) nodes.splice(slotAt, 0, <div key="__slot">{slot}</div>)
 
+  const w = content.widgets ?? {}
+  const cartCount = cart.reduce((a, x) => a + x.qty, 0)
+  const dock = showWidgets && !filter && (w.wa?.enabled || w.stickyBar?.enabled || cartOn)
+
   return (
     <div data-lk-root className="@container min-h-full" style={themeStyle(content)}>
       {content.customCss && !onSelect && <style>{sanitizeCss(content.customCss)}</style>}
@@ -1652,12 +1967,33 @@ export default function Renderer({ content, globals, collections, preview = fals
       {blocks.length === 0 && !slot && (
         <div className="flex min-h-[60vh] items-center justify-center p-10 text-center text-[var(--muted)]">Belum ada blok. Tambahkan blok dari panel kiri.</div>
       )}
+      {onReport && !onSelect && (
+        <div className="px-5 pb-24 pt-6 text-center text-[11px] text-[var(--muted)] opacity-70">
+          <button type="button" onClick={onReport} className="hover:underline">Laporkan halaman ini</button>
+        </div>
+      )}
+      {dock && (
+        // menempel di bawah layar (publik) atau di bawah kanvas (editor)
+        <div className="pointer-events-none sticky bottom-0 z-50 flex flex-col gap-3">
+          <div className={`flex gap-2 px-4 ${w.wa?.position === 'left' ? 'justify-start' : 'justify-end'}`}>
+            {cartOn && cartCount > 0 && (
+              <button type="button" onClick={() => setCartOpen(true)} className="pointer-events-auto relative flex items-center gap-2 rounded-full bg-[var(--p)] px-4 py-3 text-sm font-semibold text-[var(--on-p)] shadow-xl">
+                <ShoppingCart className="h-5 w-5" /><span>{cartCount}</span>
+              </button>
+            )}
+            {w.wa?.enabled && <WaFloat w={w.wa} ctx={ctx} />}
+          </div>
+          {w.stickyBar?.enabled && <StickyBar w={w.stickyBar} ctx={ctx} />}
+          {!w.stickyBar?.enabled && <div className="h-1" />}
+        </div>
+      )}
+      {showWidgets && !onSelect && !filter && w.popup?.enabled && <Popup w={w.popup} ctx={ctx} />}
+      {cartOn && cartOpen && <CartPanel ctx={ctx} items={cart} onClose={() => setCartOpen(false)} setQty={cartApi!.setQty} onDone={() => { setCart([]); setCartOpen(false) }} />}
       {showBadge && (
-        <a href="/" target="_blank" rel="noreferrer" className="fixed bottom-4 right-4 z-50 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-lg">
+        <a href="/" target="_blank" rel="noreferrer" className={`fixed right-4 z-50 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-lg ${dock ? 'bottom-24' : 'bottom-4'}`}>
           ⚡ Dibuat dengan {APP_NAME}
         </a>
       )}
     </div>
   )
 }
-

@@ -1,7 +1,18 @@
 import type {
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
   AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage, Wish,
+  AbuseReport, TeamMember, UserTemplate, Workspace,
 } from '../../types'
+
+/** Tugas penulis AI */
+export interface AiTask {
+  kind: 'field' | 'page'
+  /** label kolom, mis. "Judul" (kind=field) */
+  label?: string
+  current?: string
+  /** deskripsi usaha / konteks halaman */
+  context?: string
+}
 
 export type PagePatch = Partial<Pick<Page, 'title' | 'slug' | 'content' | 'custom_domain' | 'webhook_url'>>
 
@@ -14,7 +25,9 @@ export interface Api {
   signIn(email: string, password: string): Promise<void>
   signOut(): Promise<void>
   getProfile(): Promise<Profile | null>
-  updateProfile(patch: Partial<Pick<Profile, 'full_name'>>): Promise<void>
+  updateProfile(patch: Partial<Pick<Profile, 'full_name' | 'brand' | 'notify'>>): Promise<void>
+  /** Mulai masa coba paket berbayar (sekali per akun) */
+  startTrial(): Promise<void>
   getSettings(): Promise<PlatformSettings>
   listPlans(): Promise<Plan[]>
   // pages
@@ -26,6 +39,25 @@ export interface Api {
   publishPage(id: string): Promise<Page>
   unpublishPage(id: string): Promise<Page>
   schedulePage(id: string, at: string | null): Promise<Page>
+  /** Periksa DNS TXT domain sendiri; bila cocok, domain diaktifkan */
+  verifyDomain(pageId: string): Promise<{ verified: boolean; message: string }>
+  // template pribadi
+  listMyTemplates(): Promise<UserTemplate[]>
+  saveMyTemplate(name: string, content: PageContent): Promise<UserTemplate>
+  deleteMyTemplate(id: string): Promise<void>
+  // tim & ruang kerja
+  listWorkspaces(): Promise<Workspace[]>
+  /** owner_id ruang kerja aktif */
+  currentWorkspace(): string | null
+  setWorkspace(ownerId: string | null): void
+  listTeam(): Promise<TeamMember[]>
+  inviteMember(email: string, role: 'editor' | 'viewer'): Promise<void>
+  removeMember(email: string): Promise<void>
+  // AI (aktif bila admin memasang kunci API di server)
+  aiEnabled: boolean
+  aiWrite(task: AiTask): Promise<string>
+  // laporan penyalahgunaan
+  reportPage(pageId: string, reason: string, detail: string, contact: string): Promise<void>
   // media
   uploadImage(file: File): Promise<string>
   listMedia(): Promise<MediaItem[]>
@@ -85,6 +117,9 @@ export interface Api {
   adminListAudit(): Promise<AuditLog[]>
   adminSavePlan(plan: Plan, isNew: boolean): Promise<void>
   adminDeletePlan(id: string): Promise<void>
+  adminListReports(): Promise<AbuseReport[]>
+  adminResolveReport(id: string, unpublish: boolean): Promise<void>
+  adminSaveSettings(patch: Partial<PlatformSettings>): Promise<void>
   adminListVouchers(): Promise<Voucher[]>
   adminSaveVoucher(v: Voucher, isNew: boolean): Promise<void>
   adminDeleteVoucher(id: string): Promise<void>

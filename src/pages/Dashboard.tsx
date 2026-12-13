@@ -1,79 +1,190 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { BarChart3, Copy, CopyPlus, ExternalLink, Eye, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { BarChart3, Copy, CopyPlus, ExternalLink, Eye, Loader2, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { api, slugify, validateSlug } from '../lib/api'
 import { usePlans } from '../lib/plans'
 import { useAuth } from '../lib/auth'
 import { publicUrl } from '../lib/urls'
 import { templates, TEMPLATE_CATEGORIES } from '../templates'
 import { makeBlock } from '../blocks/schema'
-import type { Page } from '../types'
+import type { Page, PageContent, UserTemplate } from '../types'
+import { normalizeContent, sameContent } from '../lib/content'
+import { applyBrandToContent } from '../lib/brand'
+import { BlockThumb } from './editor/SectionLibrary'
+
+/** Ganti teks halaman dengan hasil AI (hanya kolom teks yang sudah ada) */
+function mergeAiText(content: PageContent, json: string): PageContent {
+  try {
+    const m = json.match(/\{[\s\S]*\}/)
+    const out = JSON.parse(m ? m[0] : json) as { seo?: { title?: string; description?: string }; blocks?: Record<string, string | Record<string, string>[]>[] }
+    const blocks = content.blocks.map((b, i) => {
+      const patch = out.blocks?.[i]
+      if (!patch) return b
+      const props = { ...b.props }
+      for (const [k, v] of Object.entries(patch)) {
+        if (typeof v === 'string' && typeof props[k] === 'string') props[k] = v
+        else if (Array.isArray(v) && Array.isArray(props[k])) props[k] = (props[k] as Record<string, string>[]).map((it, j) => ({ ...it, ...Object.fromEntries(Object.entries(v[j] ?? {}).filter(([kk, vv]) => typeof vv === 'string' && typeof it[kk] === 'string' && !/image|link|icon/.test(kk))) }))
+      }
+      return { ...b, props }
+    })
+    return { ...content, seo: { ...content.seo, ...(out.seo?.title ? { title: out.seo.title } : {}), ...(out.seo?.description ? { description: out.seo.description } : {}) }, blocks }
+  } catch { return content }
+}
+
+/** Teks blok saja (untuk dikirim ke penulis AI) */
+const textOnly = (c: PageContent) => c.blocks.map((b) => ({ type: b.type, ...Object.fromEntries(Object.entries(b.props).filter(([k, v]) => !/image|link|logo|map|url|color|layout|style|size|ratio|columns/i.test(k) && (typeof v === 'string' ? v.length > 0 && v.length < 400 : Array.isArray(v)))) }))
 
 function NewPageModal({ onClose }: { onClose: () => void }) {
   const nav = useNavigate()
+  const { profile } = useAuth()
+  const [tab, setTab] = useState<'templates' | 'mine'>('templates')
   const [tpl, setTpl] = useState('jasa')
+  const [mineId, setMineId] = useState('')
+  const [mine, setMine] = useState<UserTemplate[] | null>(null)
   const [cat, setCat] = useState<string>('all')
   const [title, setTitle] = useState('')
   const [slug, setSlug] = useState('')
   const [touched, setTouched] = useState(false)
+  const [wa, setWa] = useState(profile?.brand?.whatsapp ?? '')
+  const [tagline, setTagline] = useState('')
+  const [address, setAddress] = useState(profile?.brand?.address ?? '')
+  const [useAi, setUseAi] = useState(false)
+  const [about, setAbout] = useState('')
   const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState('')
+
+  useEffect(() => { api.listMyTemplates().then(setMine).catch(() => setMine([])) }, [])
 
   async function create(e: React.FormEvent) {
     e.preventDefault()
     const v = validateSlug(slug); if (v) { setErr(v); return }
-    setBusy(true); setErr('')
+    setBusy('Membuat…'); setErr('')
     try {
-      const t = templates.find((x) => x.id === tpl)!
-      const content = structuredClone(t.content)
-      content.blocks = content.blocks.map((b) => ({ ...makeBlock(b.type, b.props), style: b.style })) // id unik
-      if (!content.seo.title) content.seo.title = title
+      const source = tab === 'mine' ? mine?.find((x) => x.id === mineId)?.content : templates.find((x) => x.id === tpl)?.content
+      if (!source) throw new Error('Pilih template dulu.')
+      let content = normalizeContent(structuredClone(source))
+      content.blocks = content.blocks.map((b) => ({ ...makeBlock(b.type, b.props), hidden: b.hidden, style: b.style, globalId: b.globalId })) // id unik
+      // isi cepat: merek akun + data yang diketik di sini
+      content = applyBrandToContent(content, { ...(profile?.brand ?? {}), name: title || profile?.brand?.name, whatsapp: wa || profile?.brand?.whatsapp, address: address || profile?.brand?.address })
+      if (tab === 'templates') content.seo = { ...content.seo, title: tagline ? `${title} — ${tagline}` : title, description: tagline || content.seo.description }
+      if (useAi && api.aiEnabled && about.trim()) {
+        setBusy('AI menulis isi halaman…')
+        try {
+          const txt = await api.aiWrite({ kind: 'page', context: JSON.stringify({ usaha: title, tagline, deskripsi: about, kota: address, blocks: textOnly(content) }) })
+          content = mergeAiText(content, txt)
+        } catch (x) { setErr(`AI gagal (${(x as Error).message}) — halaman dibuat dari template.`) }
+      }
       const p = await api.createPage(title, slug, content)
       nav(`/editor/${p.id}`)
-    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+    } catch (x) { setErr((x as Error).message) } finally { setBusy('') }
   }
+
+  const list = templates.filter((t) => cat === 'all' || t.category === cat)
+  const firstVisual = (c: PageContent) => c.blocks.find((b) => !['navbar', 'music'].includes(b.type)) ?? c.blocks[0]
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-neutral-900/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
-      <form onSubmit={create} onClick={(e) => e.stopPropagation()} className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-6 sm:rounded-2xl">
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-lg font-bold">Halaman baru</h2>
+      <form onSubmit={create} onClick={(e) => e.stopPropagation()} className="flex max-h-[94vh] w-full max-w-4xl flex-col rounded-t-2xl bg-white sm:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-neutral-200 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <h2 className="text-lg font-bold">Halaman baru</h2>
+            <div className="flex rounded-lg bg-neutral-100 p-0.5 text-xs font-semibold">
+              <button type="button" onClick={() => setTab('templates')} className={`rounded-md px-2.5 py-1 ${tab === 'templates' ? 'bg-white shadow-sm' : 'text-neutral-500'}`}>Template</button>
+              <button type="button" onClick={() => setTab('mine')} className={`rounded-md px-2.5 py-1 ${tab === 'mine' ? 'bg-white shadow-sm' : 'text-neutral-500'}`}>Template saya{mine?.length ? ` (${mine.length})` : ''}</button>
+            </div>
+          </div>
           <button type="button" onClick={onClose} className="btn-ghost p-1"><X className="h-5 w-5" /></button>
         </div>
-        <label className="label">Template</label>
-        <div className="mb-3 flex flex-wrap gap-1.5" data-testid="tpl-cats">
-          {TEMPLATE_CATEGORIES.map((c) => (
-            <button type="button" key={c.id} onClick={() => setCat(c.id)}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold ${cat === c.id ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-200 text-neutral-600 hover:border-neutral-400'}`}>{c.label}</button>
-          ))}
-        </div>
-        <div className="mb-5 grid max-h-[40vh] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-          {templates.filter((t) => cat === 'all' || t.category === cat).map((t) => (
-            <button type="button" key={t.id} onClick={() => setTpl(t.id)}
-              className={`rounded-xl border p-3 text-left transition ${tpl === t.id ? 'border-neutral-900 ring-2 ring-neutral-200' : 'border-neutral-200 hover:border-neutral-300'}`}>
-              <div className="mb-2 h-2 w-10 rounded-full" style={{ background: t.content.theme.primary }} />
-              <div className="font-semibold">{t.name}</div>
-              <div className="text-xs text-neutral-500">{t.description}</div>
-            </button>
-          ))}
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="label">Judul halaman</label>
-            <input className="input" value={title} required placeholder="mis. Toko Kue Rina"
-              onChange={(e) => { setTitle(e.target.value); if (!touched) setSlug(slugify(e.target.value)) }} />
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {tab === 'templates' ? (
+            <>
+              <div className="mb-3 flex gap-1.5 overflow-x-auto" data-testid="tpl-cats">
+                {TEMPLATE_CATEGORIES.map((c) => (
+                  <button type="button" key={c.id} onClick={() => setCat(c.id)}
+                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold ${cat === c.id ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-200 text-neutral-600 hover:border-neutral-400'}`}>{c.label}</button>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {list.map((t) => (
+                  <button type="button" key={t.id} onClick={() => setTpl(t.id)}
+                    className={`overflow-hidden rounded-xl border text-left transition ${tpl === t.id ? 'border-neutral-900 ring-2 ring-neutral-300' : 'border-neutral-200 hover:border-neutral-400'}`}>
+                    {t.content.blocks.length ? <BlockThumb block={firstVisual(t.content)} theme={t.content.theme} height={130} /> : <div className="flex h-[130px] items-center justify-center bg-neutral-50 text-xs text-neutral-400">Mulai dari kosong</div>}
+                    <div className="border-t border-neutral-100 p-3">
+                      <div className="text-sm font-semibold">{t.name}</div>
+                      <div className="line-clamp-2 text-xs text-neutral-500">{t.description}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : mine === null ? <p className="text-sm text-neutral-400">Memuat…</p> : mine.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">Belum ada. Di editor, buka menu panah di samping <b>Terbitkan</b> → <b>Simpan sebagai template saya</b>.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {mine.map((t) => (
+                <div key={t.id} className={`overflow-hidden rounded-xl border ${mineId === t.id ? 'border-neutral-900 ring-2 ring-neutral-300' : 'border-neutral-200'}`}>
+                  <button type="button" onClick={() => setMineId(t.id)} className="block w-full text-left">
+                    {t.content.blocks.length > 0 && <BlockThumb block={firstVisual(t.content)} theme={t.content.theme} height={130} />}
+                    <div className="border-t border-neutral-100 p-3 text-sm font-semibold">{t.name}</div>
+                  </button>
+                  <button type="button" onClick={async () => { await api.deleteMyTemplate(t.id); setMine((m) => m?.filter((x) => x.id !== t.id) ?? null) }} className="w-full border-t border-neutral-100 py-1.5 text-xs text-red-500 hover:bg-red-50">Hapus template</button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-6 grid gap-4 rounded-xl bg-neutral-50 p-4 sm:grid-cols-2">
+            <div className="sm:col-span-2 text-sm font-bold">Isi cepat <span className="font-normal text-neutral-500">— langsung terpasang di navbar, footer, kontak & SEO</span></div>
+            <div>
+              <label className="label">Nama usaha / judul halaman</label>
+              <input className="input bg-white" value={title} required placeholder="mis. Toko Kue Rina"
+                onChange={(e) => { setTitle(e.target.value); if (!touched) setSlug(slugify(e.target.value)) }} />
+            </div>
+            <div>
+              <label className="label">Alamat (slug)</label>
+              <input className="input bg-white" value={slug} required onChange={(e) => { setTouched(true); setSlug(slugify(e.target.value)) }} />
+            </div>
+            {tab === 'templates' && <div><label className="label">Slogan singkat</label><input className="input bg-white" value={tagline} placeholder="Kue rumahan tanpa pengawet" onChange={(e) => setTagline(e.target.value)} /></div>}
+            <div><label className="label">Nomor WhatsApp</label><input className="input bg-white" inputMode="tel" value={wa} placeholder="6281…" onChange={(e) => setWa(e.target.value.replace(/[^\d+]/g, ''))} /></div>
+            <div className="sm:col-span-2"><label className="label">Alamat / kota (opsional)</label><input className="input bg-white" value={address} placeholder="Jl. … , Purwokerto" onChange={(e) => setAddress(e.target.value)} /></div>
+            {api.aiEnabled && tab === 'templates' && (
+              <div className="sm:col-span-2">
+                <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} /><Sparkles className="h-4 w-4 text-violet-600" />Tulis isi halaman dengan AI</label>
+                {useAi && <textarea className="input mt-2 bg-white" rows={3} value={about} onChange={(e) => setAbout(e.target.value)} placeholder="Ceritakan usaha Anda: produk/jasa, keunggulan, harga kisaran, siapa pelanggannya…" />}
+              </div>
+            )}
           </div>
-          <div>
-            <label className="label">Alamat (slug)</label>
-            <input className="input" value={slug} required onChange={(e) => { setTouched(true); setSlug(slugify(e.target.value)) }} />
-          </div>
+          {err && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{err} {/Batas/.test(err) && <Link to="/dashboard/paket" className="font-semibold underline">Lihat paket</Link>}</p>}
         </div>
-        {err && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{err} {/Batas/.test(err) && <Link to="/dashboard/paket" className="font-semibold underline">Lihat paket</Link>}</p>}
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="flex justify-end gap-2 border-t border-neutral-200 px-5 py-3">
           <button type="button" onClick={onClose} className="btn-ghost">Batal</button>
-          <button disabled={busy} className="btn-primary">{busy ? 'Membuat…' : 'Buat & edit'}</button>
+          <button disabled={!!busy || (tab === 'mine' && !mineId)} className="btn-primary">{busy ? <><Loader2 className="h-4 w-4 animate-spin" />{busy}</> : 'Buat & edit'}</button>
         </div>
       </form>
+    </div>
+  )
+}
+
+function TrialCard() {
+  const { profile, refresh } = useAuth()
+  const { get } = usePlans()
+  const [days, setDays] = useState(0)
+  const [planId, setPlanId] = useState('pro')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => { api.getSettings().then((s) => { setDays(s.trial_days ?? 0); setPlanId(s.trial_plan ?? 'pro') }).catch(() => {}) }, [])
+  if (!profile || profile.plan !== 'free' || profile.trial_used || days <= 0) return null
+  const plan = get(planId)
+  return (
+    <div className="mb-6 flex flex-col gap-3 rounded-2xl bg-gradient-to-r from-neutral-900 to-neutral-700 p-5 text-white sm:flex-row sm:items-center">
+      <Sparkles className="h-8 w-8 shrink-0 text-amber-300" />
+      <div className="flex-1">
+        <div className="font-bold">Coba paket {plan?.name ?? 'Pro'} gratis {days} hari</div>
+        <div className="text-sm text-white/75">Tanpa kartu kredit. Domain sendiri, tanpa badge, analitik lengkap, Meta Pixel — otomatis kembali ke Gratis bila tidak diperpanjang.</div>
+        {err && <div className="mt-1 text-xs text-red-300">{err}</div>}
+      </div>
+      <button disabled={busy} onClick={async () => { setBusy(true); setErr(''); try { await api.startTrial(); await refresh() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }}
+        className="shrink-0 rounded-lg bg-white px-4 py-2 text-sm font-bold text-neutral-900 hover:bg-neutral-100">{busy ? 'Mengaktifkan…' : 'Mulai masa coba'}</button>
     </div>
   )
 }
@@ -128,6 +239,7 @@ export default function Dashboard() {
       </div>
 
       {err && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{err}</p>}
+      <TrialCard />
       <div className="mb-6 grid grid-cols-3 gap-3">
         {[['Halaman', pages?.length ?? 0], ['Kunjungan', totalViews], ['Leads', leadCount]].map(([k, v]) => (
           <div key={k} className="card p-4"><div className="text-xs text-neutral-500">{k}</div><div className="text-2xl font-extrabold">{Number(v).toLocaleString('id-ID')}</div></div>
@@ -144,14 +256,18 @@ export default function Dashboard() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {pages.map((p) => (
             <div key={p.id} className="card flex flex-col overflow-hidden">
-              <Link to={`/editor/${p.id}`} className="block h-28 p-4" style={{ background: `linear-gradient(135deg, ${p.content.theme.primary}, ${p.content.theme.primary}99)` }}>
-                <div className="line-clamp-2 text-sm font-bold text-white/95">{String(p.content.blocks.find((b) => b.type === 'hero')?.props.title ?? p.title)}</div>
+              <Link to={`/editor/${p.id}`} className="block border-b border-neutral-100">
+                {(() => {
+                  const c = normalizeContent(p.content)
+                  const b = c.blocks.find((x) => !['navbar', 'music'].includes(x.type))
+                  return b ? <BlockThumb block={b} theme={c.theme} height={120} /> : <div className="h-[120px]" style={{ background: c.theme.primary }} />
+                })()}
               </Link>
               <div className="flex flex-1 flex-col p-4">
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-bold">{p.title}</h3>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${p.scheduled_at ? 'bg-neutral-200 text-neutral-900' : !p.published ? 'bg-neutral-100 text-neutral-600' : JSON.stringify(p.content) !== JSON.stringify(p.published_content) ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>
-                    {p.scheduled_at ? 'Terjadwal' : !p.published ? 'Draf' : JSON.stringify(p.content) !== JSON.stringify(p.published_content) ? 'Live · ada draf' : 'Live'}
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${p.scheduled_at ? 'bg-neutral-200 text-neutral-900' : !p.published ? 'bg-neutral-100 text-neutral-600' : !sameContent(p.content, p.published_content) ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}`}>
+                    {p.scheduled_at ? 'Terjadwal' : !p.published ? 'Draf' : !sameContent(p.content, p.published_content) ? 'Live · ada draf' : 'Live'}
                   </span>
                 </div>
                 <div className="mt-1 truncate text-xs text-neutral-500">{publicUrl(p).replace(/^https?:\/\//, '')}</div>

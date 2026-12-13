@@ -1,25 +1,32 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './lib/auth'
 import { PlansProvider } from './lib/plans'
 import { api } from './lib/api'
 import { HASH } from './lib/urls'
 import { RESERVED_SLUGS, ROOT_DOMAIN } from './config'
-import Home from './pages/Home'
-import AuthPage from './pages/AuthPage'
-import DashboardLayout from './components/DashboardLayout'
-import Dashboard from './pages/Dashboard'
-import Editor from './pages/editor/Editor'
-import Leads from './pages/Leads'
-import Wishes from './pages/Wishes'
-import Billing from './pages/Billing'
-import Admin from './pages/Admin'
-import Analytics from './pages/Analytics'
-import PublicPage, { EntryPage } from './pages/PublicPage'
-import Library from './pages/Library'
-import { CollectionDetail, CollectionsList } from './pages/Collections'
-import Legal from './pages/Legal'
-import PaymentSimulation from './pages/PaymentSimulation'
+import ErrorBoundary from './components/ErrorBoundary'
+// Setiap rute dimuat terpisah: pengunjung halaman pelanggan tidak ikut mengunduh editor & dashboard
+const Home = lazy(() => import('./pages/Home'))
+const AuthPage = lazy(() => import('./pages/AuthPage'))
+const DashboardLayout = lazy(() => import('./components/DashboardLayout'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Editor = lazy(() => import('./pages/editor/Editor'))
+const Leads = lazy(() => import('./pages/Leads'))
+const Wishes = lazy(() => import('./pages/Wishes'))
+const Billing = lazy(() => import('./pages/Billing'))
+const Admin = lazy(() => import('./pages/Admin'))
+const Analytics = lazy(() => import('./pages/Analytics'))
+const PublicPage = lazy(() => import('./pages/PublicPage'))
+const EntryPage = lazy(() => import('./pages/PublicPage').then((m) => ({ default: m.EntryPage })))
+const Library = lazy(() => import('./pages/Library'))
+const CollectionsList = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionsList })))
+const CollectionDetail = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionDetail })))
+const Legal = lazy(() => import('./pages/Legal'))
+const PaymentSimulation = lazy(() => import('./pages/PaymentSimulation'))
+const Account = lazy(() => import('./pages/Account'))
+
+const Loading = () => <div className="flex min-h-screen items-center justify-center text-sm text-neutral-400">Memuat…</div>
 
 /** Tentukan apakah host ini subdomain pelanggan / domain kustom */
 function useHostPage() {
@@ -49,19 +56,25 @@ export default function App() {
   if (subSlug || domain) {
     const id = subSlug ? { slug: subSlug } : { domain: domain! }
     return (
-      <Router>
-        <Routes>
-          <Route path="/" element={<PublicPage {...id} />} />
-          <Route path="/:col/:entry" element={<EntryPage {...id} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Router>
+      <ErrorBoundary>
+        <Suspense fallback={<Loading />}>
+          <Router>
+            <Routes>
+              <Route path="/" element={<PublicPage {...id} />} />
+              <Route path="/:col/:entry" element={<EntryPage {...id} />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Router>
+        </Suspense>
+      </ErrorBoundary>
     )
   }
 
   return (
+    <ErrorBoundary>
     <PlansProvider>
     <AuthProvider>
+    <Suspense fallback={<Loading />}>
       <Router>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -82,12 +95,15 @@ export default function App() {
             <Route path="/dashboard/koleksi/:id" element={<CollectionDetail />} />
             <Route path="/dashboard/pustaka" element={<Library />} />
             <Route path="/dashboard/paket" element={<Billing />} />
+            <Route path="/dashboard/akun" element={<Account />} />
             <Route path="/admin" element={<Admin />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>
+    </Suspense>
     </AuthProvider>
     </PlansProvider>
+    </ErrorBoundary>
   )
 }

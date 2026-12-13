@@ -29,3 +29,5 @@ dist-demo
 .env
 .env.local
 *.tsbuildinfo
+
+tests/ui/shots/

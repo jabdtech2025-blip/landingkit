@@ -40,6 +40,8 @@ function LeadCard({ l, page, compact, onChange, onDelete }: {
             {page?.title ?? 'Halaman terhapus'} · {new Date(l.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}
           </div>
           <span className="mt-1 inline-block rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-neutral-600">via {l.source}</span>
+          {l.data._type === 'order' && <span className="ml-1 mt-1 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700">Pesanan {l.data.total}</span>}
+          {l.data._ab && <span className="ml-1 mt-1 inline-block rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-violet-700">Versi {l.data._ab}</span>}
         </div>
         {!compact && (
           <select value={l.status} onChange={(e) => onChange({ status: e.target.value as LeadStatus })} className={`shrink-0 rounded-full border-0 px-2.5 py-1 text-xs font-semibold outline-none ${st.cls}`}>
@@ -49,10 +51,17 @@ function LeadCard({ l, page, compact, onChange, onDelete }: {
       </div>
       {!compact && (
         <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-          {Object.entries(l.data).filter(([k]) => k !== 'nama').map(([k, v]) => (
-            <div key={k} className="contents"><dt className="capitalize text-neutral-500">{k.replace(/_/g, ' ')}</dt><dd className="whitespace-pre-line break-words">{v}</dd></div>
+          {Object.entries(l.data).filter(([k]) => k !== 'nama' && !k.startsWith('_')).map(([k, v]) => (
+            <div key={k} className="contents"><dt className="capitalize text-neutral-500">{k.replace(/_/g, ' ')}</dt><dd className={`whitespace-pre-line break-words ${k === 'total' ? 'font-bold' : ''}`}>{v}</dd></div>
           ))}
         </dl>
+      )}
+      {!compact && Object.keys(l.data).some((k) => k.startsWith('_utm') || k === '_referrer') && (
+        <div className="mt-2 flex flex-wrap gap-1 text-[10px] text-neutral-500">
+          {Object.entries(l.data).filter(([k]) => k.startsWith('_utm') || k === '_referrer').map(([k, v]) => (
+            <span key={k} className="rounded bg-neutral-50 px-1.5 py-0.5 ring-1 ring-neutral-200">{k.replace(/^_(utm_)?/, '')}: {v}</span>
+          ))}
+        </div>
       )}
       <textarea
         value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== l.notes && onChange({ notes })}
@@ -104,7 +113,7 @@ export default function Leads() {
     <div>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Leads (CRM)</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Leads & pesanan</h1>
           <p className="text-sm text-neutral-500">{base.length} leads · {counts.deal} deal · tingkat closing {dealRate}%</p>
         </div>
         <div className="flex flex-wrap gap-2">

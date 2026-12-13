@@ -1,4 +1,5 @@
 import type { Api } from './types'
+import type { AbuseReport, TeamMember, UserTemplate } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage, Wish } from '../../types'
 import { makeBlock } from '../../blocks/schema'
 import { DEFAULT_PLANS, normalPriceFor, priceFor } from '../../config'
@@ -20,8 +21,11 @@ interface DemoDB {
   media: MediaItem[]
   collections: Collection[]
   entries: Entry[]
-  settings: { announcement: string }
+  settings: { announcement: string; trial_days?: number; trial_plan?: string }
   session: string | null
+  userTemplates?: UserTemplate[]
+  reports?: AbuseReport[]
+  team?: TeamMember[]
 }
 
 const KEY = 'landingkit-demo-v5'
@@ -229,7 +233,47 @@ export function demoApi(): Api {
     async signOut() { const db = load(); db.session = null; save(db); emit() },
     async getProfile() { const u = me(load()); return u ? strip(u) : null },
     async updateProfile(patch) { const db = load(); Object.assign(mustMe(db), patch); save(db) },
-    async getSettings() { return { ...load().settings } },
+    async getSettings() { return { trial_days: 14, trial_plan: 'pro', ...load().settings } },
+    async startTrial() {
+      const db = load(); const u = mustMe(db)
+      if (u.trial_used) throw new Error('Masa coba sudah pernah dipakai.')
+      if (u.plan !== 'free') throw new Error('Anda sudah berlangganan.')
+      const days = db.settings.trial_days ?? 14
+      Object.assign(u, { plan: db.settings.trial_plan ?? 'pro', plan_until: new Date(Date.now() + days * 864e5).toISOString(), trial_used: true })
+      save(db); emit()
+    },
+    async verifyDomain(id) {
+      await delay(); const db = load(); const p = ownPage(db, id)
+      if (!p.custom_domain) throw new Error('Isi domain dulu.')
+      p.domain_verified = true; save(db)
+      return { verified: true, message: 'Mode demo: domain dianggap terverifikasi.' }
+    },
+    async listMyTemplates() { const db = load(); return (db.userTemplates ?? []).filter((t) => t.owner_id === db.session) },
+    async saveMyTemplate(name, content) {
+      const db = load(); const u = mustMe(db)
+      const t: UserTemplate = { id: uuid(), owner_id: u.id, name, content: structuredClone(content), created_at: now() }
+      db.userTemplates = [t, ...(db.userTemplates ?? [])]; save(db); return t
+    },
+    async deleteMyTemplate(id) { const db = load(); db.userTemplates = (db.userTemplates ?? []).filter((t) => t.id !== id); save(db) },
+    async listWorkspaces() { const u = mustMe(load()); return [{ owner_id: u.id, name: u.full_name || 'Ruang kerja saya', email: u.email, role: 'owner' as const }] },
+    currentWorkspace() { return null },
+    setWorkspace() { /* demo: satu ruang kerja */ },
+    async listTeam() { const db = load(); return (db.team ?? []).filter((t) => t.owner_id === db.session) },
+    async inviteMember(email, role) {
+      const db = load(); const u = mustMe(db)
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Email tidak valid.')
+      if (email.toLowerCase() === u.email) throw new Error('Itu email Anda sendiri.')
+      db.team = [...(db.team ?? []).filter((t) => !(t.owner_id === u.id && t.email === email)), { owner_id: u.id, member_id: null, email, role, status: 'pending', created_at: now() }]
+      save(db)
+    },
+    async removeMember(email) { const db = load(); db.team = (db.team ?? []).filter((t) => !(t.owner_id === db.session && t.email === email)); save(db) },
+    aiEnabled: false,
+    async aiWrite() { throw new Error('Penulis AI belum diaktifkan admin.') },
+    async reportPage(pageId, reason, detail, contact) {
+      const db = load(); const p = db.pages.find((x) => x.id === pageId); if (!p) throw new Error('Halaman tidak ditemukan')
+      db.reports = [{ id: uuid(), page_id: p.id, page_slug: p.slug, page_title: p.title, reason, detail, contact, status: 'open', created_at: now() }, ...(db.reports ?? [])]
+      save(db)
+    },
     async listPlans() { return structuredClone(load().plans) },
 
     async listPages() {
@@ -265,6 +309,7 @@ export function demoApi(): Api {
       const next = structuredClone(patch)
       if (next.content && !plan.integrations) delete next.content.tracking
       if (next.content && !plan.custom_css) delete next.content.customCss
+      if (next.custom_domain !== undefined && next.custom_domain !== p.custom_domain) Object.assign(next, { domain_verified: false, domain_token: uuid().slice(0, 18) })
       Object.assign(p, next, { updated_at: now() })
       if (p.custom_domain === '') p.custom_domain = null
       if (p.webhook_url === '') p.webhook_url = null
@@ -525,6 +570,15 @@ export function demoApi(): Api {
       log(db, 'settings.announcement', text.slice(0, 120)); save(db); emit()
     },
     async adminListAudit() { const db = load(); requireAdmin(db); return db.audit },
+    async adminListReports() { const db = load(); requireAdmin(db); return db.reports ?? [] },
+    async adminResolveReport(id, unpublish) {
+      const db = load(); requireAdmin(db)
+      const r = (db.reports ?? []).find((x) => x.id === id); if (!r) return
+      r.status = 'resolved'
+      if (unpublish) { const p = db.pages.find((x) => x.id === r.page_id); if (p) p.published = false }
+      save(db)
+    },
+    async adminSaveSettings(patch) { const db = load(); requireAdmin(db); Object.assign(db.settings, patch); save(db) },
     async adminSavePlan(plan, isNew) {
       const db = load(); requireAdmin(db)
       if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(plan.id)) throw new Error('ID paket hanya huruf kecil, angka, dan tanda hubung (2–31 karakter).')

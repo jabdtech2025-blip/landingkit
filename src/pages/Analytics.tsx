@@ -4,9 +4,24 @@ import { Lock } from 'lucide-react'
 import { api } from '../lib/api'
 import { usePlans } from '../lib/plans'
 import { useAuth } from '../lib/auth'
-import type { Page, PageEvent } from '../types'
+import type { Lead, Page, PageEvent } from '../types'
 
 const fmt = (n: number) => n.toLocaleString('id-ID')
+const pct = (n: number) => `${n.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
+
+/** Uji dua proporsi: keyakinan bahwa B berbeda dari A (0–100%) */
+function confidence(nA: number, cA: number, nB: number, cB: number) {
+  if (nA < 1 || nB < 1) return 0
+  const pA = cA / nA, pB = cB / nB, p = (cA + cB) / (nA + nB)
+  const se = Math.sqrt(p * (1 - p) * (1 / nA + 1 / nB))
+  if (!se) return 0
+  const z = Math.abs(pB - pA) / se
+  // pendekatan CDF normal
+  const t = 1 / (1 + 0.2316419 * z)
+  const d = 0.3989423 * Math.exp(-z * z / 2)
+  const tail = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))))
+  return Math.max(0, Math.min(99.9, (1 - 2 * tail) * 100))
+}
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /** Grafik batang satu seri dengan tooltip saat hover/sentuh */
@@ -85,8 +100,9 @@ export default function Analytics() {
   const [events, setEvents] = useState<PageEvent[] | null>(null)
   const [pages, setPages] = useState<Page[]>([])
   const [table, setTable] = useState(false)
+  const [leadRows, setLeadRows] = useState<Lead[]>([])
 
-  useEffect(() => { api.listPages().then(setPages) }, [])
+  useEffect(() => { api.listPages().then(setPages); api.listLeads().then(setLeadRows).catch(() => {}) }, [])
   useEffect(() => { setEvents(null); api.listEvents(days).then(setEvents) }, [days])
 
   const stats = useMemo(() => {
@@ -114,6 +130,18 @@ export default function Analytics() {
     }
   }, [events, pageId, days])
 
+  // hasil A/B test (kunjungan berlabel ab:A / ab:B, lead membawa _ab)
+  const ab = useMemo(() => {
+    const since = Date.now() - days * 864e5
+    const ev = (events ?? []).filter((e) => e.type === 'view' && (!pageId || e.page_id === pageId))
+    const vA = ev.filter((e) => e.label === 'ab:A').length, vB = ev.filter((e) => e.label === 'ab:B').length
+    if (!vA && !vB) return null
+    const ls = leadRows.filter((l) => (!pageId || l.page_id === pageId) && new Date(l.created_at).getTime() >= since)
+    const lA = ls.filter((l) => l.data._ab === 'A').length, lB = ls.filter((l) => l.data._ab === 'B').length
+    const cA = vA ? (lA / vA) * 100 : 0, cB = vB ? (lB / vB) * 100 : 0
+    return { vA, vB, lA, lB, cA, cB, conf: confidence(vA, lA, vB, lB), lift: cA ? ((cB - cA) / cA) * 100 : 0 }
+  }, [events, leadRows, pageId, days])
+
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -137,7 +165,7 @@ export default function Analytics() {
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
           ['Kunjungan', fmt(stats.views)], ['Klik tombol', fmt(stats.clicks)], ['Leads', fmt(stats.leads)],
-          ['Konversi', `${stats.conv.toFixed(1)}%`], ['Rasio klik', `${stats.ctr.toFixed(1)}%`],
+          ['Konversi', pct(stats.conv)], ['Rasio klik', pct(stats.ctr)],
         ].map(([k, v]) => (
           <div key={k} className="card p-4"><div className="text-xs text-neutral-500">{k}</div><div className="text-2xl font-extrabold tabular-nums">{events ? v : '…'}</div></div>
         ))}
@@ -157,6 +185,27 @@ export default function Analytics() {
           </div>
         ) : <BarChart data={stats.viewSeries} color="#262626" unit="kunjungan" />}
       </div>
+
+      {ab && (
+        <div className="card mb-4 p-5">
+          <h2 className="mb-1 font-bold">Hasil A/B test judul hero</h2>
+          <p className="mb-4 text-xs text-neutral-500">Pengunjung dibagi acak 50:50. Pemenang dianggap pasti bila keyakinan ≥ 95% dan tiap versi minimal 100 kunjungan.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([['A', ab.vA, ab.lA, ab.cA], ['B', ab.vB, ab.lB, ab.cB]] as const).map(([k, v, l, c]) => (
+              <div key={k} className={`rounded-xl border p-4 ${ab.conf >= 95 && ((k === 'B') === (ab.cB > ab.cA)) ? 'border-emerald-500 bg-emerald-50' : 'border-neutral-200'}`}>
+                <div className="text-xs font-bold text-neutral-500">VERSI {k}{k === 'A' ? ' (asli)' : ''}</div>
+                <div className="mt-1 text-2xl font-extrabold tabular-nums">{pct(c)}</div>
+                <div className="text-xs text-neutral-500">{fmt(l)} leads dari {fmt(v)} kunjungan</div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-sm">
+            {ab.vA < 100 || ab.vB < 100 ? 'Belum cukup data — biarkan test berjalan lebih lama.'
+              : ab.conf >= 95 ? <><b>Versi {ab.cB > ab.cA ? 'B' : 'A'} menang</b> ({ab.lift >= 0 ? '+' : ''}{pct(ab.lift)} konversi, keyakinan {pct(ab.conf)}). Terapkan versi pemenang di editor → tab Konversi.</>
+              : <>Belum ada pemenang pasti (keyakinan {pct(ab.conf)}).</>}
+          </p>
+        </div>
+      )}
 
       <div className="card mb-4 p-5">
         <h2 className="mb-3 font-bold">Leads per hari</h2>
@@ -180,7 +229,7 @@ export default function Analytics() {
                 <thead className="text-left text-xs uppercase text-neutral-500"><tr><th className="py-2">Sumber</th><th className="py-2 text-right">Kunjungan</th><th className="py-2 text-right">Leads</th><th className="py-2 text-right">Konversi</th></tr></thead>
                 <tbody>
                   {stats.sourceConv.map((r) => (
-                    <tr key={r.s} className="border-t border-neutral-100"><td className="py-2 capitalize">{r.s}</td><td className="py-2 text-right tabular-nums">{fmt(r.v)}</td><td className="py-2 text-right tabular-nums">{fmt(r.l)}</td><td className="py-2 text-right font-semibold tabular-nums">{((r.l / Math.max(1, r.v)) * 100).toFixed(1)}%</td></tr>
+                    <tr key={r.s} className="border-t border-neutral-100"><td className="py-2 capitalize">{r.s}</td><td className="py-2 text-right tabular-nums">{fmt(r.v)}</td><td className="py-2 text-right tabular-nums">{fmt(r.l)}</td><td className="py-2 text-right font-semibold tabular-nums">{pct((r.l / Math.max(1, r.v)) * 100)}</td></tr>
                   ))}
                 </tbody>
               </table>

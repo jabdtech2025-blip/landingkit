@@ -48,6 +48,14 @@ export interface BlockStyle {
   anchor?: string
   /** warna teks bebas (hex) */
   textColor?: string
+  /** warna judul bagian (hex) */
+  headingColor?: string
+  /** warna tombol utama khusus bagian ini (hex) */
+  btnColor?: string
+  /** ukuran judul khusus bagian ini */
+  titleScale?: 'auto' | 'sm' | 'md' | 'lg' | 'xl'
+  /** jarak atas-bawah khusus HP */
+  paddingMobile?: 'auto' | 'none' | 'sm' | 'md' | 'lg'
   /** tinggi minimum bagian */
   minH?: 'auto' | 'sm' | 'md' | 'lg' | 'screen'
   /** sudut membulat + jarak tepi (bagian tampil seperti kartu) */
@@ -109,6 +117,54 @@ export interface Seo {
   description: string
   whatsapp: string
   ogImage?: string
+  favicon?: string
+  /** jangan tampil di mesin pencari */
+  noindex?: boolean
+}
+
+/** Widget konversi tingkat halaman */
+export interface Widgets {
+  /** Tombol WhatsApp melayang */
+  wa?: { enabled?: boolean; text?: string; label?: string; position?: 'right' | 'left' }
+  /** Bar tombol menempel di bawah layar */
+  stickyBar?: { enabled?: boolean; text?: string; cta?: string; link?: string; show?: 'mobile' | 'all'; after?: string }
+  /** Popup */
+  popup?: {
+    enabled?: boolean
+    trigger?: 'delay' | 'exit' | 'scroll'
+    delay?: string
+    scroll?: string
+    title?: string
+    text?: string
+    image?: string
+    cta?: string
+    link?: string
+    frequency?: 'session' | 'day' | 'always'
+    start?: string
+    end?: string
+  }
+}
+
+/** A/B test judul hero */
+export interface AbTest {
+  enabled?: boolean
+  blockId?: string
+  title?: string
+  subtitle?: string
+  cta?: string
+}
+
+/** Keranjang & pemesanan langsung dari katalog */
+export interface CartSettings {
+  enabled?: boolean
+  /** metode bayar yang ditawarkan, dipisah koma */
+  methods?: string
+  /** ongkir: 'wa' (dihitung via WA), 'flat', 'free' */
+  shipping?: 'wa' | 'flat' | 'free' | 'none'
+  flatFee?: string
+  minFree?: string
+  note?: string
+  askAddress?: 'yes' | 'no'
 }
 
 export interface Tracking {
@@ -121,6 +177,9 @@ export interface PageContent {
   seo: Seo
   tracking?: Tracking
   customCss?: string
+  widgets?: Widgets
+  abtest?: AbTest
+  cart?: CartSettings
   blocks: Block[]
 }
 
@@ -139,6 +198,9 @@ export interface Page {
   scheduled_at: string | null
   preview_token: string
   custom_domain: string | null
+  /** domain sudah diverifikasi lewat DNS TXT */
+  domain_verified?: boolean
+  domain_token?: string | null
   webhook_url: string | null
   views: number
   created_at: string
@@ -170,6 +232,11 @@ export interface Plan {
   custom_css: boolean
   schedule: boolean
   features: string[]
+  /** Jumlah anggota tim yang bisa diundang */
+  team_seats?: number
+  /** 'monthly' = langganan; 'once' = bayar sekali untuk once_days hari (mis. undangan per acara) */
+  billing?: 'monthly' | 'once'
+  once_days?: number
   /** Harga promo per bulan (null = tidak ada promo) */
   promo_price: number | null
   promo_label: string
@@ -214,6 +281,69 @@ export interface Profile {
   plan_until: string | null
   is_admin: boolean
   suspended: boolean
+  created_at: string
+  brand?: Brand | null
+  notify?: NotifySettings | null
+  trial_used?: boolean
+}
+
+/** Identitas merek akun — dipakai untuk semua halaman baru */
+export interface Brand {
+  name?: string
+  logo?: string
+  favicon?: string
+  primary?: string
+  accent?: string
+  font?: string
+  headingFont?: string
+  whatsapp?: string
+  email?: string
+  address?: string
+  instagram?: string
+}
+
+/** Notifikasi lead baru (dikirim server, butuh layanan WA/email dikonfigurasi admin) */
+export interface NotifySettings {
+  email?: string
+  wa?: string
+  onLead?: boolean
+  onOrder?: boolean
+}
+
+export interface TeamMember {
+  owner_id: string
+  member_id: string | null
+  email: string
+  role: 'editor' | 'viewer'
+  status: 'pending' | 'active'
+  created_at: string
+}
+
+/** Ruang kerja yang bisa diakses pengguna (milik sendiri atau sebagai anggota tim) */
+export interface Workspace {
+  owner_id: string
+  name: string
+  email: string
+  role: 'owner' | 'editor' | 'viewer'
+}
+
+export interface AbuseReport {
+  id: string
+  page_id: string
+  page_slug: string
+  page_title: string
+  reason: string
+  detail: string
+  contact: string
+  status: 'open' | 'resolved'
+  created_at: string
+}
+
+export interface UserTemplate {
+  id: string
+  owner_id: string
+  name: string
+  content: PageContent
   created_at: string
 }
 
@@ -279,6 +409,10 @@ export interface AuditLog {
 
 export interface PlatformSettings {
   announcement: string
+  /** masa coba untuk pengguna baru (0 = nonaktif) */
+  trial_days?: number
+  /** paket yang dicoba */
+  trial_plan?: string
 }
 
 export interface GlobalSection {

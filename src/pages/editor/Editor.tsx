@@ -1,33 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowDown, ArrowLeft, ArrowUp, CalendarClock, ChevronDown, Keyboard, Search, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
-  Link2Off, MailPlus, Monitor, Palette, Plug, Plus, Redo2, Rocket, Settings, Smartphone, Trash2, Undo2, X,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, CalendarClock, ChevronDown, ClipboardCopy, Keyboard, Loader2, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
+  Link2Off, MailPlus, Monitor, Palette, Plug, Plus, Redo2, Rocket, Settings, Smartphone, Trash2, Undo2, X, Zap,
 } from 'lucide-react'
-import Renderer, { resolveBlocks } from '../../blocks/Renderer'
-import FieldEditor from '../../components/FieldEditor'
+import Renderer, { ANCHORS, resolveBlocks } from '../../blocks/Renderer'
+import FieldEditor, { FieldEnvContext, type FieldEnv } from '../../components/FieldEditor'
+import ErrorBoundary from '../../components/ErrorBoundary'
 import { BLOCKS, makeBlock } from '../../blocks/schema'
 import { api } from '../../lib/api'
+import { normalizeContent, sameContent } from '../../lib/content'
+import { auditContent, type AuditIssue } from '../../lib/audit'
+import { useMedia, useWidth } from '../../lib/useMedia'
+import SectionLibrary, { copyBlockToClipboard } from './SectionLibrary'
+import PublishCheck from './PublishCheck'
+import { applyBrandToContent } from '../../lib/brand'
 import { usePlans } from '../../lib/plans'
 import { useAuth } from '../../lib/auth'
 import { inAppUrl, publicUrl } from '../../lib/urls'
-import type { Block, BlockStyle, BlockType, Collection, CollectionData, Entry, GlobalSection, Page, PageContent } from '../../types'
+import type { Block, BlockStyle, Collection, CollectionData, Entry, GlobalSection, Page, PageContent } from '../../types'
 import GuestLinks from './GuestLinks'
-import { HistoryTab, IntegrationsTab, Locked, SettingsTab, StyleEditor } from './panels'
+import { ConversionTab, HistoryTab, IntegrationsTab, Locked, SettingsTab, StyleEditor } from './panels'
 import ThemePanel from './ThemePanel'
 
-type Tab = 'blocks' | 'theme' | 'settings' | 'integrations' | 'history'
-const CATEGORIES: { name: string; types: BlockType[] }[] = [
-  { name: 'Struktur', types: ['navbar', 'hero', 'footer'] },
-  { name: 'Undangan & acara', types: ['cover', 'music', 'eventinfo', 'gift', 'wishes'] },
-  { name: 'Konten', types: ['text', 'features', 'steps', 'about', 'stats', 'team', 'gallery', 'video'] },
-  { name: 'Jualan', types: ['products', 'collection', 'pricing', 'countdown', 'cta'] },
-  { name: 'Kepercayaan', types: ['logos', 'testimonials', 'faq'] },
-  { name: 'Kontak', types: ['form', 'contact'] },
-  { name: 'Lanjutan', types: ['embed', 'spacer'] },
-]
-const DEVICES = { desktop: '100%', tablet: '820px', mobile: '390px' } as const
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+type Tab = 'blocks' | 'theme' | 'conversion' | 'settings' | 'integrations' | 'history'
+/** Lebar kanvas sungguhan per perangkat — kanvas diperkecil agar muat, bukan dipersempit */
+const DEVICES = { desktop: 1280, tablet: 820, mobile: 390 } as const
 
 /** Riwayat undo/redo untuk konten editor */
 function useHistory(initial: PageContent | null) {
@@ -86,14 +84,20 @@ export default function Editor() {
   const [tab, setTab] = useState<Tab>('blocks')
   const [propTab, setPropTab] = useState<'content' | 'style'>('content')
   const [device, setDevice] = useState<keyof typeof DEVICES>('desktop')
-  const [zoom, setZoom] = useState(100)
-  const [blockQuery, setBlockQuery] = useState('')
+  const [zoom, setZoom] = useState(0) // 0 = pas otomatis
+  const isDesktop = useMedia('(min-width: 1024px)')
+  const [canvasEl, setCanvasEl] = useState<HTMLElement | null>(null)
+  const canvasW = useWidth(canvasEl)
+  const selectFrom = useRef<'canvas' | 'other'>('other')
+  const [checking, setChecking] = useState(false)
+  const [issues, setIssues] = useState<AuditIssue[] | null>(null)
+  const [tplName, setTplName] = useState('')
   const [styleClip, setStyleClip] = useState<BlockStyle | null>(null)
   const [help, setHelp] = useState(false)
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit')
   const [guestOpen, setGuestOpen] = useState(false)
-  const [adding, setAdding] = useState<false | 'blocks' | 'globals'>(false)
-  const [dragIdx, setDragIdx] = useState<number | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [drag, setDrag] = useState<{ from: number; at: number | null } | null>(null)
   const [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved')
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
@@ -106,7 +110,9 @@ export default function Editor() {
     if (!id) return
     api.getPage(id).then((p) => {
       if (!p) { nav('/dashboard'); return }
-      setPage(p); h.reset(p.content); setTitle(p.title)
+      // data rusak/lama dinormalisasi agar editor tidak pernah layar putih
+      const c = normalizeContent(p.content)
+      setPage({ ...p, content: c }); h.reset(c); setTitle(p.title)
     })
     api.listGlobals().then((gs) => setGlobals(Object.fromEntries(gs.map((g) => [g.id, g]))))
     api.listCollections().then(setCollections)
@@ -133,6 +139,14 @@ export default function Editor() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // kanvas otomatis bergulir ke blok yang dipilih dari daftar / pintasan / blok baru
+  useEffect(() => {
+    if (!selected) return
+    if (selectFrom.current === 'canvas') { selectFrom.current = 'other'; return }
+    const t = setTimeout(() => canvasEl?.querySelector(`[data-block-id="${selected}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+    return () => clearTimeout(t)
+  }, [selected, canvasEl])
 
   const collectionData = useMemo<Record<string, CollectionData>>(() => Object.fromEntries(collections.map((c) => [c.id, {
     collection: c, entries: entries.filter((e) => e.collection_id === c.id && e.status === 'published').sort((a, b) => a.sort - b.sort),
@@ -164,27 +178,29 @@ export default function Editor() {
     }
     setBlocks(blocks.map((b) => (b.id === blockId ? fn(b) : b)), typing)
   }
-  const onInlineEdit = (blockId: string, path: string, value: string) => updateBlock(blockId, (b) => ({ ...b, props: setPath(b.props, path, value) }), false)
+  const onInlineEdit = (blockId: string, path: string, value: string, typing?: boolean) => updateBlock(blockId, (b) => ({ ...b, props: setPath(b.props, path, value) }), !!typing)
 
   const moveTo = (from: number, to: number) => {
-    if (from === to) return
+    if (from === to || to < 0 || to >= blocks.length) return
     const n = [...blocks]; const [x] = n.splice(from, 1); n.splice(to, 0, x); setBlocks(n)
   }
+  /** Pindahkan ke posisi sisip (0..n) — dipakai seret & lepas */
+  const moveInsert = (from: number, at: number) => moveTo(from, at > from ? at - 1 : at)
+  const select = (bid: string | null, fromCanvas = false) => { selectFrom.current = fromCanvas ? 'canvas' : 'other'; setSelected(bid) }
   const remove = (bid: string) => { setBlocks(blocks.filter((b) => b.id !== bid)); if (selected === bid) setSelected(null); flash('Blok dihapus — tekan Urungkan untuk mengembalikan') }
   const toggleHide = (bid: string) => setBlocks(blocks.map((b) => (b.id === bid ? { ...b, hidden: !b.hidden } : b)))
   const duplicate = (i: number) => {
     const src = resolved[i]
     const c = { ...makeBlock(src.type, src.props), style: structuredClone(src.style) }
-    const n = [...blocks]; n.splice(i + 1, 0, c); setBlocks(n); setSelected(c.id)
+    const n = [...blocks]; n.splice(i + 1, 0, c); setBlocks(n); select(c.id)
   }
   const insert = (b: Block) => {
     const footerIdx = blocks.findIndex((x) => x.type === 'footer')
     const n = [...blocks]
     if (b.type === 'navbar') n.unshift(b)
     else if (b.type !== 'footer' && footerIdx >= 0) n.splice(footerIdx, 0, b); else n.push(b)
-    setBlocks(n); setSelected(b.id); setAdding(false)
+    setBlocks(n); select(b.id); setAdding(false)
   }
-  const add = (type: BlockType) => insert(makeBlock(type))
   const insertGlobal = (g: GlobalSection) => insert({ ...makeBlock(g.block.type, g.block.props), style: g.block.style, globalId: g.id })
 
   async function makeGlobal(b: Block) {
@@ -207,7 +223,25 @@ export default function Editor() {
       setPage(await fn()); setStatus('saved'); setError(''); flash(msg)
     } catch (e) { setError((e as Error).message); setStatus('error') }
   }
-  const publish = () => run(() => api.publishPage(page.id), 'Perubahan diterbitkan 🎉')
+  const doPublish = () => { setIssues(null); run(() => api.publishPage(page.id), 'Perubahan diterbitkan 🎉') }
+  /** Periksa halaman dulu; terbit langsung bila tidak ada catatan */
+  const publish = async () => {
+    setChecking(true)
+    try {
+      const found = await auditContent(content)
+      if (found.length === 0) doPublish(); else setIssues(found)
+    } catch { doPublish() } finally { setChecking(false) }
+  }
+  const fixIssue = (i: AuditIssue) => {
+    setIssues(null)
+    if (i.blockId) { setTab('blocks'); setPropTab('content'); select(i.blockId); if (!isDesktop) setMobileView('edit') }
+    else if (i.tab) { setTab(i.tab); setSelected(null); if (!isDesktop) setMobileView('edit') }
+  }
+  async function saveAsTemplate() {
+    const name = tplName.trim() || title
+    try { await api.saveMyTemplate(name, content!); setTplName(''); setMenu(false); flash('Disimpan ke "Template saya" — pakai saat membuat halaman baru') }
+    catch (e) { flash((e as Error).message) }
+  }
   const unpublish = () => run(() => api.unpublishPage(page.id), 'Halaman kembali menjadi draf')
   const schedule = (at: string | null) => run(() => api.schedulePage(page.id, at), at ? 'Terbit terjadwal disimpan' : 'Jadwal dibatalkan')
   const previewLink = `${inAppUrl(page.slug)}?pratinjau=${page.preview_token}`
@@ -224,24 +258,33 @@ export default function Editor() {
     if (mod && k === 'd') { e.preventDefault(); duplicate(i) }
     else if (k === 'delete' || k === 'backspace') { e.preventDefault(); remove(selected) }
     else if (k === 'escape') setSelected(null)
+    else if (mod && k === 'c') { copyBlockToClipboard(resolved[i]); flash('Blok disalin — tempel lewat Tambah blok, juga di halaman lain') }
     else if (e.altKey && k === 'arrowup' && i > 0) { e.preventDefault(); moveTo(i, i - 1) }
     else if (e.altKey && k === 'arrowdown' && i < blocks.length - 1) { e.preventDefault(); moveTo(i, i + 1) }
-    else if (!e.altKey && k === 'arrowup' && i > 0) { e.preventDefault(); setSelected(blocks[i - 1].id) }
-    else if (!e.altKey && k === 'arrowdown' && i < blocks.length - 1) { e.preventDefault(); setSelected(blocks[i + 1].id) }
+    else if (!e.altKey && k === 'arrowup' && i > 0) { e.preventDefault(); select(blocks[i - 1].id) }
+    else if (!e.altKey && k === 'arrowdown' && i < blocks.length - 1) { e.preventDefault(); select(blocks[i + 1].id) }
   }
 
-  const unpublished = page.published && !same(content, page.published_content)
+  // dibandingkan tanpa terpengaruh urutan kunci (jsonb Postgres mengurutkan ulang kunci)
+  const unpublished = page.published && !sameContent(content, page.published_content)
   const statusText = { saved: 'Draf tersimpan', dirty: 'Belum disimpan', saving: 'Menyimpan…', error: 'Gagal menyimpan' }[status]
   const TABS = [
-    ['blocks', Layers, 'Blok'], ['theme', Palette, 'Tema'], ['settings', Settings, 'Atur'], ['integrations', Plug, 'Integrasi'], ['history', History, 'Riwayat'],
+    ['blocks', Layers, 'Blok'], ['theme', Palette, 'Tema'], ['conversion', Zap, 'Konversi'], ['settings', Settings, 'Atur'], ['integrations', Plug, 'Integrasi'], ['history', History, 'Riwayat'],
   ] as const
   const globalList = Object.values(globals)
+  const anchors = resolved.map((b) => ({ id: b.style?.anchor || ANCHORS[b.type] || '', label: BLOCKS[b.type].name })).filter((a, i, arr) => a.id && arr.findIndex((x) => x.id === a.id) === i)
+  const fieldEnv: FieldEnv = {
+    anchors,
+    ai: api.aiEnabled ? (label, current) => api.aiWrite({ kind: 'field', label, current, context: `${title}. ${content.seo.description}` }) : undefined,
+  }
+  const devW = DEVICES[device]
+  const fit = zoom === 0 ? Math.min(1, Math.max(0.2, (canvasW - (isDesktop ? 48 : 24)) / devW)) : zoom / 100
 
   const leftPanel = (
     <div className="flex h-full flex-col">
-      <div className="grid grid-cols-5 border-b border-neutral-200">
+      <div className="grid grid-cols-6 border-b border-neutral-200">
         {TABS.map(([k, Icon, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold ${tab === k ? 'border-b-2 border-neutral-900 text-neutral-900' : 'text-neutral-500'}`}>
+          <button key={k} onClick={() => setTab(k)} className={`flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold ${tab === k ? 'border-b-2 border-neutral-900 text-neutral-900' : 'text-neutral-500'}`}>
             <Icon className="h-4 w-4" />{l}
           </button>
         ))}
@@ -249,74 +292,58 @@ export default function Editor() {
       <div className="flex-1 overflow-y-auto p-4">
         {tab === 'blocks' && (
           <div className="space-y-1.5">
-            <p className="mb-2 text-xs text-neutral-500">Seret untuk mengurutkan. Klik teks di pratinjau untuk mengetik langsung.</p>
-            {resolved.map((b, i) => (
-              <div key={b.id}
-                draggable
-                onDragStart={() => setDragIdx(i)}
-                onDragOver={(e) => { e.preventDefault(); if (dragIdx !== null && dragIdx !== i) { moveTo(dragIdx, i); setDragIdx(i) } }}
-                onDragEnd={() => setDragIdx(null)}
-                onClick={() => setSelected(b.id)}
-                className={`group flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-2 text-sm ${dragIdx === i ? 'opacity-50' : ''} ${selected === b.id ? 'border-neutral-800 bg-neutral-100' : 'border-neutral-200 bg-white hover:border-neutral-300'}`}>
-                <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-neutral-300" />
-                {b.globalId && <Globe2 className="h-3.5 w-3.5 shrink-0 text-violet-600" />}
-                <span className={`flex-1 truncate font-medium ${b.hidden ? 'text-neutral-400 line-through' : ''}`}>
-                  {b.globalId ? globals[b.globalId]?.name ?? BLOCKS[b.type].name : BLOCKS[b.type].name}
-                </span>
-                <div className="flex opacity-60 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
-                  <button onClick={() => toggleHide(b.id)} className="rounded p-1 hover:bg-neutral-200" title={b.hidden ? 'Tampilkan' : 'Sembunyikan'}>{b.hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
-                  <button onClick={() => duplicate(i)} className="rounded p-1 hover:bg-neutral-200" title="Duplikat"><Copy className="h-3.5 w-3.5" /></button>
-                  <button onClick={() => remove(b.id)} className="rounded p-1 text-red-500 hover:bg-red-50" title="Hapus"><Trash2 className="h-3.5 w-3.5" /></button>
-                </div>
-              </div>
-            ))}
-            {adding ? (
-              <div className="mt-3 rounded-lg border border-neutral-200 bg-white p-2">
-                <div className="mb-2 flex items-center gap-1">
-                  <button onClick={() => setAdding('blocks')} className={`rounded-md px-2 py-1 text-xs font-semibold ${adding === 'blocks' ? 'bg-neutral-900 text-white' : 'text-neutral-500'}`}>Blok baru</button>
-                  <button onClick={() => setAdding('globals')} className={`rounded-md px-2 py-1 text-xs font-semibold ${adding === 'globals' ? 'bg-neutral-900 text-white' : 'text-neutral-500'}`}>Bagian global ({globalList.length})</button>
-                  <button onClick={() => setAdding(false)} className="ml-auto"><X className="h-4 w-4 text-neutral-400" /></button>
-                </div>
-                <div className="max-h-80 overflow-y-auto">
-                  {adding === 'blocks' ? (
-                    <div>
-                      <div className="relative mb-2">
-                        <Search className="absolute left-2.5 top-2 h-4 w-4 text-neutral-400" />
-                        <input autoFocus className="input py-1.5 pl-8 text-xs" placeholder="Cari blok… (mis. harga, form)" value={blockQuery} onChange={(e) => setBlockQuery(e.target.value)} />
-                      </div>
-                      {CATEGORIES.map((cat) => {
-                        const list = cat.types.filter((t) => !blockQuery || `${BLOCKS[t].name} ${BLOCKS[t].description}`.toLowerCase().includes(blockQuery.toLowerCase()))
-                        if (!list.length) return null
-                        return (
-                          <div key={cat.name} className="mb-2">
-                            <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">{cat.name}</div>
-                            {list.map((t) => (
-                              <button key={t} onClick={() => add(t)} className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-neutral-100">
-                                <div className="text-sm font-medium">{BLOCKS[t].name}</div>
-                                <div className="text-xs text-neutral-500">{BLOCKS[t].description}</div>
-                              </button>
-                            ))}
-                          </div>
-                        )
-                      })}
+            <p className="mb-2 text-xs text-neutral-500">Seret untuk mengurutkan. Klik teks di pratinjau untuk mengetik — <b>Enter</b> selesai, <b>Shift+Enter</b> baris baru.</p>
+            <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (drag && drag.at !== null) moveInsert(drag.from, drag.at); setDrag(null) }}>
+              {resolved.map((b, i) => (
+                <div key={b.id} className="relative py-[3px]"
+                  onDragOver={(e) => {
+                    if (!drag) return
+                    e.preventDefault()
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const at = e.clientY < r.top + r.height / 2 ? i : i + 1
+                    if (at !== drag.at) setDrag({ ...drag, at })
+                  }}>
+                  {drag && drag.at === i && drag.from !== i && drag.from !== i - 1 && <div className="pointer-events-none absolute -top-px left-0 right-0 h-0.5 rounded bg-indigo-500" />}
+                  <div draggable
+                    onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', b.id); setDrag({ from: i, at: null }) }}
+                    onDragEnd={() => setDrag(null)}
+                    onClick={() => select(b.id)}
+                    className={`group flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-2 text-sm ${drag?.from === i ? 'opacity-40' : ''} ${selected === b.id ? 'border-neutral-800 bg-neutral-100' : 'border-neutral-200 bg-white hover:border-neutral-300'}`}>
+                    <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-neutral-300" />
+                    {b.globalId && <Globe2 className="h-3.5 w-3.5 shrink-0 text-violet-600" />}
+                    <span className={`flex-1 truncate font-medium ${b.hidden ? 'text-neutral-400 line-through' : ''}`}>
+                      {b.globalId ? globals[b.globalId]?.name ?? BLOCKS[b.type].name : BLOCKS[b.type].name}
+                    </span>
+                    <div className="flex opacity-60 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
+                      <button onClick={() => moveTo(i, i - 1)} disabled={i === 0} className="rounded p-1 hover:bg-neutral-200 disabled:opacity-30 lg:hidden" title="Naikkan"><ArrowUp className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => moveTo(i, i + 1)} disabled={i === resolved.length - 1} className="rounded p-1 hover:bg-neutral-200 disabled:opacity-30 lg:hidden" title="Turunkan"><ArrowDown className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => toggleHide(b.id)} className="rounded p-1 hover:bg-neutral-200" title={b.hidden ? 'Tampilkan' : 'Sembunyikan'}>{b.hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
+                      <button onClick={() => duplicate(i)} className="rounded p-1 hover:bg-neutral-200" title="Duplikat"><Copy className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => remove(b.id)} className="rounded p-1 text-red-500 hover:bg-red-50" title="Hapus"><Trash2 className="h-3.5 w-3.5" /></button>
                     </div>
-                  ) : globalList.length === 0 ? (
-                    <p className="p-3 text-xs text-neutral-500">Belum ada. Pilih sebuah blok lalu klik <b>Jadikan global</b> agar bisa dipakai ulang di halaman lain (mis. navbar & footer).</p>
-                  ) : globalList.map((g) => (
-                    <button key={g.id} onClick={() => insertGlobal(g)} className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-neutral-100">
-                      <Globe2 className="mt-0.5 h-4 w-4 shrink-0 text-violet-600" />
-                      <div><div className="text-sm font-medium">{g.name}</div><div className="text-xs text-neutral-500">{BLOCKS[g.block.type].name} · disinkronkan</div></div>
-                    </button>
-                  ))}
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <button onClick={() => setAdding('blocks')} className="btn-outline mt-3 w-full border-dashed"><Plus className="h-4 w-4" />Tambah blok</button>
-            )}
+              ))}
+              {drag && drag.at === resolved.length && drag.from !== resolved.length - 1 && <div className="h-0.5 rounded bg-indigo-500" />}
+            </div>
+            <button onClick={() => setAdding(true)} className="btn-outline mt-3 w-full border-dashed"><Plus className="h-4 w-4" />Tambah bagian</button>
           </div>
         )}
 
-        {tab === 'theme' && <ThemePanel theme={content.theme} onChange={(t) => h.set({ ...content, theme: t })} flash={flash} />}
+        {tab === 'theme' && (
+          <>
+            {profile?.brand && Object.values(profile.brand).some(Boolean) ? (
+              <button onClick={() => { h.set(applyBrandToContent(content, profile.brand!), { merge: false }); flash('Merek diterapkan: warna, font, logo, WhatsApp & kontak') }}
+                className="mb-4 w-full rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-left text-xs text-indigo-900 hover:bg-indigo-100">
+                <b className="block text-sm">Terapkan merek saya</b>Warna, font, logo, nomor WA & kontak dari pengaturan akun.
+              </button>
+            ) : (
+              <Link to="/dashboard/akun" className="mb-4 block rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-xs text-neutral-500 hover:border-neutral-500">Simpan identitas merek sekali di <b>Akun</b>, lalu terapkan ke semua halaman dengan satu klik.</Link>
+            )}
+            <ThemePanel theme={content.theme} onChange={(t) => h.set({ ...content, theme: t })} flash={flash} />
+          </>
+        )}
+        {tab === 'conversion' && <ConversionTab content={content} setContent={(c) => h.set(c)} blocks={resolved} />}
 
         {tab === 'settings' && <SettingsTab page={page} setPage={setPage} title={title} setTitle={setTitle} content={content} setContent={(c) => h.set(c)} plan={plan} />}
         {tab === 'integrations' && <IntegrationsTab page={page} setPage={setPage} content={content} setContent={(c) => h.set(c)} plan={plan} />}
@@ -334,6 +361,7 @@ export default function Editor() {
           <button onClick={() => moveTo(selIdx, selIdx - 1)} disabled={selIdx === 0} className="btn-ghost p-1" title="Naikkan (Alt+↑)"><ArrowUp className="h-4 w-4" /></button>
           <button onClick={() => moveTo(selIdx, selIdx + 1)} disabled={selIdx === blocks.length - 1} className="btn-ghost p-1" title="Turunkan (Alt+↓)"><ArrowDown className="h-4 w-4" /></button>
           <button onClick={() => duplicate(selIdx)} className="btn-ghost p-1" title="Duplikat (Ctrl+D)"><Copy className="h-4 w-4" /></button>
+          <button onClick={() => { copyBlockToClipboard(sel); flash('Blok disalin — tempel lewat Tambah bagian, juga di halaman lain') }} className="btn-ghost p-1" title="Salin ke halaman lain (Ctrl+C)"><ClipboardCopy className="h-4 w-4" /></button>
           <button onClick={() => remove(sel.id)} className="btn-ghost p-1 text-red-500" title="Hapus (Delete)"><Trash2 className="h-4 w-4" /></button>
           <button onClick={() => setSelected(null)} className="btn-ghost p-1" title="Tutup (Esc)"><X className="h-4 w-4" /></button>
         </div>
@@ -369,7 +397,7 @@ export default function Editor() {
   ) : (
     <div className="space-y-3 p-6 text-center text-sm text-neutral-500">
       <p>Klik sebuah blok di pratinjau atau di daftar untuk mengeditnya.</p>
-      <p className="text-xs">Tip: klik langsung pada judul atau teks di pratinjau untuk mengetik. Tekan <kbd className="rounded bg-neutral-100 px-1">Enter</kbd> untuk selesai.</p>
+      <p className="text-xs">Tip: klik langsung pada judul atau teks di pratinjau untuk mengetik. <kbd className="rounded bg-neutral-100 px-1">Enter</kbd> selesai, <kbd className="rounded bg-neutral-100 px-1">Shift+Enter</kbd> baris baru.</p>
     </div>
   )
 
@@ -396,6 +424,7 @@ export default function Editor() {
             ))}
           </div>
           <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="hidden rounded-lg border-0 bg-neutral-100 px-2 py-1.5 text-xs font-semibold outline-none xl:block" title="Zoom pratinjau">
+            <option value={0}>Pas ({Math.round(fit * 100)}%)</option>
             {[50, 67, 75, 90, 100].map((z) => <option key={z} value={z}>{z}%</option>)}
           </select>
           <div className="relative hidden lg:block">
@@ -403,7 +432,7 @@ export default function Editor() {
             {help && (
               <div className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-xl" onClick={() => setHelp(false)}>
                 <div className="mb-2 font-bold">Pintasan keyboard</div>
-                {[['Ctrl+Z / Ctrl+Shift+Z', 'Urungkan / ulangi'], ['Ctrl+D', 'Duplikat blok'], ['Delete', 'Hapus blok'], ['↑ / ↓', 'Pilih blok sebelum/berikut'], ['Alt+↑ / Alt+↓', 'Pindahkan blok'], ['Esc', 'Batal pilih'], ['Enter', 'Selesai mengetik teks']].map(([k, d]) => (
+                {[['Ctrl+Z / Ctrl+Shift+Z', 'Urungkan / ulangi'], ['Ctrl+D', 'Duplikat blok'], ['Delete', 'Hapus blok'], ['↑ / ↓', 'Pilih blok sebelum/berikut'], ['Alt+↑ / Alt+↓', 'Pindahkan blok'], ['Ctrl+C', 'Salin blok ke halaman lain'], ['Esc', 'Batal pilih'], ['Enter', 'Selesai mengetik'], ['Shift+Enter', 'Baris baru']].map(([k, d]) => (
                   <div key={k} className="flex justify-between gap-2 py-1"><kbd className="rounded bg-neutral-100 px-1.5 font-mono">{k}</kbd><span className="text-neutral-500">{d}</span></div>
                 ))}
               </div>
@@ -414,8 +443,8 @@ export default function Editor() {
           </button>
           <a href={previewLink} target="_blank" rel="noreferrer" className="btn-ghost hidden px-2 sm:inline-flex" title="Pratinjau draf (tautan rahasia)"><ExternalLink className="h-4 w-4" /></a>
           <div className="relative flex">
-            <button onClick={publish} disabled={page.published && !unpublished && !page.scheduled_at} className="btn-primary rounded-r-none">
-              <Rocket className="h-4 w-4" /><span className="hidden sm:inline">{page.published ? 'Terbitkan perubahan' : 'Terbitkan'}</span>
+            <button onClick={publish} disabled={checking || (page.published && !unpublished && !page.scheduled_at)} className="btn-primary rounded-r-none">
+              {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}<span className="hidden sm:inline">{page.published ? 'Terbitkan perubahan' : 'Terbitkan'}</span>
             </button>
             <button onClick={() => setMenu(!menu)} className="btn-primary rounded-l-none border-l border-neutral-800 px-2"><ChevronDown className="h-4 w-4" /></button>
             {menu && (
@@ -429,6 +458,13 @@ export default function Editor() {
                     </div>
                   ) : <Locked text="Jadwal terbit tersedia di paket Pro." />}
                   {page.scheduled_at && <button onClick={() => schedule(null)} className="mt-2 text-xs font-semibold text-red-600">Batalkan jadwal</button>}
+                </div>
+                <div className="mb-2 border-b border-neutral-100 pb-3">
+                  <label className="label">Simpan sebagai template saya</label>
+                  <div className="flex gap-2">
+                    <input className="input py-1.5 text-sm" placeholder={title} value={tplName} onChange={(e) => setTplName(e.target.value)} />
+                    <button onClick={saveAsTemplate} className="btn-outline shrink-0 px-2" title="Simpan template"><BookmarkPlus className="h-4 w-4" /></button>
+                  </div>
                 </div>
                 <button onClick={() => { navigator.clipboard?.writeText(previewLink).catch(() => {}); setMenu(false); flash('Tautan pratinjau disalin') }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100">
                   <Link2 className="h-4 w-4" />Salin tautan pratinjau draf
@@ -449,17 +485,38 @@ export default function Editor() {
 
       <div className="flex min-h-0 flex-1" onClick={() => menu && setMenu(false)}>
         <aside className={`w-full shrink-0 overflow-y-auto border-r border-neutral-200 bg-white lg:block lg:w-80 ${mobileView === 'edit' ? 'block' : 'hidden'}`}>
-          {leftPanel}
-          <div className="border-t border-neutral-200 lg:hidden">{sel && tab === 'blocks' && propsPanel}</div>
+          <FieldEnvContext.Provider value={fieldEnv}>{leftPanel}</FieldEnvContext.Provider>
         </aside>
-        <main className={`min-w-0 flex-1 overflow-y-auto p-3 lg:block lg:p-6 ${mobileView === 'preview' ? 'block' : 'hidden'}`}>
-          <div className="mx-auto overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-neutral-200 transition-all" style={{ maxWidth: DEVICES[device], zoom: zoom / 100 }}>
-            <Renderer content={content} globals={globalBlocks} collections={collectionData} preview selectedId={selected}
-              onSelect={(bid) => { setSelected(bid); setTab('blocks') }} onEdit={onInlineEdit} />
+        <main ref={setCanvasEl} className={`min-w-0 flex-1 overflow-auto p-3 lg:block lg:p-6 ${mobileView === 'preview' ? 'block' : 'hidden'}`}>
+          <div className="mx-auto overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-neutral-200" style={{ width: devW, zoom: fit }}>
+            <ErrorBoundary resetKey={content} fallback={(e, retry) => (
+              <div className="p-10 text-center text-sm text-red-700">Pratinjau gagal ditampilkan: {e.message}<br /><button onClick={retry} className="btn-outline mt-3">Coba lagi</button> <button onClick={h.undo} className="btn-outline mt-3">Urungkan perubahan terakhir</button></div>
+            )}>
+              <Renderer content={content} globals={globalBlocks} collections={collectionData} preview selectedId={selected}
+                onSelect={(bid) => { select(bid, true); setTab('blocks') }} onEdit={onInlineEdit} />
+            </ErrorBoundary>
           </div>
         </main>
-        <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-neutral-200 bg-white lg:block">{propsPanel}</aside>
+        {isDesktop && (
+          <aside className="w-80 shrink-0 overflow-y-auto border-l border-neutral-200 bg-white">
+            <FieldEnvContext.Provider value={fieldEnv}>{propsPanel}</FieldEnvContext.Provider>
+          </aside>
+        )}
       </div>
+      {/* HP & tablet: panel pengaturan blok sebagai lembar dari bawah */}
+      {!isDesktop && sel && localSel && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-neutral-900/30" onClick={() => setSelected(null)}>
+          <div className="max-h-[78vh] overflow-y-auto rounded-t-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="sticky top-0 z-10 flex justify-center bg-white pb-1 pt-2"><span className="h-1.5 w-10 rounded-full bg-neutral-300" /></div>
+            <FieldEnvContext.Provider value={fieldEnv}>{propsPanel}</FieldEnvContext.Provider>
+          </div>
+        </div>
+      )}
+      {adding && (
+        <SectionLibrary theme={content.theme} globals={globalList} onClose={() => setAdding(false)}
+          onAdd={(b) => insert(b)} onAddGlobal={(g) => insertGlobal(g)} />
+      )}
+      {issues && <PublishCheck issues={issues} onFix={fixIssue} onPublish={doPublish} onClose={() => setIssues(null)} />}
       {toast && <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-neutral-900 px-4 py-2 text-sm text-white shadow-lg">{toast}</div>}
     </div>
   )

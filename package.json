@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:sql": "node tests/sql/run.mjs .",
+    "test:ui": "python3 tests/ui/ui_test.py"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
@@ -17,6 +19,7 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@tailwindcss/container-queries": "^0.1.1",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",

@@ -19,23 +19,30 @@ export const BANK = {
 export const DEFAULT_PLANS: Plan[] = [
   {
     id: 'free', name: 'Gratis', tagline: 'Untuk mencoba & usaha baru', price: 0, yearly_months: 10, sort: 0, highlight: false, active: true,
-    pages: 1, collections: 1, entries: 20, versions: 3,
+    pages: 1, collections: 1, entries: 20, versions: 3, team_seats: 0, billing: 'monthly',
     badge: true, custom_domain: false, csv: false, sources: false, integrations: false, custom_css: false, schedule: false,
     features: ['1 landing page', 'Subdomain gratis', 'Form leads + CRM', 'Analitik dasar', '1 koleksi konten (20 entri)', 'Riwayat 3 versi', 'Badge "Dibuat dengan LandingKit"'],
     promo_price: null, promo_label: '', promo_until: null,
   },
   {
     id: 'pro', name: 'Pro', tagline: 'Untuk bisnis yang serius beriklan', price: 49000, yearly_months: 10, sort: 1, highlight: true, active: true,
-    pages: 5, collections: 10, entries: 500, versions: 30,
+    pages: 5, collections: 10, entries: 500, versions: 30, team_seats: 1, billing: 'monthly',
     badge: false, custom_domain: true, csv: true, sources: true, integrations: true, custom_css: true, schedule: true,
     features: ['5 landing page', 'Tanpa badge', 'Domain sendiri', '10 koleksi konten (500 entri)', 'Jadwal terbit & CSS kustom', 'Sumber trafik & klik tombol', 'Meta Pixel, GA4, webhook', 'Ekspor CSV', 'Riwayat 30 versi'],
     promo_price: null, promo_label: '', promo_until: null,
   },
   {
     id: 'bisnis', name: 'Bisnis', tagline: 'Untuk agensi & multi-brand', price: 149000, yearly_months: 10, sort: 2, highlight: false, active: true,
-    pages: 25, collections: 50, entries: 5000, versions: 30,
+    pages: 25, collections: 50, entries: 5000, versions: 30, team_seats: 5, billing: 'monthly',
     badge: false, custom_domain: true, csv: true, sources: true, integrations: true, custom_css: true, schedule: true,
-    features: ['25 landing page', 'Semua fitur Pro', '50 koleksi (5.000 entri)', 'Cocok untuk agensi', 'Prioritas dukungan'],
+    features: ['25 landing page', 'Semua fitur Pro', '50 koleksi (5.000 entri)', '5 anggota tim', 'Cocok untuk agensi', 'Prioritas dukungan'],
+    promo_price: null, promo_label: '', promo_until: null,
+  },
+  {
+    id: 'undangan', name: 'Undangan', tagline: 'Bayar sekali per acara', price: 79000, yearly_months: 10, sort: 3, highlight: false, active: true,
+    pages: 1, collections: 1, entries: 20, versions: 10, team_seats: 0, billing: 'once', once_days: 180,
+    badge: false, custom_domain: false, csv: true, sources: false, integrations: false, custom_css: false, schedule: true,
+    features: ['1 undangan digital premium', 'Aktif 6 bulan, bayar sekali', 'Tanpa badge', 'Ucapan & doa tamu tanpa batas', 'Link tamu massal WhatsApp', 'Ekspor CSV ucapan & RSVP'],
     promo_price: null, promo_label: '', promo_until: null,
   },
 ]
@@ -64,9 +71,10 @@ export const PLAN_FLAGS: { key: keyof Plan; label: string; hint: string }[] = [
   { key: 'badge', label: 'Tampilkan badge LandingKit', hint: 'Badge kecil "Dibuat dengan LandingKit" di halaman' },
 ]
 
-export const PLAN_LIMITS: { key: 'pages' | 'collections' | 'entries' | 'versions'; label: string }[] = [
+export const PLAN_LIMITS: { key: 'pages' | 'collections' | 'entries' | 'versions' | 'team_seats'; label: string }[] = [
   { key: 'pages', label: 'Landing page' }, { key: 'collections', label: 'Koleksi' },
   { key: 'entries', label: 'Entri koleksi' }, { key: 'versions', label: 'Riwayat versi / halaman' },
+  { key: 'team_seats', label: 'Anggota tim' },
 ]
 
 export const LEAD_STATUSES: { id: LeadStatus; label: string; cls: string }[] = [
@@ -79,4 +87,16 @@ export const LEAD_STATUSES: { id: LeadStatus; label: string; cls: string }[] = [
 
 export const rupiah = (n: number) => (n === 0 ? 'Rp0' : 'Rp' + n.toLocaleString('id-ID'))
 
-export const RESERVED_SLUGS = ['www', 'app', 'admin', 'api', 'dashboard', 'login', 'mail', 'p']
+/** Slug yang tidak boleh dipakai pelanggan (subdomain sistem & kata yang rawan phishing). Sama dengan reserved_slug() di database. */
+export const RESERVED_SLUGS = [
+  'www', 'app', 'admin', 'api', 'dashboard', 'login', 'mail', 'p', 'masuk', 'daftar', 'editor', 'akun', 'auth', 'oauth', 'sso', 'account', 'accounts',
+  'billing', 'tagihan', 'pembayaran', 'payment', 'pay', 'checkout', 'invoice', 'support', 'bantuan', 'help', 'cs', 'status', 'blog', 'docs', 'dokumentasi',
+  'cdn', 'static', 'assets', 'media', 'img', 'images', 'files', 'download', 'ftp', 'smtp', 'imap', 'pop', 'webmail', 'email', 'ns1', 'ns2', 'dns',
+  'secure', 'security', 'verify', 'verifikasi', 'verification', 'update', 'reset', 'password', 'sandi', 'signin', 'signup', 'register', 'portal',
+  'official', 'resmi', 'landingkit', 'syababhacks', 'root', 'system', 'sistem', 'test', 'staging', 'dev', 'demo', 'beta', 'internal',
+  'bank', 'bca', 'bri', 'bni', 'mandiri', 'bsi', 'btn', 'cimb', 'danamon', 'permata', 'ocbc', 'jenius', 'dana', 'ovo', 'gopay', 'shopeepay', 'linkaja',
+  'paypal', 'google', 'facebook', 'instagram', 'whatsapp', 'tiktok', 'apple', 'microsoft', 'shopee', 'tokopedia', 'lazada', 'bukalapak', 'gojek', 'grab',
+  'pajak', 'djp', 'bpjs', 'kemenkes', 'polri', 'kominfo', 'komdigi', 'pemerintah', 'gov',
+]
+/** Kata yang tidak boleh ada di bagian mana pun slug (rawan phishing) */
+export const RISKY_SLUG_PARTS = ['login', 'signin', 'verifikasi', 'verify', 'password', 'sandi', 'otp', 'reset-akun', 'klaim-hadiah', 'undian-resmi', 'bansos']

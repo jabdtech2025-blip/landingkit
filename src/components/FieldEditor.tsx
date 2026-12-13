@@ -1,11 +1,77 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Images, Loader2, Plus, Trash2, Upload, X } from 'lucide-react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, Crosshair, ImagePlus, Images, Loader2, Plus, Search, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { api } from '../lib/api'
+import { STOCK, STOCK_CATEGORIES, UNSPLASH_KEY, searchUnsplash, stockUrl } from '../lib/stock'
 import type { Collection, MediaItem } from '../types'
 import type { Field } from '../blocks/schema'
 import type { Item } from '../types'
 
-const LINK_HINT = 'Isi "wa" untuk WhatsApp, "#form" untuk lompat ke formulir, atau URL lengkap.'
+/** Konteks editor: daftar bagian (anchor) halaman & penulis AI */
+export interface FieldEnv {
+  anchors?: { id: string; label: string }[]
+  /** Tulis/perbaiki teks dengan AI. Kosong = fitur AI belum aktif */
+  ai?: (label: string, current: string) => Promise<string>
+}
+export const FieldEnvContext = createContext<FieldEnv>({})
+
+type LinkMode = 'wa' | 'anchor' | 'url' | 'tel' | 'mail' | 'none'
+function linkMode(v: string): LinkMode {
+  if (!v) return 'none'
+  if (v === 'wa') return 'wa'
+  if (v.startsWith('#')) return 'anchor'
+  if (v.startsWith('tel:')) return 'tel'
+  if (v.startsWith('mailto:')) return 'mail'
+  return 'url'
+}
+
+/** Pemilih tautan: WhatsApp / bagian halaman / URL / telepon / email */
+export function LinkInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { anchors = [] } = useContext(FieldEnvContext)
+  const mode = linkMode(value)
+  const set = (m: LinkMode) => {
+    if (m === mode) return
+    onChange({ wa: 'wa', anchor: `#${anchors[0]?.id ?? 'form'}`, url: 'https://', tel: 'tel:', mail: 'mailto:', none: '' }[m])
+  }
+  return (
+    <div className="space-y-1.5">
+      <select className="input" value={mode} onChange={(e) => set(e.target.value as LinkMode)}>
+        <option value="wa">Chat WhatsApp</option>
+        <option value="anchor">Lompat ke bagian halaman</option>
+        <option value="url">Buka alamat web (URL)</option>
+        <option value="tel">Telepon</option>
+        <option value="mail">Kirim email</option>
+        <option value="none">Tanpa tautan</option>
+      </select>
+      {mode === 'anchor' && (
+        <select className="input" value={value.slice(1)} onChange={(e) => onChange(`#${e.target.value}`)}>
+          {!anchors.some((a) => a.id === value.slice(1)) && <option value={value.slice(1)}>#{value.slice(1)} (tidak ditemukan)</option>}
+          {anchors.map((a) => <option key={a.id} value={a.id}>{a.label} (#{a.id})</option>)}
+        </select>
+      )}
+      {mode === 'url' && <input className="input" value={value} placeholder="https://…" onChange={(e) => onChange(e.target.value.trim())} />}
+      {mode === 'tel' && <input className="input" value={value.slice(4)} placeholder="0812…" inputMode="tel" onChange={(e) => onChange(`tel:${e.target.value.replace(/[^\d+]/g, '')}`)} />}
+      {mode === 'mail' && <input className="input" value={value.slice(7)} placeholder="nama@email.com" type="email" onChange={(e) => onChange(`mailto:${e.target.value.trim()}`)} />}
+      {mode === 'url' && value && !/^https?:\/\/[^\s.]+\.[^\s]+/.test(value) && <p className="text-[11px] text-amber-600">Alamat web harus diawali https:// dan lengkap.</p>}
+    </div>
+  )
+}
+
+function AiButton({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const { ai } = useContext(FieldEnvContext)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (!ai) return null
+  return (
+    <>
+      <button type="button" disabled={busy} title={value ? 'Perbaiki dengan AI' : 'Tulis dengan AI'}
+        onClick={async () => { setBusy(true); setErr(''); try { onChange(await ai(label, value)) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }}
+        className="absolute right-1.5 top-1.5 rounded-md p-1 text-violet-600 hover:bg-violet-50 disabled:opacity-50">
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+      </button>
+      {err && <p className="mt-1 text-[11px] text-red-600">{err}</p>}
+    </>
+  )
+}
 
 function Single({ field, value, onChange, collections }: { field: Field; value: string; onChange: (v: string) => void; collections?: Collection[] }) {
   switch (field.type) {
@@ -27,7 +93,7 @@ function Single({ field, value, onChange, collections }: { field: Field; value: 
         </div>
       )
     case 'textarea':
-      return <textarea className="input min-h-[72px]" rows={3} value={value} onChange={(e) => onChange(e.target.value)} />
+      return <div className="relative"><textarea className="input min-h-[72px] pr-8" rows={3} value={value} onChange={(e) => onChange(e.target.value)} /><AiButton label={field.label} value={value} onChange={onChange} /></div>
     case 'select':
       return (
         <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
@@ -39,9 +105,9 @@ function Single({ field, value, onChange, collections }: { field: Field; value: 
     case 'datetime':
       return <input type="datetime-local" className="input" value={value.replace(' ', 'T').slice(0, 16)} onChange={(e) => onChange(e.target.value)} />
     case 'url':
-      return <input className="input" value={value} title={LINK_HINT} placeholder="wa / #form / https://…" onChange={(e) => onChange(e.target.value)} />
+      return <LinkInput value={value} onChange={onChange} />
     default:
-      return <input className="input" value={value} onChange={(e) => onChange(e.target.value)} />
+      return <div className="relative"><input className="input pr-8" value={value} onChange={(e) => onChange(e.target.value)} /><AiButton label={field.label} value={value} onChange={onChange} /></div>
   }
 }
 
@@ -89,11 +155,92 @@ export function MediaPicker({ onPick, onClose }: { onPick: (url: string) => void
   )
 }
 
+/** Foto stok gratis: koleksi kurasi + pencarian Unsplash (bila kunci API diisi) */
+export function StockPicker({ onPick, onClose }: { onPick: (url: string) => void; onClose: () => void }) {
+  const [cat, setCat] = useState<string>(STOCK_CATEGORIES[0])
+  const [q, setQ] = useState('')
+  const [results, setResults] = useState<{ url: string; thumb: string; alt: string; credit: string }[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  async function search(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr('')
+    try { setResults(await searchUnsplash(q)) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  }
+  const list = results ?? STOCK.filter((p) => p.cat === cat).map((p) => ({ url: stockUrl(p.id), thumb: stockUrl(p.id, 400), alt: p.alt, credit: '' }))
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-neutral-900/50 sm:items-center sm:p-4" onClick={onClose}>
+      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-t-2xl bg-white sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-neutral-200 p-4">
+          <div><h3 className="font-bold">Foto stok gratis</h3><p className="text-xs text-neutral-500">Unsplash — boleh dipakai komersial tanpa atribusi.</p></div>
+          <button onClick={onClose} className="btn-ghost px-2"><X className="h-4 w-4" /></button>
+        </div>
+        {UNSPLASH_KEY && (
+          <form onSubmit={search} className="flex gap-2 border-b border-neutral-100 p-3">
+            <div className="relative flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-neutral-400" /><input className="input pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari foto (bahasa Inggris lebih banyak hasil)…" /></div>
+            <button className="btn-primary py-1.5" disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cari'}</button>
+            {results && <button type="button" onClick={() => setResults(null)} className="btn-ghost text-xs">Koleksi</button>}
+          </form>
+        )}
+        {!results && (
+          <div className="flex gap-1.5 overflow-x-auto border-b border-neutral-100 p-3">
+            {STOCK_CATEGORIES.map((c) => <button key={c} onClick={() => setCat(c)} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${cat === c ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-600'}`}>{c}</button>)}
+          </div>
+        )}
+        {err && <p className="mx-4 mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-600">{err}</p>}
+        <div className="grid flex-1 grid-cols-2 gap-2 overflow-y-auto p-3 sm:grid-cols-3">
+          {list.map((p) => (
+            <button key={p.url} onClick={() => { onPick(p.url); onClose() }} className="group overflow-hidden rounded-lg ring-1 ring-neutral-200 hover:ring-2 hover:ring-neutral-800" title={p.alt}>
+              <img src={p.thumb} alt={p.alt} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+              <div className="truncate px-2 py-1 text-left text-[11px] text-neutral-500">{p.alt}{p.credit && ` · ${p.credit}`}</div>
+            </button>
+          ))}
+          {results?.length === 0 && <p className="col-span-full p-6 text-center text-sm text-neutral-500">Tidak ada hasil.</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Klik pada gambar untuk menentukan bagian yang tetap terlihat saat gambar dipotong */
+function FocalPicker({ value, onChange, onClose }: { value: string; onChange: (v: string) => void; onClose: () => void }) {
+  const base = value.replace(/#fp=\d+,\d+$/, '')
+  const m = value.match(/#fp=(\d+),(\d+)$/)
+  const [pt, setPt] = useState<[number, number]>(m ? [+m[1], +m[2]] : [50, 50])
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-900/60 p-4" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-2xl bg-white p-4" onClick={(e) => e.stopPropagation()}>
+        <h3 className="font-bold">Titik fokus gambar</h3>
+        <p className="mb-3 text-xs text-neutral-500">Klik bagian terpenting (mis. wajah atau produk). Bagian ini tetap terlihat saat gambar dipotong di HP maupun desktop.</p>
+        <div className="relative cursor-crosshair overflow-hidden rounded-lg" onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          setPt([Math.round(((e.clientX - r.left) / r.width) * 100), Math.round(((e.clientY - r.top) / r.height) * 100)])
+        }}>
+          <img src={base} alt="" className="w-full select-none" draggable={false} />
+          <span className="pointer-events-none absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-indigo-500/60 shadow" style={{ left: `${pt[0]}%`, top: `${pt[1]}%` }} />
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {[['1 / 1', 'Persegi'], ['16 / 9', 'Lebar'], ['3 / 4', 'Potret']].map(([r, l]) => (
+            <div key={r} className="text-center text-[11px] text-neutral-500">
+              <img src={base} alt="" className="w-full rounded object-cover" style={{ aspectRatio: r, objectPosition: `${pt[0]}% ${pt[1]}%` }} />{l}
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <button onClick={() => { onChange(base); onClose() }} className="btn-ghost text-sm">Reset</button>
+          <button onClick={() => { onChange(`${base}#fp=${pt[0]},${pt[1]}`); onClose() }} className="btn-primary">Simpan</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function ImageInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const ref = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [picker, setPicker] = useState(false)
+  const [stock, setStock] = useState(false)
+  const [focal, setFocal] = useState(false)
   async function pick(f: File | undefined) {
     if (!f) return
     setBusy(true); setErr('')
@@ -104,7 +251,7 @@ export function ImageInput({ value, onChange }: { value: string; onChange: (v: s
       <div className="flex gap-2">
         {value ? (
           <div className="relative h-9 w-9 shrink-0">
-            <img src={value} alt="" className="h-9 w-9 rounded object-cover ring-1 ring-neutral-200" />
+            <img src={value} alt="" className="h-9 w-9 rounded object-cover ring-1 ring-neutral-200" style={{ objectPosition: (value.match(/#fp=(\d+),(\d+)$/) ?? []).slice(1).map((x) => `${x}%`).join(' ') || undefined }} />
             <button type="button" onClick={() => onChange('')} className="absolute -right-1.5 -top-1.5 rounded-full bg-neutral-800 p-0.5 text-white"><X className="h-2.5 w-2.5" /></button>
           </div>
         ) : null}
@@ -113,10 +260,18 @@ export function ImageInput({ value, onChange }: { value: string; onChange: (v: s
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
         </button>
         <button type="button" onClick={() => setPicker(true)} className="btn-outline shrink-0 px-2.5" title="Pilih dari pustaka media"><Images className="h-4 w-4" /></button>
+        <button type="button" onClick={() => setStock(true)} className="btn-outline shrink-0 px-2.5" title="Foto stok gratis"><ImagePlus className="h-4 w-4" /></button>
         <input ref={ref} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
       </div>
+      {value && !value.startsWith('data:') && (
+        <button type="button" onClick={() => setFocal(true)} className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-500 hover:text-neutral-900">
+          <Crosshair className="h-3 w-3" />{/#fp=/.test(value) ? 'Titik fokus diatur — ubah' : 'Atur titik fokus'}
+        </button>
+      )}
       {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
       {picker && <MediaPicker onPick={onChange} onClose={() => setPicker(false)} />}
+      {stock && <StockPicker onPick={onChange} onClose={() => setStock(false)} />}
+      {focal && <FocalPicker value={value} onChange={onChange} onClose={() => setFocal(false)} />}
     </div>
   )
 }

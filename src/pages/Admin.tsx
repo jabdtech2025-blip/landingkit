@@ -8,19 +8,23 @@ import { usePlans } from '../lib/plans'
 import PlansManager from './admin/PlansManager'
 import VouchersManager from './admin/VouchersManager'
 import { publicUrl } from '../lib/urls'
-import type { AuditLog, Invoice, Page, PlanId, Profile } from '../types'
+import type { AbuseReport, AuditLog, Invoice, Page, PlanId, Profile } from '../types'
 
-type Tab = 'invoices' | 'plans' | 'vouchers' | 'users' | 'pages' | 'settings' | 'audit'
+type Tab = 'invoices' | 'plans' | 'vouchers' | 'users' | 'pages' | 'reports' | 'settings' | 'audit'
 const dt = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
 export default function Admin() {
   const { profile, refresh } = useAuth()
-  const { planFor, get: getPlan, all: allPlans } = usePlans()
+  const { get: getPlan, all: allPlans } = usePlans()
   const [users, setUsers] = useState<Profile[]>([])
   const [pages, setPages] = useState<Page[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [audit, setAudit] = useState<AuditLog[]>([])
   const [announcement, setAnnouncement] = useState('')
+  const [reports, setReports] = useState<AbuseReport[]>([])
+  const [trialDays, setTrialDays] = useState(14)
+  const [trialPlan, setTrialPlan] = useState('pro')
+  const [trialSaved, setTrialSaved] = useState(false)
   const [saved, setSaved] = useState(false)
   const [tab, setTab] = useState<Tab>('invoices')
   const [q, setQ] = useState('')
@@ -31,27 +35,35 @@ export default function Admin() {
     api.adminListPages().then(setPages)
     api.adminListInvoices().then(setInvoices)
     api.adminListAudit().then(setAudit)
-    api.getSettings().then((s) => setAnnouncement(s.announcement))
+    api.getSettings().then((s) => { setAnnouncement(s.announcement); setTrialDays(s.trial_days ?? 0); setTrialPlan(s.trial_plan ?? 'pro') })
+    api.adminListReports().then(setReports).catch(() => {})
   }
   useEffect(() => { if (profile?.is_admin) load() }, [profile?.is_admin])
   if (!profile?.is_admin) return <Navigate to="/dashboard" replace />
 
   const run = async (fn: () => Promise<void>) => { setErr(''); try { await fn(); load(); refresh() } catch (e) { setErr((e as Error).message) } }
   const pending = invoices.filter((i) => i.status === 'unpaid')
-  const paying = users.filter((u) => planFor(u).price > 0)
-  const mrr = paying.reduce((a, u) => a + planFor(u).price, 0)
+  // MRR dari uang yang benar-benar dibayar: tagihan lunas terakhir tiap pengguna aktif,
+  // dibagi jumlah bulannya. Voucher 100%, masa coba, dan paket pemberian admin tidak dihitung.
+  const nowIso = new Date().toISOString()
+  const active = users.filter((u) => u.plan !== 'free' && (!u.plan_until || u.plan_until > nowIso))
+  const lastPaid = new Map<string, Invoice>()
+  invoices.filter((i) => i.status === 'paid').forEach((i) => { const cur = lastPaid.get(i.user_id); if (!cur || (i.paid_at ?? '') > (cur.paid_at ?? '')) lastPaid.set(i.user_id, i) })
+  const paying = active.filter((u) => (lastPaid.get(u.id)?.amount ?? 0) > 0 && getPlan(u.plan).billing !== 'once')
+  const mrr = paying.reduce((a, u) => { const i = lastPaid.get(u.id)!; return a + Math.round(i.amount / Math.max(1, i.months)) }, 0)
+  const freeRiders = active.length - paying.length
   const month = new Date().toISOString().slice(0, 7)
   const revenueMonth = invoices.filter((i) => i.status === 'paid' && i.paid_at?.startsWith(month)).reduce((a, i) => a + i.amount, 0)
   const ql = q.toLowerCase()
 
-  const TABS: [Tab, string][] = [['invoices', `Tagihan (${pending.length})`], ['plans', `Paket (${allPlans.length})`], ['vouchers', 'Voucher'], ['users', `Pengguna (${users.length})`], ['pages', `Halaman (${pages.length})`], ['settings', 'Pengaturan'], ['audit', 'Log aktivitas']]
+  const TABS: [Tab, string][] = [['invoices', `Tagihan (${pending.length})`], ['plans', `Paket (${allPlans.length})`], ['vouchers', 'Voucher'], ['users', `Pengguna (${users.length})`], ['pages', `Halaman (${pages.length})`], ['reports', `Laporan (${reports.filter((r) => r.status === 'open').length})`], ['settings', 'Pengaturan'], ['audit', 'Log aktivitas']]
 
   return (
     <div>
       <h1 className="mb-6 text-2xl font-extrabold tracking-tight">Superadmin</h1>
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[['Pengguna', String(users.length)], ['Pelanggan berbayar', String(paying.length)], ['MRR (estimasi)', rupiah(mrr)], ['Pemasukan bulan ini', rupiah(revenueMonth)]].map(([k, v]) => (
-          <div key={k} className="card p-4"><div className="text-xs text-neutral-500">{k}</div><div className="text-xl font-extrabold tabular-nums">{v}</div></div>
+        {[['Pengguna', String(users.length), ''], ['Pelanggan berbayar', String(paying.length), freeRiders ? `+${freeRiders} masa coba/voucher/hadiah` : ''], ['MRR', rupiah(mrr), 'dari tagihan lunas, tanpa voucher 100%'], ['Pemasukan bulan ini', rupiah(revenueMonth), '']].map(([k, v, hint]) => (
+          <div key={k} className="card p-4"><div className="text-xs text-neutral-500">{k}</div><div className="text-xl font-extrabold tabular-nums">{v}</div>{hint && <div className="mt-0.5 text-[11px] text-neutral-400">{hint}</div>}</div>
         ))}
       </div>
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-neutral-200">
@@ -137,7 +149,42 @@ export default function Admin() {
         </div>
       )}
 
+      {tab === 'reports' && (
+        <div className="card divide-y divide-neutral-100">
+          {reports.length === 0 && <p className="p-6 text-center text-sm text-neutral-500">Belum ada laporan dari pengunjung.</p>}
+          {reports.map((r) => (
+            <div key={r.id} className={`flex flex-wrap items-start gap-3 p-4 text-sm ${r.status === 'resolved' ? 'opacity-50' : ''}`}>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{r.reason} · <a className="underline" href={publicUrl({ slug: r.page_slug, custom_domain: null })} target="_blank" rel="noreferrer">{r.page_title || r.page_slug}</a></div>
+                {r.detail && <p className="mt-1 whitespace-pre-line text-neutral-600">{r.detail}</p>}
+                <div className="mt-1 text-xs text-neutral-500">{dt(r.created_at)}{r.contact && ` · pelapor: ${r.contact}`} · {r.status === 'open' ? 'terbuka' : 'selesai'}</div>
+              </div>
+              {r.status === 'open' && (
+                <div className="flex gap-2">
+                  <button onClick={() => run(() => api.adminResolveReport(r.id, false))} className="btn-outline py-1.5 text-xs">Tidak bermasalah</button>
+                  <button onClick={() => run(() => api.adminResolveReport(r.id, true))} className="btn-primary bg-red-600 py-1.5 text-xs hover:bg-red-700">Turunkan halaman</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
       {tab === 'settings' && (
+        <div className="space-y-4">
+        <div className="card max-w-xl space-y-3 p-5">
+          <label className="label">Masa coba untuk pengguna baru</label>
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="number" min={0} max={60} className="input w-24" value={trialDays} onChange={(e) => { setTrialDays(Number(e.target.value)); setTrialSaved(false) }} />
+            <span className="text-sm">hari paket</span>
+            <select className="input w-auto" value={trialPlan} onChange={(e) => { setTrialPlan(e.target.value); setTrialSaved(false) }}>
+              {allPlans.filter((p) => p.id !== 'free' && p.billing !== 'once').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <button onClick={() => run(async () => { await api.adminSaveSettings({ trial_days: trialDays, trial_plan: trialPlan }); setTrialSaved(true) })} className="btn-primary">Simpan</button>
+            {trialSaved && <span className="text-xs text-emerald-600">Tersimpan</span>}
+          </div>
+          <p className="text-xs text-neutral-500">0 = tanpa masa coba. Pengguna Gratis bisa mengaktifkan sekali dari dashboard; setelah habis otomatis kembali ke Gratis.</p>
+        </div>
         <div className="card max-w-xl space-y-3 p-5">
           <label className="label">Pengumuman di dashboard semua pengguna</label>
           <textarea className="input" rows={3} maxLength={500} placeholder="mis. Maintenance Sabtu 22.00–23.00 WIB" value={announcement} onChange={(e) => { setAnnouncement(e.target.value); setSaved(false) }} />
@@ -146,6 +193,7 @@ export default function Admin() {
             {announcement && <button onClick={() => run(async () => { await api.adminSetAnnouncement(''); setAnnouncement('') })} className="btn-ghost">Hapus pengumuman</button>}
             {saved && <span className="text-xs text-emerald-600">Tersimpan</span>}
           </div>
+        </div>
         </div>
       )}
 

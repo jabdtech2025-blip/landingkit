@@ -1,5 +1,5 @@
 import type { Profile, PlanId } from '../../types'
-import { RESERVED_SLUGS } from '../../config'
+import { RESERVED_SLUGS, RISKY_SLUG_PARTS } from '../../config'
 
 export const slugify = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -9,6 +9,7 @@ export function validateSlug(slug: string): string | null {
   if (!/^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])?$/.test(slug))
     return 'Slug 3–40 karakter: huruf kecil, angka, dan tanda hubung.'
   if (RESERVED_SLUGS.includes(slug)) return 'Slug ini tidak tersedia.'
+  if (RISKY_SLUG_PARTS.some((w) => slug.split('-').join('-').includes(w))) return 'Slug ini tidak diizinkan (mengandung kata yang rawan disalahgunakan).'
   return null
 }
 

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Lock } from 'lucide-react'
-import { ImageInput } from '../../components/FieldEditor'
+import { CheckCircle2, Copy, Loader2, Lock, ShieldAlert } from 'lucide-react'
+import { ImageInput, LinkInput } from '../../components/FieldEditor'
 import { ColorInput, Seg } from './ThemePanel'
 import { api, slugify, validateSlug } from '../../lib/api'
 import { publicHost } from '../../lib/urls'
 import type { Plan } from '../../types'
-import type { BlockStyle, Page, PageContent, PageVersion } from '../../types'
+import type { Block, BlockStyle, Page, PageContent, PageVersion, Widgets } from '../../types'
+import { BLOCKS } from '../../blocks/schema'
 
 const timeAgo = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -69,7 +70,14 @@ export function StyleEditor({ style, onChange, primary, clipboard, onCopy, onPas
       )}
       <div><label className="label">Warna teks</label><Seg value={style.text ?? 'auto'} options={[['auto', 'Otomatis'], ['light', 'Terang'], ['dark', 'Gelap']]} onChange={(v) => set({ text: v })} /></div>
       <div><label className="label">Warna teks bebas</label><ColorInput value={style.textColor ?? ''} placeholder="(ikuti tema)" onChange={(v) => set({ textColor: v })} /></div>
-      <div><label className="label">Jarak atas-bawah</label><Seg value={style.padding ?? 'md'} options={[['none', '0'], ['sm', 'S'], ['md', 'M'], ['lg', 'L'], ['xl', 'XL']]} onChange={(v) => set({ padding: v })} /></div>
+      <div className="space-y-3 rounded-lg border border-neutral-200 p-3">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Tipografi & tombol bagian ini</div>
+        <div><label className="label">Ukuran judul</label><Seg value={style.titleScale ?? 'auto'} options={[['auto', 'Tema'], ['sm', 'S'], ['md', 'M'], ['lg', 'L'], ['xl', 'XL']]} onChange={(v) => set({ titleScale: v === 'auto' ? undefined : v })} /></div>
+        <div><label className="label">Warna judul</label><ColorInput value={style.headingColor ?? ''} placeholder="(ikuti warna teks)" onChange={(v) => set({ headingColor: v })} onReset={() => set({ headingColor: undefined })} /></div>
+        <div><label className="label">Warna tombol</label><ColorInput value={style.btnColor ?? ''} placeholder={primary} onChange={(v) => set({ btnColor: v })} onReset={() => set({ btnColor: undefined })} /></div>
+      </div>
+      <div><label className="label">Jarak atas-bawah (desktop)</label><Seg value={style.padding ?? 'md'} options={[['none', '0'], ['sm', 'S'], ['md', 'M'], ['lg', 'L'], ['xl', 'XL']]} onChange={(v) => set({ padding: v })} /></div>
+      <div><label className="label">Jarak atas-bawah (HP)</label><Seg value={style.paddingMobile ?? 'auto'} options={[['auto', 'Ikuti'], ['none', '0'], ['sm', 'S'], ['md', 'M'], ['lg', 'L']]} onChange={(v) => set({ paddingMobile: v === 'auto' ? undefined : v })} /></div>
       <div><label className="label">Lebar konten</label><Seg value={style.width ?? 'auto'} options={[['auto', 'Tema'], ['narrow', 'Sempit'], ['normal', 'Normal'], ['wide', 'Lebar'], ['full', 'Penuh']]} onChange={(v) => set({ width: v })} /></div>
       <div><label className="label">Perataan judul</label><Seg value={style.align ?? 'auto'} options={[['auto', 'Tengah'], ['left', 'Kiri']]} onChange={(v) => set({ align: v })} /></div>
       <div><label className="label">Tinggi minimum bagian</label><Seg value={style.minH ?? 'auto'} options={[['auto', 'Isi'], ['sm', '40%'], ['md', '60%'], ['lg', '80%'], ['screen', 'Layar']]} onChange={(v) => set({ minH: v })} /></div>
@@ -95,12 +103,23 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
   const [slug, setSlug] = useState(page.slug)
   const [domain, setDomain] = useState(page.custom_domain ?? '')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const setSeo = (k: keyof PageContent['seo'], v: string) => setContent({ ...content, seo: { ...content.seo, [k]: v } })
+  const [verifying, setVerifying] = useState(false)
+  const setSeo = (k: keyof PageContent['seo'], v: string | boolean) => setContent({ ...content, seo: { ...content.seo, [k]: v } })
+  const txtName = page.custom_domain ? `_landingkit.${page.custom_domain.replace(/^www\./, '')}` : ''
+  async function verify() {
+    setVerifying(true); setMsg(null)
+    try {
+      const r = await api.verifyDomain(page.id)
+      setMsg({ ok: r.verified, text: r.message })
+      if (r.verified) { const fresh = await api.getPage(page.id); if (fresh) setPage(fresh) }
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setVerifying(false) }
+  }
 
   async function saveAddress() {
     setMsg(null)
     const v = validateSlug(slug); if (v) { setMsg({ ok: false, text: v }); return }
     const d = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+    if (d && !/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(d)) { setMsg({ ok: false, text: 'Format domain tidak valid. Contoh: www.tokoanda.com' }); return }
     try {
       setPage(await api.updatePage(page.id, { slug, custom_domain: d || null }))
       setDomain(d); setMsg({ ok: true, text: 'Alamat disimpan.' })
@@ -121,7 +140,21 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
           {plan.custom_domain ? (
             <>
               <input className="input" placeholder="www.tokoanda.com" value={domain} onChange={(e) => setDomain(e.target.value)} />
-              <p className="mt-1 text-xs text-neutral-500">Arahkan CNAME domain Anda ke <b>cname.vercel-dns.com</b>, lalu admin menambahkannya di Vercel.</p>
+              {page.custom_domain && page.custom_domain === domain.trim().toLowerCase() && (
+                page.domain_verified ? (
+                  <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-600"><CheckCircle2 className="h-3.5 w-3.5" />Domain terverifikasi & aktif</p>
+                ) : (
+                  <div className="mt-2 space-y-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+                    <p className="flex items-center gap-1.5 font-semibold"><ShieldAlert className="h-3.5 w-3.5" />Belum terverifikasi — ikuti 2 langkah di pengelola DNS domain Anda:</p>
+                    <ol className="list-decimal space-y-1.5 pl-4">
+                      <li>Tambah <b>CNAME</b> untuk <code>{page.custom_domain}</code> → <code>cname.vercel-dns.com</code></li>
+                      <li>Tambah <b>TXT</b> dengan nama <DnsValue v={txtName} /> dan nilai <DnsValue v={page.domain_token ?? '…'} /></li>
+                    </ol>
+                    <p>Perubahan DNS bisa butuh beberapa menit hingga 24 jam.</p>
+                    <button onClick={verify} disabled={verifying} className="btn-outline w-full bg-white py-1.5">{verifying ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Periksa & verifikasi'}</button>
+                  </div>
+                )
+              )}
             </>
           ) : <Locked text="Domain sendiri tersedia di paket Pro." />}
         </div>
@@ -130,7 +163,10 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
       </div>
       <div><label className="label">Judul SEO</label><input className="input" value={content.seo.title} onChange={(e) => setSeo('title', e.target.value)} /><p className="mt-1 text-xs text-neutral-400">{content.seo.title.length}/60 karakter</p></div>
       <div><label className="label">Deskripsi SEO</label><textarea className="input" rows={3} value={content.seo.description} onChange={(e) => setSeo('description', e.target.value)} /><p className="mt-1 text-xs text-neutral-400">{content.seo.description.length}/160 karakter</p></div>
-      <div><label className="label">Gambar pratinjau link (og:image)</label><ImageInput value={content.seo.ogImage ?? ''} onChange={(v) => setSeo('ogImage', v)} /></div>
+      <div><label className="label">Gambar pratinjau link (og:image)</label><ImageInput value={content.seo.ogImage ?? ''} onChange={(v) => setSeo('ogImage', v)} /><p className="mt-1 text-xs text-neutral-500">Tampil saat link dibagikan di WhatsApp, Facebook, Telegram. Ukuran ideal 1200×630.</p></div>
+      <div><label className="label">Favicon (ikon tab browser)</label><ImageInput value={content.seo.favicon ?? ''} onChange={(v) => setSeo('favicon', v)} /><p className="mt-1 text-xs text-neutral-500">Gambar persegi, mis. logo Anda.</p></div>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!content.seo.noindex} onChange={(e) => setSeo('noindex', e.target.checked)} />
+        <span>Sembunyikan dari Google<span className="block text-xs text-neutral-500">Untuk halaman undangan pribadi atau promo tertutup.</span></span></label>
       <div>
         <label className="label">Nomor WhatsApp</label>
         <input className="input" placeholder="6281234567890" value={content.seo.whatsapp} onChange={(e) => setSeo('whatsapp', e.target.value)} />
@@ -222,6 +258,111 @@ export function HistoryTab({ page, title, content, plan, onRestore }: {
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+function DnsValue({ v }: { v: string }) {
+  return (
+    <button type="button" onClick={() => navigator.clipboard?.writeText(v).catch(() => {})} title="Salin"
+      className="inline-flex max-w-full items-center gap-1 break-all rounded bg-white px-1.5 py-0.5 text-left font-mono text-[11px] ring-1 ring-amber-200">
+      {v}<Copy className="h-3 w-3 shrink-0" />
+    </button>
+  )
+}
+
+function Toggle({ on, set, title, desc }: { on?: boolean; set: (v: boolean) => void; title: string; desc: string }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <input type="checkbox" className="mt-1 h-4 w-4 accent-neutral-900" checked={!!on} onChange={(e) => set(e.target.checked)} />
+      <span><span className="block text-sm font-semibold">{title}</span><span className="block text-xs text-neutral-500">{desc}</span></span>
+    </label>
+  )
+}
+
+/** Widget konversi, keranjang, dan A/B test */
+export function ConversionTab({ content, setContent, blocks }: { content: PageContent; setContent: (c: PageContent) => void; blocks: Block[] }) {
+  const w = content.widgets ?? {}
+  const setW = <K extends keyof Widgets>(k: K, patch: Partial<NonNullable<Widgets[K]>>) =>
+    setContent({ ...content, widgets: { ...w, [k]: { ...(w[k] ?? {}), ...patch } } })
+  const cart = content.cart ?? {}
+  const setCart = (patch: Partial<NonNullable<PageContent['cart']>>) => setContent({ ...content, cart: { ...cart, ...patch } })
+  const ab = content.abtest ?? {}
+  const setAb = (patch: Partial<NonNullable<PageContent['abtest']>>) => setContent({ ...content, abtest: { ...ab, ...patch } })
+  const heroes = blocks.filter((b) => b.type === 'hero')
+  const box = 'space-y-3 rounded-lg border border-neutral-200 p-3'
+  return (
+    <div className="space-y-4">
+      <div className={box}>
+        <Toggle on={w.wa?.enabled} set={(v) => setW('wa', { enabled: v })} title="Tombol WhatsApp melayang" desc="Selalu terlihat di pojok layar." />
+        {w.wa?.enabled && <>
+          {!content.seo.whatsapp && <p className="rounded bg-amber-50 p-2 text-xs text-amber-800">Isi nomor WhatsApp di tab Atur.</p>}
+          <div><label className="label">Teks tombol (opsional)</label><input className="input" value={w.wa.label ?? ''} placeholder="Chat kami" onChange={(e) => setW('wa', { label: e.target.value })} /></div>
+          <div><label className="label">Pesan pembuka</label><input className="input" value={w.wa.text ?? ''} placeholder="Halo, saya mau tanya…" onChange={(e) => setW('wa', { text: e.target.value })} /></div>
+          <div><label className="label">Posisi</label><Seg value={w.wa.position ?? 'right'} options={[['right', 'Kanan'], ['left', 'Kiri']]} onChange={(v) => setW('wa', { position: v })} /></div>
+        </>}
+      </div>
+      <div className={box}>
+        <Toggle on={w.stickyBar?.enabled} set={(v) => setW('stickyBar', { enabled: v, cta: w.stickyBar?.cta || 'Pesan sekarang', link: w.stickyBar?.link || 'wa' })} title="Bar tombol menempel di bawah" desc="Tombol aksi selalu terlihat saat pengunjung menggulir — efektif di HP." />
+        {w.stickyBar?.enabled && <>
+          <div><label className="label">Teks singkat (opsional)</label><input className="input" value={w.stickyBar.text ?? ''} placeholder="Promo berakhir Minggu ini" onChange={(e) => setW('stickyBar', { text: e.target.value })} /></div>
+          <div><label className="label">Teks tombol</label><input className="input" value={w.stickyBar.cta ?? ''} onChange={(e) => setW('stickyBar', { cta: e.target.value })} /></div>
+          <div><label className="label">Tujuan tombol</label><LinkInput value={w.stickyBar.link ?? 'wa'} onChange={(v) => setW('stickyBar', { link: v })} /></div>
+          <div><label className="label">Tampil di</label><Seg value={w.stickyBar.show ?? 'mobile'} options={[['mobile', 'HP saja'], ['all', 'Semua']]} onChange={(v) => setW('stickyBar', { show: v })} /></div>
+          <div><label className="label">Muncul setelah digulir</label><Seg value={w.stickyBar.after ?? '0'} options={[['0', 'Langsung'], ['300', '300px'], ['700', '700px']]} onChange={(v) => setW('stickyBar', { after: v })} /></div>
+        </>}
+      </div>
+      <div className={box}>
+        <Toggle on={w.popup?.enabled} set={(v) => setW('popup', { enabled: v, title: w.popup?.title || 'Diskon 10% untuk pesanan pertama', cta: w.popup?.cta || 'Ambil diskon', link: w.popup?.link || 'wa', trigger: w.popup?.trigger || 'delay', delay: w.popup?.delay || '8' })} title="Popup penawaran" desc="Tampil setelah beberapa detik, saat akan keluar, atau setelah digulir." />
+        {w.popup?.enabled && <>
+          <div><label className="label">Kapan muncul</label><Seg value={w.popup.trigger ?? 'delay'} options={[['delay', 'Waktu'], ['exit', 'Mau keluar'], ['scroll', 'Digulir']]} onChange={(v) => setW('popup', { trigger: v })} /></div>
+          {(w.popup.trigger ?? 'delay') === 'delay' && <div><label className="label">Setelah (detik)</label><input type="number" min={1} className="input" value={w.popup.delay ?? '8'} onChange={(e) => setW('popup', { delay: e.target.value })} /></div>}
+          {w.popup.trigger === 'scroll' && <div><label className="label">Setelah digulir (%)</label><input type="number" min={5} max={95} className="input" value={w.popup.scroll ?? '50'} onChange={(e) => setW('popup', { scroll: e.target.value })} /></div>}
+          <div><label className="label">Judul</label><input className="input" value={w.popup.title ?? ''} onChange={(e) => setW('popup', { title: e.target.value })} /></div>
+          <div><label className="label">Teks</label><textarea className="input" rows={2} value={w.popup.text ?? ''} onChange={(e) => setW('popup', { text: e.target.value })} /></div>
+          <div><label className="label">Gambar (opsional)</label><ImageInput value={w.popup.image ?? ''} onChange={(v) => setW('popup', { image: v })} /></div>
+          <div><label className="label">Teks tombol</label><input className="input" value={w.popup.cta ?? ''} onChange={(e) => setW('popup', { cta: e.target.value })} /></div>
+          <div><label className="label">Tujuan tombol</label><LinkInput value={w.popup.link ?? 'wa'} onChange={(v) => setW('popup', { link: v })} /></div>
+          <div><label className="label">Frekuensi</label><Seg value={w.popup.frequency ?? 'session'} options={[['session', 'Sekali/kunjungan'], ['day', 'Sekali/hari'], ['always', 'Selalu']]} onChange={(v) => setW('popup', { frequency: v })} /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div><label className="label">Mulai</label><input type="datetime-local" className="input px-2 text-xs" value={w.popup.start ?? ''} onChange={(e) => setW('popup', { start: e.target.value })} /></div>
+            <div><label className="label">Sampai</label><input type="datetime-local" className="input px-2 text-xs" value={w.popup.end ?? ''} onChange={(e) => setW('popup', { end: e.target.value })} /></div>
+          </div>
+          <p className="text-xs text-neutral-500">Popup hanya tampil di halaman terbit, tidak di editor.</p>
+        </>}
+      </div>
+      <div className={box}>
+        <Toggle on={cart.enabled} set={(v) => setCart({ enabled: v })} title="Keranjang & pemesanan" desc="Tombol di Katalog Produk menjadi 'Tambah ke keranjang'. Pesanan tercatat di Leads lalu lanjut ke WhatsApp." />
+        {cart.enabled && <>
+          <div><label className="label">Metode pembayaran (pisahkan koma)</label><input className="input" value={cart.methods ?? ''} placeholder="Transfer bank, QRIS, COD" onChange={(e) => setCart({ methods: e.target.value })} /></div>
+          <div><label className="label">Ongkos kirim</label><Seg value={cart.shipping ?? 'wa'} options={[['wa', 'Via WA'], ['flat', 'Tarif tetap'], ['free', 'Gratis'], ['none', 'Tanpa kirim']]} onChange={(v) => setCart({ shipping: v })} /></div>
+          {cart.shipping === 'flat' && (
+            <div className="grid grid-cols-2 gap-2">
+              <div><label className="label">Tarif (Rp)</label><input type="number" className="input" value={cart.flatFee ?? ''} placeholder="15000" onChange={(e) => setCart({ flatFee: e.target.value })} /></div>
+              <div><label className="label">Gratis min. (Rp)</label><input type="number" className="input" value={cart.minFree ?? ''} placeholder="200000" onChange={(e) => setCart({ minFree: e.target.value })} /></div>
+            </div>
+          )}
+          <div><label className="label">Minta alamat</label><Seg value={cart.askAddress ?? 'yes'} options={[['yes', 'Ya'], ['no', 'Tidak']]} onChange={(v) => setCart({ askAddress: v })} /></div>
+          <div><label className="label">Catatan di keranjang (opsional)</label><input className="input" value={cart.note ?? ''} placeholder="Pesanan diproses H+1 setelah pembayaran." onChange={(e) => setCart({ note: e.target.value })} /></div>
+          <p className="text-xs text-neutral-500">Pembayaran online otomatis (QRIS/VA) dapat diaktifkan admin bila payment gateway sudah tersambung.</p>
+        </>}
+      </div>
+      <div className={box}>
+        <Toggle on={ab.enabled} set={(v) => setAb({ enabled: v, blockId: ab.blockId || heroes[0]?.id })} title="A/B test judul hero" desc="Separuh pengunjung melihat versi B. Hasilnya tampil di Analitik." />
+        {ab.enabled && (heroes.length === 0 ? <p className="text-xs text-amber-700">Tambahkan blok Hero dulu.</p> : <>
+          {heroes.length > 1 && (
+            <div><label className="label">Hero yang diuji</label>
+              <select className="input" value={ab.blockId} onChange={(e) => setAb({ blockId: e.target.value })}>
+                {heroes.map((h, i) => <option key={h.id} value={h.id}>{BLOCKS.hero.name} {i + 1}: {String(h.props.title).slice(0, 30)}</option>)}
+              </select>
+            </div>
+          )}
+          <p className="rounded bg-neutral-50 p-2 text-xs text-neutral-600"><b>Versi A</b> (sekarang): {String(heroes.find((h) => h.id === ab.blockId)?.props.title ?? '').slice(0, 80)}</p>
+          <div><label className="label">Judul versi B</label><textarea className="input" rows={2} value={ab.title ?? ''} onChange={(e) => setAb({ title: e.target.value })} /></div>
+          <div><label className="label">Subjudul versi B (opsional)</label><textarea className="input" rows={2} value={ab.subtitle ?? ''} onChange={(e) => setAb({ subtitle: e.target.value })} /></div>
+          <div><label className="label">Tombol versi B (opsional)</label><input className="input" value={ab.cta ?? ''} onChange={(e) => setAb({ cta: e.target.value })} /></div>
+        </>)}
+      </div>
     </div>
   )
 }

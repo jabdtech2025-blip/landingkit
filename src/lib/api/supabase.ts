@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Api } from './types'
+import type { Api, AiTask } from './types'
+import type { AbuseReport, PlatformSettings, TeamMember, UserTemplate, Workspace } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage, Wish } from '../../types'
 import { compressImage } from './util'
 import { PAYMENT_GATEWAY } from '../../config'
@@ -25,6 +26,19 @@ export function supabaseApi(sb: SupabaseClient): Api {
     return r.data as T
   }
   const me = async () => { const id = await uid(); if (!id) throw new Error('Silakan masuk dulu.'); return id }
+  /** Ruang kerja aktif: milik sendiri, atau pemilik tim tempat pengguna menjadi anggota */
+  const WS_KEY = 'lk-workspace'
+  const ws = async () => { try { return localStorage.getItem(WS_KEY) || await me() } catch { return me() } }
+  /** Panggil Edge Function & terjemahkan pesan error-nya */
+  const fn = async <T,>(name: string, body: object): Promise<T> => {
+    const { data, error } = await sb.functions.invoke(name, { body: body as Record<string, unknown> })
+    if (error) {
+      let msg = error.message
+      try { const b = await (error as { context?: Response }).context?.json(); if (b?.error) msg = b.error } catch { /* abaikan */ }
+      throw new Error(msg)
+    }
+    return data as T
+  }
 
   const api: Api = {
     demo: false,
@@ -43,19 +57,46 @@ export function supabaseApi(sb: SupabaseClient): Api {
     },
     async updateProfile(patch) { must(await sb.from('profiles').update(patch).eq('id', await me())) },
     async getSettings() {
-      const r = await sb.from('platform_settings').select('announcement').eq('id', 1).maybeSingle()
-      return { announcement: (r.data as { announcement?: string } | null)?.announcement ?? '' }
+      const r = await sb.from('platform_settings').select('*').eq('id', 1).maybeSingle()
+      const d = (r.data ?? {}) as Partial<PlatformSettings>
+      return { announcement: d.announcement ?? '', trial_days: d.trial_days ?? 0, trial_plan: d.trial_plan ?? 'pro' }
     },
+    async startTrial() { must(await sb.rpc('start_trial')) },
+    async verifyDomain(page_id) { return fn<{ verified: boolean; message: string }>('domain-verify', { page_id }) },
+
+    async listMyTemplates() { return must<UserTemplate[]>(await sb.from('user_templates').select('*').eq('owner_id', await ws()).order('created_at', { ascending: false })) },
+    async saveMyTemplate(name, content) { return must<UserTemplate>(await sb.from('user_templates').insert({ owner_id: await ws(), name: name.slice(0, 80), content }).select().single()) },
+    async deleteMyTemplate(id) { must(await sb.from('user_templates').delete().eq('id', id)) },
+
+    async listWorkspaces() {
+      const mine = await me()
+      const p = must<Profile | null>(await sb.from('profiles').select('*').eq('id', mine).maybeSingle())
+      const others = must<{ owner_id: string; role: 'editor' | 'viewer'; owner_email: string; owner_name: string }[]>(await sb.rpc('my_workspaces')) ?? []
+      return [
+        { owner_id: mine, name: p?.full_name || 'Ruang kerja saya', email: p?.email ?? '', role: 'owner' as const },
+        ...others.map((o): Workspace => ({ owner_id: o.owner_id, name: o.owner_name || o.owner_email, email: o.owner_email, role: o.role })),
+      ]
+    },
+    currentWorkspace() { try { return localStorage.getItem(WS_KEY) } catch { return null } },
+    setWorkspace(owner) { try { if (owner) localStorage.setItem(WS_KEY, owner); else localStorage.removeItem(WS_KEY) } catch { /* abaikan */ } },
+    async listTeam() { return must<TeamMember[]>(await sb.from('team_members').select('*').eq('owner_id', await me()).order('created_at')) },
+    async inviteMember(p_email, p_role) { must(await sb.rpc('invite_member', { p_email: p_email.trim().toLowerCase(), p_role })) },
+    async removeMember(email) { must(await sb.from('team_members').delete().eq('owner_id', await me()).eq('email', email)) },
+
+    aiEnabled: (import.meta.env.VITE_AI_ENABLED as string | undefined) === 'true',
+    async aiWrite(task: AiTask) { return (await fn<{ text: string }>('ai-generate', task)).text },
+
+    async reportPage(p_page, p_reason, p_detail, p_contact) { must(await sb.rpc('report_page', { p_page, p_reason, p_detail, p_contact })) },
 
     async listPlans() {
       return must<Plan[]>(await sb.from('plans').select('*').order('sort').order('price'))
     },
     async listPages() {
-      return must<Page[]>(await sb.from('pages').select('*').eq('owner_id', await me()).order('updated_at', { ascending: false }))
+      return must<Page[]>(await sb.from('pages').select('*').eq('owner_id', await ws()).order('updated_at', { ascending: false }))
     },
     async getPage(id) { return must<Page | null>(await sb.from('pages').select('*').eq('id', id).maybeSingle()) },
     async createPage(title, slug, content) {
-      return must<Page>(await sb.from('pages').insert({ owner_id: await me(), title, slug, content }).select().single())
+      return must<Page>(await sb.from('pages').insert({ owner_id: await ws(), title, slug, content }).select().single())
     },
     async updatePage(id, patch) { return must<Page>(await sb.from('pages').update(patch).eq('id', id).select().single()) },
     async deletePage(id) { must(await sb.from('pages').delete().eq('id', id)) },
@@ -71,11 +112,11 @@ export function supabaseApi(sb: SupabaseClient): Api {
       const path = `${owner}/${crypto.randomUUID()}.${ext}`
       must(await sb.storage.from('media').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' }))
       const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl
-      must(await sb.from('media').insert({ owner_id: owner, url, path, name: file.name.slice(0, 120), size: blob.size }))
+      must(await sb.from('media').insert({ owner_id: await ws(), url, path, name: file.name.slice(0, 120), size: blob.size }))
       return url
     },
     async listMedia() {
-      return must<MediaItem[]>(await sb.from('media').select('*').eq('owner_id', await me()).order('created_at', { ascending: false }))
+      return must<MediaItem[]>(await sb.from('media').select('*').eq('owner_id', await ws()).order('created_at', { ascending: false }))
     },
     async deleteMedia(id) {
       const m = must<MediaItem | null>(await sb.from('media').select('*').eq('id', id).maybeSingle())
@@ -84,10 +125,10 @@ export function supabaseApi(sb: SupabaseClient): Api {
     },
 
     async listGlobals() {
-      return must<GlobalSection[]>(await sb.from('global_sections').select('*').eq('owner_id', await me()).order('updated_at', { ascending: false }))
+      return must<GlobalSection[]>(await sb.from('global_sections').select('*').eq('owner_id', await ws()).order('updated_at', { ascending: false }))
     },
     async createGlobal(name, block) {
-      return must<GlobalSection>(await sb.from('global_sections').insert({ owner_id: await me(), name, block }).select().single())
+      return must<GlobalSection>(await sb.from('global_sections').insert({ owner_id: await ws(), name, block }).select().single())
     },
     async updateGlobal(id, patch) {
       must(await sb.from('global_sections').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id))
@@ -95,22 +136,22 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async deleteGlobal(id) { must(await sb.from('global_sections').delete().eq('id', id)) },
 
     async listCollections() {
-      return must<Collection[]>(await sb.from('collections').select('*').eq('owner_id', await me()).order('created_at'))
+      return must<Collection[]>(await sb.from('collections').select('*').eq('owner_id', await ws()).order('created_at'))
     },
     async createCollection(name, slug, fields) {
-      return must<Collection>(await sb.from('collections').insert({ owner_id: await me(), name, slug, fields }).select().single())
+      return must<Collection>(await sb.from('collections').insert({ owner_id: await ws(), name, slug, fields }).select().single())
     },
     async updateCollection(id, patch) { must(await sb.from('collections').update(patch).eq('id', id)) },
     async deleteCollection(id) { must(await sb.from('collections').delete().eq('id', id)) },
     async listEntries(collectionId) {
-      let q = sb.from('entries').select('*').eq('owner_id', await me())
+      let q = sb.from('entries').select('*').eq('owner_id', await ws())
       if (collectionId) q = q.eq('collection_id', collectionId)
       return must<Entry[]>(await q.order('sort').order('created_at', { ascending: false }))
     },
     async saveEntry(e) {
       const row = { collection_id: e.collection_id, slug: e.slug, data: e.data ?? {}, status: e.status ?? 'draft', sort: e.sort ?? 0, updated_at: new Date().toISOString() }
       if (e.id) return must<Entry>(await sb.from('entries').update(row).eq('id', e.id).select().single())
-      return must<Entry>(await sb.from('entries').insert({ ...row, owner_id: await me() }).select().single())
+      return must<Entry>(await sb.from('entries').insert({ ...row, owner_id: await ws() }).select().single())
     },
     async deleteEntry(id) { must(await sb.from('entries').delete().eq('id', id)) },
     async reorderEntries(ids) {
@@ -121,7 +162,7 @@ export function supabaseApi(sb: SupabaseClient): Api {
       return must<PageVersion[]>(await sb.from('page_versions').select('*').eq('page_id', pageId).order('created_at', { ascending: false }))
     },
     async saveVersion(page, label) {
-      must(await sb.from('page_versions').insert({ page_id: page.id, owner_id: await me(), title: page.title, label, content: page.content }))
+      must(await sb.from('page_versions').insert({ page_id: page.id, owner_id: page.owner_id, title: page.title, label, content: page.content }))
     },
 
     async getPublicPage({ slug, domain }) {
@@ -139,19 +180,19 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async listPublicWishes(p_page) { return must<Wish[]>(await sb.rpc('list_wishes', { p_page, p_limit: 50 })) ?? [] },
     async submitWish(p_page, p_name, p_message) { must(await sb.rpc('submit_wish', { p_page, p_name, p_message })) },
     async listWishes() {
-      return must<(Wish & { page_id: string })[]>(await sb.from('wishes').select('*').eq('owner_id', await me()).order('created_at', { ascending: false }).limit(1000))
+      return must<(Wish & { page_id: string })[]>(await sb.from('wishes').select('*').eq('owner_id', await ws()).order('created_at', { ascending: false }).limit(1000))
     },
     async updateWish(id, patch) { must(await sb.from('wishes').update(patch).eq('id', id)) },
     async deleteWish(id) { must(await sb.from('wishes').delete().eq('id', id)) },
     async listLeads() {
-      return must<Lead[]>(await sb.from('leads').select('*').eq('owner_id', await me()).order('created_at', { ascending: false }).limit(2000))
+      return must<Lead[]>(await sb.from('leads').select('*').eq('owner_id', await ws()).order('created_at', { ascending: false }).limit(2000))
     },
     async updateLead(id, patch) { must(await sb.from('leads').update(patch).eq('id', id)) },
     async deleteLead(id) { must(await sb.from('leads').delete().eq('id', id)) },
     async listEvents(days) {
       const since = new Date(Date.now() - days * 864e5).toISOString()
       return must<PageEvent[]>(await sb.from('events').select('id,page_id,type,source,label,created_at')
-        .eq('owner_id', await me()).gte('created_at', since).order('created_at', { ascending: false }).limit(50000))
+        .eq('owner_id', await ws()).gte('created_at', since).order('created_at', { ascending: false }).limit(50000))
     },
 
     async createInvoice(p_plan, p_months, p_gateway = 'manual', voucher) {
@@ -185,6 +226,9 @@ export function supabaseApi(sb: SupabaseClient): Api {
       if (isNew) must(await sb.from('plans').insert(plan))
       else must(await sb.from('plans').update(rest).eq('id', id))
     },
+    async adminListReports() { return must<AbuseReport[]>(await sb.rpc('admin_list_reports')) ?? [] },
+    async adminResolveReport(p_id, p_unpublish) { must(await sb.rpc('admin_resolve_report', { p_id, p_unpublish })) },
+    async adminSaveSettings(patch) { must(await sb.rpc('admin_save_settings', { p_patch: patch })) },
     async adminListVouchers() { return must<Voucher[]>(await sb.from('vouchers').select('*').order('created_at', { ascending: false })) },
     async adminSaveVoucher(v, isNew) {
       const { id, created_at: _c, ...rest } = v

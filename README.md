@@ -7,6 +7,9 @@ Platform multi-tenant: pelanggan daftar, pilih template, edit landing page denga
 ## Identitas merek
 Logo "Blok L" (sidebar + footer membentuk huruf L, ditambah satu blok modul — landing page yang dirakit dari kit). File di `public/brand/`: `landingkit-mark.svg/.png`, `landingkit-full-light.svg/.png` (untuk latar terang), `landingkit-full-dark.svg/.png` (untuk latar gelap); favicon di `public/favicon.svg`. Semua SVG berbasis path, tidak bergantung font terpasang. Warna merek: hitam `#0a0a0a`, putih, abu `#737373`.
 
+## Rilis terbaru
+**v8 (Desember 2026)** — editor profesional (pustaka section bergambar, editor HP, kanvas desktop asli, pemeriksaan sebelum terbit, foto stok, titik fokus, merek akun), widget konversi (WA melayang, bar menempel, popup, keranjang, A/B test), verifikasi domain DNS, preview link WA/FB dari server, masa coba, paket sekali bayar, tim & ruang kerja, notifikasi lead, penulis AI, laporan penyalahgunaan. Detail & langkah pasang: **[docs/RILIS-V8.md](docs/RILIS-V8.md)**. Setelah `schema.sql`, jalankan juga `supabase/migrations/v8_maraton.sql`.
+
 ## Fitur
 **Pembuat tema**
 - 8 preset (Hitam Minimal, Malam Neon, Indigo Modern, Elegan Serif, Hijau Segar, Hangat Ceria, Korporat Biru, Pastel Lembut), tombol acak, salin/tempel tema antar halaman
