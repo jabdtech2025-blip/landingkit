@@ -308,6 +308,33 @@ export function demoApi(): Api {
       const t: UserTemplate = { id: uuid(), owner_id: u.id, name, content: structuredClone(content), created_at: now() }
       db.userTemplates = [t, ...(db.userTemplates ?? [])]; save(db); return t
     },
+    async shareTemplate(id, shared, meta = {}) {
+      const db = load(); const u = mustMe(db)
+      const t = (db.userTemplates ?? []).find((x) => x.id === id && x.owner_id === u.id); if (!t) throw new Error('Template tidak ditemukan.')
+      Object.assign(t, { shared, description: (meta.description ?? '').slice(0, 200), category: meta.category || 'lainnya', author_name: (meta.author || u.full_name || '').slice(0, 60) })
+      save(db)
+    },
+    async listCommunityTemplates(category, q) {
+      const db = load(); const term = q?.trim().toLowerCase()
+      return (db.userTemplates ?? []).filter((t) => t.shared && (!category || t.category === category) && (!term || `${t.name} ${t.description}`.toLowerCase().includes(term)))
+        .sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0))
+        .map((t) => ({ id: t.id, name: t.name, description: t.description ?? '', category: t.category ?? 'lainnya', author_name: t.author_name ?? '', uses: t.uses ?? 0, mine: t.owner_id === db.session,
+          content: (() => { const c = structuredClone(t.content); delete c.tracking; delete c.headCode; delete c.abtest; delete c.cart; c.seo = { ...c.seo, whatsapp: '' }; return c })() }))
+    },
+    async useCommunityTemplate(id) {
+      const db = load(); mustMe(db)
+      const t = (db.userTemplates ?? []).find((x) => x.id === id && x.shared); if (!t) throw new Error('Template tidak tersedia.')
+      if (t.owner_id !== db.session) t.uses = (t.uses ?? 0) + 1
+      save(db)
+      const c = structuredClone(t.content); delete c.tracking; delete c.headCode; delete c.abtest; delete c.cart; c.seo = { ...c.seo, whatsapp: '' }
+      return c
+    },
+    async adminHideTemplate(id, hidden) { const db = load(); requireAdmin(db); const t = (db.userTemplates ?? []).find((x) => x.id === id); if (t) t.shared = !hidden; save(db) },
+    async myReferral() {
+      const db = load(); const u = mustMe(db)
+      return { code: u.id.slice(0, 7), reward_days: 30, signups: 0, rewarded: 0, days_earned: 0, bonus_pending: 0 }
+    },
+    async claimReferral() { return false },
     async deleteMyTemplate(id) { const db = load(); db.userTemplates = (db.userTemplates ?? []).filter((t) => t.id !== id); save(db) },
     async listMySections() { const db = load(); return (db.userSections ?? []).filter((t) => t.owner_id === db.session) },
     async saveMySection(name, block) {

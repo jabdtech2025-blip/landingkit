@@ -80,6 +80,8 @@ export interface Block {
   /** Jika diisi, isi & gaya diambil dari bagian global (dipakai bersama banyak halaman) */
   globalId?: string
   style?: BlockStyle
+  /** Dikunci pemilik (paket agensi): anggota tim tidak bisa mengubah/menghapus */
+  locked?: boolean
   props: Record<string, string | Item[]>
 }
 
@@ -258,6 +260,8 @@ export interface Plan {
   integrations: boolean
   custom_css: boolean
   schedule: boolean
+  /** fitur agensi: kunci bagian (v9) */
+  agency?: boolean
   features: string[]
   /** Jumlah anggota tim yang bisa diundang */
   team_seats?: number
@@ -401,7 +405,20 @@ export interface UserTemplate {
   name: string
   content: PageContent
   created_at: string
+  /** dibagikan ke galeri komunitas (v9) */
+  shared?: boolean
+  description?: string
+  category?: string
+  author_name?: string
+  uses?: number
 }
+
+/** Template di galeri komunitas (salinan publik yang sudah dibersihkan) */
+export interface CommunityTemplate {
+  id: string; name: string; description: string; category: string; author_name: string; uses: number; content: PageContent; mine: boolean
+}
+
+export interface ReferralInfo { code: string; reward_days: number; signups: number; rewarded: number; days_earned: number; bonus_pending: number }
 
 export type LeadStatus = 'baru' | 'dihubungi' | 'negosiasi' | 'deal' | 'batal'
 

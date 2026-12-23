@@ -296,5 +296,60 @@ const bs = (await q(`select billing_name, billing_tax_id, trial_days from public
 ok(bs.billing_name === 'PT LandingKit Digital' && bs.billing_tax_id.startsWith('01.') && bs.trial_days >= 0, 'identitas penagih tersimpan tanpa mengubah pengaturan lain')
 ok(!!(await err(as(A, () => q(`select public.admin_save_settings('{"billing_name":"x"}')`)))), 'hanya admin yang mengubah identitas penagih')
 
+
+console.log('\n[Tahap 9 · referral, kunci bagian, template komunitas]')
+const D = '77777777-7777-7777-7777-777777777777', E = '88888888-8888-8888-8888-888888888888'
+await db.exec(`insert into auth.users (id, email) values ('${D}', 'd@x.com'), ('${E}', 'e@x.com')`)
+const refA = (await as(A, () => q(`select public.my_referral() r`)))[0].r
+ok(/^[a-f0-9]{7}$/.test(refA.code) && refA.reward_days === 30, `kode referral dibuat: ${refA.code}`)
+ok((await as(A, () => q(`select public.my_referral() r`)))[0].r.code === refA.code, 'kode referral tetap sama')
+ok((await as(A, () => q(`select public.claim_referral($1) r`, [refA.code])))[0].r === false, 'tidak bisa memakai kode sendiri')
+ok((await as(D, () => q(`select public.claim_referral($1) r`, [refA.code.toUpperCase()])))[0].r === true, 'pengguna baru memakai kode referral')
+ok((await as(D, () => q(`select public.claim_referral($1) r`, [refA.code])))[0].r === false, 'kode referral hanya sekali')
+await as(D, () => q(`update public.profiles set bonus_days = 999, referred_by = null where id = $1`, [D]))
+const dp = (await q(`select bonus_days, referred_by from public.profiles where id=$1`, [D]))[0]
+ok(dp.bonus_days === 0 && dp.referred_by === A, 'pengguna tidak bisa mengubah bonus/pengajaknya sendiri')
+const untilA0 = (await q(`select plan_until from public.profiles where id=$1`, [A]))[0].plan_until
+const invD = (await as(D, () => q(`select public.create_invoice('pro', 1, 'manual', null) r`)))[0].r
+await as(ADM, () => q(`select public.mark_invoice($1, true)`, [invD.id]))
+const untilA1 = (await q(`select plan_until from public.profiles where id=$1`, [A]))[0].plan_until
+ok(Math.round((new Date(untilA1) - new Date(untilA0)) / 864e5) === 30, 'pembayaran pertama teman → masa aktif pengajak +30 hari')
+const invD2 = (await as(D, () => q(`select public.create_invoice('pro', 1, 'manual', null) r`)))[0].r
+await as(ADM, () => q(`select public.mark_invoice($1, true)`, [invD2.id]))
+ok((await q(`select count(*)::int n from public.referral_rewards where referrer=$1`, [A]))[0].n === 1, 'hadiah hanya untuk pembayaran pertama')
+const refC = (await as(C, () => q(`select public.my_referral() r`)))[0].r
+await as(E, () => q(`select public.claim_referral($1)`, [refC.code]))
+const invE = (await as(E, () => q(`select public.create_invoice('pro', 1, 'manual', null) r`)))[0].r
+await as(ADM, () => q(`select public.mark_invoice($1, true)`, [invE.id]))
+ok((await q(`select bonus_days from public.profiles where id=$1`, [C]))[0].bonus_days === 30, 'pengajak tanpa paket berbayar: bonus disimpan')
+const invC = (await as(C, () => q(`select public.create_invoice('pro', 1, 'manual', null) r`)))[0].r
+await as(ADM, () => q(`select public.mark_invoice($1, true)`, [invC.id]))
+const cp = (await q(`select bonus_days, extract(day from plan_until - now())::int d from public.profiles where id=$1`, [C]))[0]
+ok(cp.bonus_days === 0 && cp.d >= 59, `bonus dipakai saat pengajak berlangganan (${cp.d} hari)`)
+ok((await as(C, () => q(`select public.my_referral() r`)))[0].r.days_earned === 30, 'statistik hari yang didapat')
+
+// kunci bagian (B = editor tim A)
+await db.exec(`update public.team_members set role = 'editor' where owner_id = '${A}' and lower(email) = 'b@x.com'`)
+await db.exec(`update public.pages set content = jsonb_set(content, '{blocks}', '[{"id":"k1","type":"hero","locked":true,"props":{"title":"Desain agensi"}},{"id":"k2","type":"text","props":{"title":"Bebas"}}]') where id = '${page.id}'`)
+ok(/dikunci pemilik/.test(await as(B, () => err(q(`update public.pages set content = jsonb_set(content, '{blocks,0,props,title}', '"diubah klien"') where id=$1`, [page.id]))) ?? ''), 'anggota tim tidak bisa mengubah bagian terkunci')
+ok(/dikunci pemilik/.test(await as(B, () => err(q(`update public.pages set content = jsonb_set(content, '{blocks}', (content->'blocks') - 0) where id=$1`, [page.id]))) ?? ''), 'anggota tim tidak bisa menghapus bagian terkunci')
+ok(!(await as(B, () => err(q(`update public.pages set content = jsonb_set(content, '{blocks,1,props,title}', '"diubah klien"') where id=$1`, [page.id])))), 'bagian lain tetap bisa diubah anggota tim')
+ok(/Hanya pemilik/.test(await as(B, () => err(q(`update public.pages set content = jsonb_set(content, '{blocks,1,locked}', 'true') where id=$1`, [page.id]))) ?? ''), 'anggota tim tidak bisa mengunci bagian')
+ok(!(await as(A, () => err(q(`update public.pages set content = jsonb_set(content, '{blocks,0,props,title}', '"diubah pemilik"') where id=$1`, [page.id])))), 'pemilik tetap bisa mengubah bagian terkunci')
+ok((await q(`select public.plan_has($1, 'agency') r`, [A]))[0].r === false && (await q(`select count(*)::int n from public.plans where id='agensi' and agency`))[0].n === 1, 'paket Agensi tersedia dengan fitur agensi')
+
+// galeri template komunitas
+const tpl = (await as(A, () => q(`insert into public.user_templates (owner_id, name, content) values ($1, 'Kafe kece', '{"seo":{"title":"Kafe","whatsapp":"6281111"},"tracking":{"metaPixel":"123"},"headCode":"<script>x</script>","blocks":[]}') returning id`, [A])))[0]
+ok((await as(null, () => q(`select public.list_community_templates(null, null) r`)))[0].r.length === 0, 'template pribadi tidak tampil di galeri')
+ok(!!(await as(B, () => err(q(`select public.share_template($1, true)`, [tpl.id])))), 'hanya pemilik yang bisa membagikan template')
+await as(A, () => q(`select public.share_template($1, true, 'Untuk kedai kopi', 'bisnis', 'Studio A')`, [tpl.id]))
+const gal = (await as(null, () => q(`select public.list_community_templates('bisnis', 'kopi') r`)))[0].r
+ok(gal.length === 1 && gal[0].author_name === 'Studio A', 'template dibagikan tampil di galeri (filter & cari)')
+ok(!gal[0].content.tracking && !gal[0].content.headCode && gal[0].content.seo.whatsapp === '' && gal[0].content.seo.title === 'Kafe', 'salinan publik bersih dari nomor WA, piksel, dan kode head')
+const used = (await as(D, () => q(`select public.use_community_template($1) r`, [tpl.id])))[0].r
+ok(!!used.blocks && (await q(`select uses from public.user_templates where id=$1`, [tpl.id]))[0].uses === 1, 'memakai template menambah hitungan')
+await as(ADM, () => q(`select public.admin_hide_template($1, true)`, [tpl.id]))
+ok((await as(null, () => q(`select public.list_community_templates(null, null) r`)))[0].r.length === 0, 'admin bisa menyembunyikan template')
+
 console.log(fails ? `\n✗ ${fails} uji gagal` : '\n✓ Semua uji lulus')
 process.exit(fails ? 1 : 0)

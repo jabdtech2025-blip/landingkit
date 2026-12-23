@@ -39,7 +39,14 @@ export const DEFAULT_PLANS: Plan[] = [
     promo_price: null, promo_label: '', promo_until: null,
   },
   {
-    id: 'undangan', name: 'Undangan', tagline: 'Bayar sekali per acara', price: 79000, yearly_months: 10, sort: 3, highlight: false, active: true,
+    id: 'agensi', name: 'Agensi', tagline: 'Kelola situs banyak klien', price: 349000, yearly_months: 10, sort: 3, highlight: false, active: true,
+    pages: 100, subpages: 50, collections: 200, entries: 20000, versions: 50, team_seats: 15, billing: 'monthly', agency: true,
+    badge: false, custom_domain: true, csv: true, sources: true, integrations: true, custom_css: true, schedule: true,
+    features: ['100 situs klien', 'Subhalaman 50 per situs', '15 anggota tim', 'Kunci bagian agar klien tidak merusak desain', 'Review klien tanpa akun', 'Semua fitur Bisnis'],
+    promo_price: null, promo_label: '', promo_until: null,
+  },
+  {
+    id: 'undangan', name: 'Undangan', tagline: 'Bayar sekali per acara', price: 79000, yearly_months: 10, sort: 4, highlight: false, active: true,
     pages: 1, subpages: 0, collections: 1, entries: 20, versions: 10, team_seats: 0, billing: 'once', once_days: 180,
     badge: false, custom_domain: false, csv: true, sources: false, integrations: false, custom_css: false, schedule: true,
     features: ['1 undangan digital premium', 'Aktif 6 bulan, bayar sekali', 'Tanpa badge', 'Ucapan & doa tamu tanpa batas', 'Link tamu massal WhatsApp', 'Ekspor CSV ucapan & RSVP'],
@@ -69,6 +76,7 @@ export const PLAN_FLAGS: { key: keyof Plan; label: string; hint: string }[] = [
   { key: 'schedule', label: 'Jadwal terbit', hint: 'Halaman berganti otomatis pada waktu tertentu' },
   { key: 'custom_css', label: 'CSS kustom', hint: 'Tambahan gaya bebas per halaman' },
   { key: 'badge', label: 'Tampilkan badge LandingKit', hint: 'Badge kecil "Dibuat dengan LandingKit" di halaman' },
+  { key: 'agency', label: 'Fitur agensi', hint: 'Kunci bagian agar anggota tim/klien tidak bisa mengubah desain' },
 ]
 
 export const PLAN_LIMITS: { key: 'pages' | 'subpages' | 'collections' | 'entries' | 'versions' | 'team_seats'; label: string }[] = [

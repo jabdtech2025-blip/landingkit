@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api, AiTask } from './types'
-import type { AbuseReport, AdminOverview, PageComment, PublicCollection, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
+import type { AbuseReport, AdminOverview, CommunityTemplate, PageContent, ReferralInfo, PageComment, PublicCollection, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage, Wish } from '../../types'
 import { compressImage, imageExt } from './util'
 import { subpageSlug } from '../site'
@@ -328,6 +328,27 @@ export function supabaseApi(sb: SupabaseClient): Api {
       return must<Invoice>(await sb.rpc('create_invoice', { p_plan, p_months, p_gateway, p_voucher: voucher?.trim() || null }))
     },
     async checkVoucher(p_code, p_plan, p_months) { return must<VoucherQuote>(await sb.rpc('check_voucher', { p_code, p_plan, p_months })) },
+    async shareTemplate(id, shared, meta = {}) {
+      const r = await sb.rpc('share_template', { p_id: id, p_shared: shared, p_description: meta.description ?? '', p_category: meta.category ?? 'lainnya', p_author: meta.author ?? '' })
+      if (r.error && /share_template/.test(r.error.message)) throw new Error('Galeri komunitas belum aktif: admin perlu menjalankan migrasi v9_07_pertumbuhan.sql.')
+      must(r)
+    },
+    async listCommunityTemplates(category, q) {
+      const r = await sb.rpc('list_community_templates', { p_category: category ?? null, p_q: q ?? null })
+      if (r.error && /list_community_templates/.test(r.error.message)) return []
+      return must<CommunityTemplate[]>(r) ?? []
+    },
+    async useCommunityTemplate(id) { return must<PageContent>(await sb.rpc('use_community_template', { p_id: id })) },
+    async adminHideTemplate(id, hidden) { must(await sb.rpc('admin_hide_template', { p_id: id, p_hidden: hidden })) },
+    async myReferral() {
+      const r = await sb.rpc('my_referral')
+      if (r.error && /my_referral/.test(r.error.message)) return null
+      return must<ReferralInfo>(r)
+    },
+    async claimReferral(code) {
+      const r = await sb.rpc('claim_referral', { p_code: code })
+      return !r.error && r.data === true
+    },
     async getInvoice(number) {
       return must<Invoice | null>(await sb.from('invoices').select('*').eq('number', number).maybeSingle())
     },
@@ -363,7 +384,8 @@ export function supabaseApi(sb: SupabaseClient): Api {
       const save = (row: Partial<typeof plan>) => (isNew ? sb.from('plans').insert({ id, ...row }) : sb.from('plans').update(row).eq('id', id))
       const r = await save(rest)
       // migrasi v9_05 belum dijalankan: simpan tanpa kolom subpages
-      if (r.error && /subpages/.test(r.error.message)) { const { subpages: _x, ...old } = rest; void _x; must(await save(old)) } else must(r)
+      // migrasi v9 belum dijalankan: simpan tanpa kolom baru
+      if (r.error && /subpages|agency/.test(r.error.message)) { const { subpages: _x, agency: _y, ...old } = rest; void _x; void _y; must(await save(old)) } else must(r)
     },
     async adminListReports() { return must<AbuseReport[]>(await sb.rpc('admin_list_reports')) ?? [] },
     async adminResolveReport(p_id, p_unpublish) { must(await sb.rpc('admin_resolve_report', { p_id, p_unpublish })) },

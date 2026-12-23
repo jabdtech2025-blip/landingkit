@@ -1,3 +1,4 @@
+import { ReferralCard } from '../components/Referral'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Check, CheckCircle2, Copy, CreditCard, ExternalLink, Landmark, Loader2, QrCode, ShieldCheck, Ticket, Wallet, X } from 'lucide-react'
@@ -253,6 +254,7 @@ export default function Billing() {
         ))}
       </div>
 
+      <ReferralCard />
       {invoices.length > 0 && (
         <div className="mt-10">
           <h2 className="mb-3 font-bold">Riwayat tagihan</h2>

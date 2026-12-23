@@ -1,3 +1,4 @@
+import { ReferralCatcher } from './components/Referral'
 import { AppTranslator } from './i18n/AppTranslator'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom'
@@ -82,6 +83,7 @@ export default function App() {
     <Suspense fallback={<Loading />}>
       <Router>
         <AppTranslator />
+        <ReferralCatcher />
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/masuk" element={<AuthPage mode="login" />} />

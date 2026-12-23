@@ -101,6 +101,7 @@ export function normalizeBlock(raw: unknown): Block | null {
   const b: Block = { id: typeof raw.id === 'string' && raw.id ? raw.id : freshId(), type: raw.type as Block['type'], props }
   if (raw.hidden === true) b.hidden = true
   if (typeof raw.globalId === 'string' && raw.globalId) b.globalId = raw.globalId
+  if (raw.locked === true) b.locked = true
   const st = normalizeStyle(raw.style)
   if (st) b.style = st
   return b

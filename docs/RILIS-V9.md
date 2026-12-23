@@ -13,6 +13,7 @@ sampai kuncinya dipasang, jadi aplikasi tetap aman walau langkah pemasangan belu
 | 6 · Situs & SEO | Subhalaman, halaman blog, sitemap/robots, TikTok Pixel, GTM, event belanja | `supabase/migrations/v9_05_situs.sql` |
 | 7 · Bahasa Inggris | Antarmuka English, bahasa per halaman publik, 3 template English | — (tanpa SQL) |
 | 8 · Bisnis | Invoice & kuitansi, ringkasan admin, langkah awal, pusat bantuan | `supabase/migrations/v9_06_bisnis.sql` |
+| 9 · Pertumbuhan | Halaman penjualan, referral, paket Agensi + kunci bagian, galeri template komunitas | `supabase/migrations/v9_07_pertumbuhan.sql` |
 
 Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` dst. Semua aman dijalankan ulang.
 
@@ -324,3 +325,55 @@ menampilkan pesan untuk menjalankan migrasi.
   mengubah pengaturan lain, hanya admin yang boleh mengubah).
 - `npm run test:ui`: +9 uji (langkah awal & menyembunyikan, tautan invoice, invoice belum dibayar + kode unik, kuitansi
   lunas, pencarian pusat bantuan, ringkasan admin, simpan identitas penagih).
+
+---
+
+## Tahap 9 · Pertumbuhan
+
+### Yang berubah
+- **Halaman penjualan LandingKit** (beranda): kartu fitur baru (situs multi-halaman, blog, review klien, kerja tim, 494
+  foto, bahasa Inggris, galeri komunitas, ajak teman), FAQ baru (agensi, multi-halaman, program ajak teman), pita "baru"
+  diperbarui, tautan Pusat bantuan.
+- **Ajak teman (referral kredit).** Paket & tagihan → kartu *Ajak teman*: tautan `…/daftar?ref=KODE` + statistik
+  (mendaftar, sudah berlangganan, hari didapat). Tautan dibuka → kode disimpan → diklaim otomatis setelah teman
+  mendaftar/masuk (maks. 3 hari sejak daftar, belum pernah membayar, bukan kode sendiri).
+  - Saat **pembayaran pertama** teman lunas (transfer, Midtrans, atau voucher 100%), pengajak mendapat
+    `referral_days` hari (bawaan 30, ubah di tabel `platform_settings`). Bila pengajak sedang berlangganan berbayar →
+    langsung menambah masa aktif; bila belum → disimpan sebagai *bonus menunggu* dan otomatis ditambahkan saat ia
+    berlangganan. Hadiah hanya sekali per teman; pengguna tidak bisa mengubah kolom bonus/pengajaknya sendiri.
+- **Paket Agensi** (dibuat otomatis oleh migrasi; ubah harga/kuota di Superadmin → Paket): 100 situs, 50 subhalaman per
+  situs, 15 anggota tim, semua fitur Bisnis, plus fitur agensi:
+  - **Kunci bagian**: pemilik mencentang *Kunci bagian* di panel bagian. Anggota tim & klien tidak bisa mengubah,
+    menyembunyikan, menghapus, membuka kunci, atau mengunci bagian lain — **dicegah di database**, bukan hanya tampilan.
+    Ikon gembok tampil di toolbar bagian. (Ini fitur "kunci bagian" yang ditunda dari Tahap 4.)
+  - Flag baru *Fitur agensi* bisa dinyalakan di paket mana pun dari Superadmin → Paket.
+- **Galeri template komunitas.** Halaman baru → tab **Komunitas** (cari & filter kategori, jumlah pemakaian, nama
+  pembuat). Di tab *Template saya* → **Bagikan ke komunitas** (deskripsi, kategori, nama pembuat; bisa diperbarui atau
+  berhenti membagikan). Salinan publik **dibersihkan** dari nomor WhatsApp, piksel iklan, kode `<head>`, A/B test,
+  pengaturan keranjang, dan favicon. Superadmin → tab *Template komunitas* untuk menyembunyikan yang tidak pantas.
+
+### Pemasangan
+1. Jalankan `supabase/migrations/v9_07_pertumbuhan.sql`.
+2. (Opsional) atur hadiah referral: `update platform_settings set referral_days = 30;` (0 = program dimatikan).
+
+### Diuji
+- `npm run test:sql`: +24 uji (kode referral unik & tetap, tidak bisa kode sendiri/sekali saja, kolom bonus terlindungi,
+  +30 hari untuk pengajak berbayar, hanya pembayaran pertama, bonus tersimpan & terpakai saat berlangganan, kunci
+  bagian: edit/hapus/mengunci ditolak untuk tim tetapi bagian lain & pemilik bebas, paket Agensi, galeri: privat tidak
+  tampil, hanya pemilik membagikan, filter & cari, data pribadi dibersihkan, hitungan pemakaian, moderasi admin).
+- `npm run test:ui`: +8 uji (tautan ajakan, opsi & penyimpanan kunci bagian, bagikan template, tampil di galeri, membuat
+  halaman dari template komunitas, fitur baru di beranda).
+
+---
+
+## Ringkasan pemasangan v9 (urut)
+
+1. Jalankan SQL di Supabase → SQL Editor, berurutan: `v9_01_fondasi.sql`, `v9_02_editor.sql`, `v9_03_tim.sql`,
+   `v9_04_media.sql`, `v9_05_situs.sql`, `v9_06_bisnis.sql`, `v9_07_pertumbuhan.sql`. Semua aman dijalankan ulang.
+2. Redeploy Vercel (fungsi `api/sitemap`, `api/robots`, `api/og` ikut).
+3. Opsional, kapan saja (fitur tetap mati/aman sampai diisi):
+   - Turnstile: `VITE_TURNSTILE_SITE_KEY` (Vercel) + secret `TURNSTILE_SECRET` + `supabase functions deploy lead-submit`.
+   - Sentry: `VITE_SENTRY_DSN` (Vercel).
+   - Cloudflare R2: secret `R2_*` + `supabase functions deploy media-r2` (langkah lengkap di Tahap 5).
+   - Unsplash: secret `UNSPLASH_ACCESS_KEY` + `supabase functions deploy stock-search`.
+4. Superadmin → Pengaturan: isi *Identitas di invoice & kuitansi*. Superadmin → Paket: cek harga paket Agensi.

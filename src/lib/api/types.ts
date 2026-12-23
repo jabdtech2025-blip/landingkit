@@ -1,5 +1,5 @@
 import type { StockResult } from '../stock'
-import type { AdminOverview, PublicCollection,
+import type { AdminOverview, CommunityTemplate, ReferralInfo, PublicCollection,
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
   AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage, Wish,
   AbuseReport, PageComment, TeamMember, UserSection, UserTemplate, Workspace,
@@ -61,6 +61,14 @@ export interface Api {
   listMyTemplates(): Promise<UserTemplate[]>
   saveMyTemplate(name: string, content: PageContent): Promise<UserTemplate>
   deleteMyTemplate(id: string): Promise<void>
+  /** Galeri template komunitas (v9) */
+  shareTemplate(id: string, shared: boolean, meta?: { description?: string; category?: string; author?: string }): Promise<void>
+  listCommunityTemplates(category?: string, q?: string): Promise<CommunityTemplate[]>
+  useCommunityTemplate(id: string): Promise<PageContent>
+  adminHideTemplate(id: string, hidden: boolean): Promise<void>
+  /** Referral (v9) */
+  myReferral(): Promise<ReferralInfo | null>
+  claimReferral(code: string): Promise<boolean>
   /** Bagian saya: bagian yang disimpan untuk dipakai ulang */
   listMySections(): Promise<UserSection[]>
   saveMySection(name: string, block: Block): Promise<UserSection>

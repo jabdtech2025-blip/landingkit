@@ -1,7 +1,7 @@
 import { LangSwitch } from '../i18n/AppTranslator'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import {
+import { FileStack, Newspaper, MessageSquare, Users, Images, Languages, LayoutTemplate, Gift,
   ArrowRight, BarChart3, Building2, CalendarClock, Check, ChevronDown, Database, Globe, GraduationCap, History, Inbox, Layers, Lock,
   Menu, MessageCircle, Ticket, MousePointerClick, Palette, Plug, Rocket, Server, ShieldCheck, ShoppingBag, Smartphone, Sparkles, Store, X,
 } from 'lucide-react'
@@ -184,7 +184,9 @@ const FAQS = [
   ['Apa yang terjadi jika paket berakhir?', 'Akun kembali ke paket Gratis. Data tidak dihapus; fitur berbayar seperti domain sendiri dan integrasi berhenti sampai Anda memperpanjang.'],
   ['Apakah data leads saya aman?', 'Data disimpan di database PostgreSQL dengan Row Level Security — setiap akun hanya bisa membaca datanya sendiri. Anda bisa mengekspor leads kapan saja (Pro).'],
   ['Bisakah menjadwalkan perubahan halaman?', 'Bisa (Pro). Siapkan draf promo, atur tanggal & jam, dan halaman otomatis berganti tepat waktu. Draf juga bisa dipratinjau lewat tautan rahasia.'],
-  ['Apakah cocok untuk agensi?', 'Ya. Paket Bisnis memuat 25 halaman, bagian global yang dipakai ulang, domain per halaman, dan analitik per halaman.'],
+  ['Apakah cocok untuk agensi?', 'Ya. Paket Agensi memuat 100 situs klien, 15 anggota tim, kunci bagian agar klien tidak merusak desain, review klien tanpa akun, dan domain sendiri per klien.'],
+  ['Bisakah membuat website lebih dari satu halaman?', 'Bisa. Tambahkan subhalaman seperti /tentang atau /layanan — menu tersambung otomatis — dan blog di /blog yang terindeks Google lewat sitemap otomatis.'],
+  ['Ada program ajak teman?', 'Ada. Bagikan tautan dari menu Paket & tagihan; setiap teman yang berlangganan menambah masa aktif paket Anda.'],
 ]
 
 function Faq({ q, a }: { q: string; a: string }) {
@@ -254,7 +256,7 @@ export default function Home() {
         <div className="relative mx-auto max-w-6xl px-5 pb-16 pt-16 sm:pt-24">
           <div className="mx-auto max-w-3xl text-center">
             <a href="#produk" onClick={(e) => go(e, '#produk')} className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-neutral-200">
-              <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-neutral-950">BARU</span>Koleksi konten, edit langsung & jadwal terbit<ArrowRight className="h-3 w-3" />
+              <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] text-neutral-950">BARU</span>Situs multi-halaman, blog, review klien & English<ArrowRight className="h-3 w-3" />
             </a>
             <h1 className="mt-6 text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-6xl">
               Platform landing page yang <span className="bg-gradient-to-r from-white via-neutral-300 to-neutral-500 bg-clip-text text-transparent">mengubah kunjungan jadi pelanggan.</span>
@@ -370,7 +372,15 @@ export default function Home() {
               [Globe, 'Domain sendiri', `Atau subdomain gratis namaanda.${ROOT_DOMAIN}.`],
               [Smartphone, 'Rapi di semua layar', 'Pratinjau HP & atur bagian khusus HP/desktop.'],
               [ShoppingBag, 'Order via WhatsApp', 'Pesan otomatis berisi produk & data pembeli.'],
-              [Plug, 'Integrasi', 'Meta Pixel, GA4, dan webhook ke tools favorit.'],
+              [Plug, 'Integrasi', 'Meta Pixel, TikTok Pixel, GA4, GTM, dan webhook ke tools favorit.'],
+              [FileStack, 'Situs multi-halaman', 'Tambah halaman Tentang, Layanan, Kontak — menu tersambung otomatis.'],
+              [Newspaper, 'Blog siap SEO', 'Halaman /blog dengan pencarian, sitemap, dan data terstruktur Google.'],
+              [MessageSquare, 'Review klien', 'Klien berkomentar & menyetujui langsung di halaman, tanpa akun.'],
+              [Users, 'Kerja tim', 'Undang tim, wajibkan persetujuan sebelum terbit, kunci bagian penting.'],
+              [Images, '494 foto gratis', 'Koleksi foto pilihan 30 kategori + pencarian jutaan foto Unsplash.'],
+              [Languages, 'Bahasa Inggris', 'Dasbor & halaman berbahasa Inggris untuk pasar internasional.'],
+              [LayoutTemplate, 'Galeri komunitas', 'Pakai template buatan pengguna lain, atau bagikan desain Anda.'],
+              [Gift, 'Ajak teman', 'Dapat bonus masa aktif setiap teman yang berlangganan.'],
             ].map(([Icon, t, d]) => {
               const I = Icon as typeof Rocket
               return (

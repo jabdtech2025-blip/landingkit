@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth'
 import { publicUrl } from '../lib/urls'
 import { templates, TEMPLATE_CATEGORIES } from '../templates'
 import { makeBlock } from '../blocks/schema'
-import type { Page, PageContent, UserTemplate } from '../types'
+import type { CommunityTemplate, Page, PageContent, UserTemplate } from '../types'
 import { normalizeContent, sameContent } from '../lib/content'
 import { applyBrandToContent, brandHasStyle } from '../lib/brand'
 import { BlockThumb } from './editor/SectionLibrary'
@@ -36,10 +36,50 @@ function mergeAiText(content: PageContent, json: string): PageContent {
 /** Teks blok saja (untuk dikirim ke penulis AI) */
 const textOnly = (c: PageContent) => c.blocks.map((b) => ({ type: b.type, ...Object.fromEntries(Object.entries(b.props).filter(([k, v]) => !/image|link|logo|map|url|color|layout|style|size|ratio|columns/i.test(k) && (typeof v === 'string' ? v.length > 0 && v.length < 400 : Array.isArray(v)))) }))
 
+const COMMUNITY_CATS: [string, string][] = [['bisnis', 'Bisnis lokal'], ['jasa', 'Jasa'], ['produk', 'Produk'], ['undangan', 'Undangan'], ['acara', 'Acara'], ['personal', 'Personal'], ['lainnya', 'Lainnya']]
+
+/** Bagikan template pribadi ke galeri komunitas (salinan dibersihkan dari nomor WA, piksel, & kode) */
+function ShareTemplateDialog({ t, onClose, onDone }: { t: UserTemplate; onClose: () => void; onDone: (t: UserTemplate) => void }) {
+  const { profile } = useAuth()
+  const [desc, setDesc] = useState(t.description ?? '')
+  const [cat, setCat] = useState(t.category ?? 'bisnis')
+  const [author, setAuthor] = useState(t.author_name || profile?.brand?.name || profile?.full_name || '')
+  const [err, setErr] = useState('')
+  async function go(shared: boolean) {
+    setErr('')
+    try { await api.shareTemplate(t.id, shared, { description: desc, category: cat, author }); onDone({ ...t, shared, description: desc, category: cat, author_name: author }) }
+    catch (e) { setErr((e as Error).message) }
+  }
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-900/50 p-4" onClick={(e) => { e.stopPropagation(); onClose() }}>
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5" role="dialog" aria-label="Bagikan template">
+        <h3 className="text-lg font-bold">Bagikan “{t.name}” ke komunitas</h3>
+        <p className="text-sm text-neutral-600">Pengguna lain bisa memakai desain ini untuk halaman mereka. Nomor WhatsApp, piksel iklan, kode &lt;head&gt;, dan pengaturan keranjang <b>tidak ikut</b>. Periksa juga teks/foto pribadi di dalamnya.</p>
+        <div><label className="label">Deskripsi singkat</label><input className="input" value={desc} maxLength={200} onChange={(e) => setDesc(e.target.value)} placeholder="Mis. cocok untuk kedai kopi & kafe" /></div>
+        <div className="grid grid-cols-2 gap-2">
+          <div><label className="label">Kategori</label><select className="input" value={cat} onChange={(e) => setCat(e.target.value)}>{COMMUNITY_CATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+          <div><label className="label">Nama pembuat</label><input className="input" value={author} maxLength={60} onChange={(e) => setAuthor(e.target.value)} /></div>
+        </div>
+        {err && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-600">{err}</p>}
+        <div className="flex justify-end gap-2">
+          {t.shared && <button type="button" onClick={() => go(false)} className="btn-ghost mr-auto text-red-600">Berhenti membagikan</button>}
+          <button type="button" onClick={onClose} className="btn-ghost">Batal</button>
+          <button type="button" onClick={() => go(true)} className="btn-primary">{t.shared ? 'Perbarui' : 'Bagikan'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function NewPageModal({ onClose }: { onClose: () => void }) {
   const nav = useNavigate()
   const { profile } = useAuth()
-  const [tab, setTab] = useState<'templates' | 'mine'>('templates')
+  const [tab, setTab] = useState<'templates' | 'mine' | 'community'>('templates')
+  const [community, setCommunity] = useState<CommunityTemplate[] | null>(null)
+  const [comId, setComId] = useState('')
+  const [comCat, setComCat] = useState('')
+  const [comQ, setComQ] = useState('')
+  const [sharing, setSharing] = useState<UserTemplate | null>(null)
   const [tpl, setTpl] = useState('jasa')
   const [mineId, setMineId] = useState('')
   const [mine, setMine] = useState<UserTemplate[] | null>(null)
@@ -56,13 +96,20 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState('')
 
   useEffect(() => { api.listMyTemplates().then(setMine).catch(() => setMine([])) }, [])
+  useEffect(() => {
+    if (tab !== 'community') return
+    const t = setTimeout(() => { api.listCommunityTemplates(comCat || undefined, comQ || undefined).then(setCommunity).catch(() => setCommunity([])) }, 250)
+    return () => clearTimeout(t)
+  }, [tab, comCat, comQ])
 
   async function create(e: React.FormEvent) {
     e.preventDefault()
     const v = validateSlug(slug); if (v) { setErr(v); return }
     setBusy('Membuat…'); setErr('')
     try {
-      const source = tab === 'mine' ? mine?.find((x) => x.id === mineId)?.content : templates.find((x) => x.id === tpl)?.content
+      const source = tab === 'mine' ? mine?.find((x) => x.id === mineId)?.content
+        : tab === 'community' ? (comId ? await api.useCommunityTemplate(comId) : undefined)
+        : templates.find((x) => x.id === tpl)?.content
       if (!source) throw new Error('Pilih template dulu.')
       let content = normalizeContent(structuredClone(source))
       content.blocks = content.blocks.map((b) => ({ ...makeBlock(b.type, b.props), hidden: b.hidden, style: b.style, globalId: b.globalId })) // id unik
@@ -70,7 +117,7 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
       content = applyBrandToContent(content, { ...(profile?.brand ?? {}), name: title || profile?.brand?.name, whatsapp: wa || profile?.brand?.whatsapp, address: address || profile?.brand?.address })
       // halaman baru otomatis mengikuti gaya merek bila merek punya pengaturan gaya
       if (brandHasStyle(profile?.brand)) content = { ...content, theme: { ...content.theme, followBrand: true } }
-      if (tab === 'templates') content.seo = { ...content.seo, title: tagline ? `${title} — ${tagline}` : title, description: tagline || content.seo.description }
+      if (tab !== 'mine') content.seo = { ...content.seo, title: tagline ? `${title} — ${tagline}` : title, description: tagline || content.seo.description }
       if (useAi && api.aiEnabled && about.trim()) {
         setBusy('AI menulis isi halaman…')
         try {
@@ -95,6 +142,7 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
             <div className="flex rounded-lg bg-neutral-100 p-0.5 text-xs font-semibold">
               <button type="button" onClick={() => setTab('templates')} className={`rounded-md px-2.5 py-1 ${tab === 'templates' ? 'bg-white shadow-sm' : 'text-neutral-500'}`}>Template</button>
               <button type="button" onClick={() => setTab('mine')} className={`rounded-md px-2.5 py-1 ${tab === 'mine' ? 'bg-white shadow-sm' : 'text-neutral-500'}`}>Template saya{mine?.length ? ` (${mine.length})` : ''}</button>
+              <button type="button" onClick={() => setTab('community')} className={`rounded-md px-2.5 py-1 ${tab === 'community' ? 'bg-white shadow-sm' : 'text-neutral-500'}`}>Komunitas</button>
             </div>
           </div>
           <button type="button" onClick={onClose} className="btn-ghost p-1"><X className="h-5 w-5" /></button>
@@ -121,6 +169,33 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
                 ))}
               </div>
             </>
+          ) : tab === 'community' ? (
+            <>
+              <div className="mb-3 flex flex-wrap gap-2">
+                <input className="input max-w-xs py-1.5 text-sm" placeholder="Cari template komunitas…" aria-label="Cari template komunitas" value={comQ} onChange={(e) => setComQ(e.target.value)} />
+                <select className="input w-auto py-1.5 text-sm" value={comCat} onChange={(e) => setComCat(e.target.value)} aria-label="Kategori">
+                  <option value="">Semua kategori</option>
+                  {COMMUNITY_CATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </div>
+              {community === null ? <p className="text-sm text-neutral-400">Memuat…</p> : community.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">Belum ada template dari komunitas{comQ || comCat ? ' yang cocok' : ''}. Bagikan template Anda dari tab <b>Template saya</b>.</p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {community.map((t) => (
+                    <button type="button" key={t.id} onClick={() => setComId(t.id)}
+                      className={`overflow-hidden rounded-xl border text-left transition ${comId === t.id ? 'border-neutral-900 ring-2 ring-neutral-300' : 'border-neutral-200 hover:border-neutral-400'}`}>
+                      {t.content?.blocks?.length ? <BlockThumb block={firstVisual(t.content)} theme={t.content.theme} height={130} /> : <div className="h-[130px] bg-neutral-50" />}
+                      <div className="border-t border-neutral-100 p-3">
+                        <div className="text-sm font-semibold">{t.name}</div>
+                        {t.description && <div className="line-clamp-2 text-xs text-neutral-500">{t.description}</div>}
+                        <div className="mt-1 text-[11px] text-neutral-400">oleh {t.author_name || 'anonim'} · dipakai {t.uses}×{t.mine ? ' · milik Anda' : ''}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           ) : mine === null ? <p className="text-sm text-neutral-400">Memuat…</p> : mine.length === 0 ? (
             <p className="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">Belum ada. Di editor, buka menu panah di samping <b>Terbitkan</b> → <b>Simpan sebagai template saya</b>.</p>
           ) : (
@@ -131,7 +206,10 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
                     {t.content.blocks.length > 0 && <BlockThumb block={firstVisual(t.content)} theme={t.content.theme} height={130} />}
                     <div className="border-t border-neutral-100 p-3 text-sm font-semibold">{t.name}</div>
                   </button>
-                  <button type="button" onClick={async () => { await api.deleteMyTemplate(t.id); setMine((m) => m?.filter((x) => x.id !== t.id) ?? null) }} className="w-full border-t border-neutral-100 py-1.5 text-xs text-red-500 hover:bg-red-50">Hapus template</button>
+                  <div className="grid grid-cols-2 border-t border-neutral-100 text-xs">
+                    <button type="button" onClick={() => setSharing(t)} className="py-1.5 font-semibold text-indigo-600 hover:bg-indigo-50">{t.shared ? 'Dibagikan ✓' : 'Bagikan ke komunitas'}</button>
+                    <button type="button" onClick={async () => { await api.deleteMyTemplate(t.id); setMine((m) => m?.filter((x) => x.id !== t.id) ?? null) }} className="border-l border-neutral-100 py-1.5 text-red-500 hover:bg-red-50">Hapus template</button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -164,6 +242,7 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={onClose} className="btn-ghost">Batal</button>
           <button disabled={!!busy || (tab === 'mine' && !mineId)} className="btn-primary">{busy ? <><Loader2 className="h-4 w-4 animate-spin" />{busy}</> : 'Buat & edit'}</button>
         </div>
+        {sharing && <ShareTemplateDialog t={sharing} onClose={() => setSharing(null)} onDone={(u) => { setMine((m) => m?.map((x) => (x.id === u.id ? u : x)) ?? null); setSharing(null) }} />}
       </form>
     </div>
   )

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import {
+import { Lock,
   ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, CalendarClock, ChevronDown, ClipboardCopy, Keyboard, Loader2, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
   Link2Off, MailPlus, MessageSquare, Monitor, Palette, Plug, Plus, Redo2, Rocket, Send, Settings, Smartphone, Trash2, Undo2, X, Zap,
 } from 'lucide-react'
@@ -173,8 +173,16 @@ export default function Editor() {
   const setBlocks = (b: Block[], typing = false) => h.set({ ...content, blocks: b }, typing ? undefined : { merge: false })
 
   /** Ubah isi/gaya blok — otomatis ke bagian global bila blok terhubung */
+  /** Bagian yang dikunci pemilik (paket agensi) tidak bisa diubah anggota tim — juga dicegah di database */
+  const lockedForMe = (blockId: string) => {
+    const b = blocks.find((x) => x.id === blockId)
+    if (!b?.locked || !profile || profile.id === page?.owner_id) return false
+    flash('Bagian ini dikunci pemilik halaman dan tidak bisa diubah.')
+    return true
+  }
   const updateBlock = (blockId: string, fn: (b: Block) => Block, typing = true) => {
     const local = blocks.find((b) => b.id === blockId); if (!local) return
+    if (lockedForMe(blockId)) return
     if (local.globalId && globals[local.globalId]) {
       const gid = local.globalId
       const g = globals[gid]
@@ -196,8 +204,8 @@ export default function Editor() {
   /** Pindahkan ke posisi sisip (0..n) — dipakai seret & lepas */
   const moveInsert = (from: number, at: number) => moveTo(from, at > from ? at - 1 : at)
   const select = (bid: string | null, fromCanvas = false) => { selectFrom.current = fromCanvas ? 'canvas' : 'other'; setSelected(bid) }
-  const remove = (bid: string) => { setBlocks(blocks.filter((b) => b.id !== bid)); if (selected === bid) setSelected(null); flash('Blok dihapus — tekan Urungkan untuk mengembalikan') }
-  const toggleHide = (bid: string) => setBlocks(blocks.map((b) => (b.id === bid ? { ...b, hidden: !b.hidden } : b)))
+  const remove = (bid: string) => { if (lockedForMe(bid)) return; setBlocks(blocks.filter((b) => b.id !== bid)); if (selected === bid) setSelected(null); flash('Blok dihapus — tekan Urungkan untuk mengembalikan') }
+  const toggleHide = (bid: string) => { if (lockedForMe(bid)) return; setBlocks(blocks.map((b) => (b.id === bid ? { ...b, hidden: !b.hidden } : b))) }
   const duplicate = (i: number) => {
     const src = resolved[i]
     const c = { ...makeBlock(src.type, src.props), style: structuredClone(src.style) }
@@ -436,7 +444,7 @@ export default function Editor() {
     const local = blocks[i]
     return (
       <div style={{ zoom: 1 / fit }} className="flex items-center gap-0.5 rounded-lg bg-neutral-900/95 p-1 text-white shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <span className="max-w-[9rem] truncate px-2 text-xs font-semibold">{BLOCKS[b.type].name}</span>
+        <span className="flex max-w-[9rem] items-center gap-1 truncate px-2 text-xs font-semibold">{local?.locked && <Lock className="h-3 w-3 shrink-0" />}{BLOCKS[b.type].name}</span>
         <button type="button" className={btn} onClick={() => moveTo(i, i - 1)} disabled={i === 0} title="Naikkan (Alt+↑)"><ArrowUp className="h-4 w-4" /></button>
         <button type="button" className={btn} onClick={() => moveTo(i, i + 1)} disabled={i === blocks.length - 1} title="Turunkan (Alt+↓)"><ArrowDown className="h-4 w-4" /></button>
         <button type="button" className={btn} onClick={() => duplicate(i)} title="Gandakan (Ctrl+D)"><Copy className="h-4 w-4" /></button>
@@ -474,6 +482,14 @@ export default function Editor() {
       ) : (
         <button onClick={() => makeGlobal(localSel)} className="btn-outline mb-2 w-full py-1.5 text-xs"><Link2 className="h-3.5 w-3.5" />Jadikan bagian global (tersinkron di semua halaman)</button>
       )}
+      {isOwner && (plan.agency || localSel.locked) && (
+        <label className="mb-2 flex items-start gap-2 rounded-lg border border-neutral-200 p-2 text-xs">
+          <input type="checkbox" className="mt-0.5" checked={!!localSel.locked}
+            onChange={(e) => { const v = e.target.checked; setBlocks(blocks.map((b) => (b.id === localSel.id ? { ...b, locked: v || undefined } : b))); flash(v ? 'Bagian dikunci — anggota tim tidak bisa mengubahnya' : 'Kunci bagian dibuka') }} />
+          <span><b className="inline-flex items-center gap-1"><Lock className="h-3 w-3" />Kunci bagian</b><span className="block text-neutral-500">Anggota tim & klien tidak bisa mengubah, menyembunyikan, atau menghapus bagian ini.</span></span>
+        </label>
+      )}
+      {!isOwner && localSel.locked && <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><Lock className="h-3.5 w-3.5" />Dikunci pemilik — hanya bisa dilihat.</p>}
       <button onClick={async () => {
         try { await api.saveMySection(`${BLOCKS[sel.type].name} — ${title}`.slice(0, 80), sel); flash('Disimpan ke "Bagian saya" — pakai lewat Tambah bagian di halaman mana pun') }
         catch (e) { flash((e as Error).message) }
@@ -550,7 +566,7 @@ export default function Editor() {
             <button onClick={publish} disabled={checking || (page.published && !unpublished && !page.scheduled_at)} className="btn-primary rounded-r-none">
               {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}<span className="hidden sm:inline">{page.published ? 'Terbitkan perubahan' : 'Terbitkan'}</span>
             </button>
-            <button onClick={() => setMenu(!menu)} className="btn-primary rounded-l-none border-l border-neutral-800 px-2"><ChevronDown className="h-4 w-4" /></button>
+            <button onClick={() => setMenu(!menu)} aria-label="Menu terbit" className="btn-primary rounded-l-none border-l border-neutral-800 px-2"><ChevronDown className="h-4 w-4" /></button>
             {menu && (
               <div className="absolute right-0 top-11 z-50 w-72 rounded-xl border border-neutral-200 bg-white p-3 shadow-xl">
                 <div className="mb-3">
