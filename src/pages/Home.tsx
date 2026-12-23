@@ -1,3 +1,4 @@
+import { LangSwitch } from '../i18n/AppTranslator'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -228,6 +229,7 @@ export default function Home() {
             {NAV.map(([l, h]) => <a key={h} href={h} onClick={(e) => go(e, h)} className="hover:text-white">{l}</a>)}
           </nav>
           <div className="flex items-center gap-2">
+            <LangSwitch className="mr-1 hidden !text-neutral-400 hover:!text-white sm:inline-flex" />
             {profile ? <Link to="/dashboard" className="lk-btn-light">Dashboard</Link> : (
               <>
                 <Link to="/masuk" className="lk-btn-ghost hidden sm:inline-flex">Masuk</Link>

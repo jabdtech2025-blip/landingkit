@@ -8,6 +8,7 @@ export const TEMPLATE_CATEGORIES = [
   { id: 'lembaga', label: 'Lembaga & komunitas' },
   { id: 'personal', label: 'Personal & peluncuran' },
   { id: 'produk', label: 'Produk & jasa' },
+  { id: 'english', label: 'English' },
 ] as const
 export type TemplateCategory = Exclude<(typeof TEMPLATE_CATEGORIES)[number]['id'], 'all'>
 

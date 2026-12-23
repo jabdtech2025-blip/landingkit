@@ -1,3 +1,4 @@
+import { LangSwitch } from '../i18n/AppTranslator'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -47,6 +48,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             {mode === 'login' ? <>Belum punya akun? <Link className="font-semibold text-neutral-900" to="/daftar">Daftar</Link></>
               : <>Sudah punya akun? <Link className="font-semibold text-neutral-900" to="/masuk">Masuk</Link></>}
           </p>
+          <div className="text-center"><LangSwitch /></div>
         </form>
       </div>
     </div>

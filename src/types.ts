@@ -195,6 +195,8 @@ export interface PageContent {
   headCode?: string
   widgets?: Widgets
   abtest?: AbTest
+  /** Bahasa teks sistem halaman publik (v9). Bawaan: Indonesia */
+  lang?: 'id' | 'en'
   cart?: CartSettings
   blocks: Block[]
 }

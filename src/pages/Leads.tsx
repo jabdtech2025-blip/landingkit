@@ -118,8 +118,8 @@ export default function Leads() {
         </div>
         <div className="flex flex-wrap gap-2">
           <div className="flex rounded-lg border border-neutral-300 bg-white p-0.5">
-            <button onClick={() => setView('list')} className={`rounded-md px-2.5 py-1.5 ${view === 'list' ? 'bg-neutral-900 text-white' : 'text-neutral-600'}`} title="Daftar"><List className="h-4 w-4" /></button>
-            <button onClick={() => setView('board')} className={`rounded-md px-2.5 py-1.5 ${view === 'board' ? 'bg-neutral-900 text-white' : 'text-neutral-600'}`} title="Papan"><Columns3 className="h-4 w-4" /></button>
+            <button onClick={() => setView('list')} className={`rounded-md px-2.5 py-1.5 ${view === 'list' ? 'bg-neutral-900 text-white' : 'text-neutral-600'}`} title="Tampilan daftar"><List className="h-4 w-4" /></button>
+            <button onClick={() => setView('board')} className={`rounded-md px-2.5 py-1.5 ${view === 'board' ? 'bg-neutral-900 text-white' : 'text-neutral-600'}`} title="Tampilan papan"><Columns3 className="h-4 w-4" /></button>
           </div>
           {canExport
             ? <button onClick={exportCsv} disabled={!shown.length} className="btn-outline"><Download className="h-4 w-4" />CSV</button>

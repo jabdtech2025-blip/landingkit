@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n'
 import type { LkEvent } from '../lib/tracking'
 import type { SiteInfo } from '../types'
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -69,7 +70,7 @@ export function parsePrice(v: string): number {
   if (/rb|ribu|k\b/.test(t)) return Math.round(parseFloat(m[1].replace(/\./g, '').replace(',', '.')) * 1e3)
   return Number(m[1].replace(/[.,]/g, '')) || 0
 }
-export const rp = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID')
+export const rp = (n: number) => 'Rp' + Math.round(n).toLocaleString(dateLocale())
 
 export interface WishesApi {
   list: Wish[]
@@ -761,7 +762,7 @@ export function entryView(data: CollectionData | undefined, e: Entry) {
   const image = e.data[first('image') ?? ''] || ''
   const priceKey = first('price'), dateKey = first('date')
   const meta = priceKey && e.data[priceKey] ? e.data[priceKey]
-    : dateKey && e.data[dateKey] ? new Date(e.data[dateKey]).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+    : dateKey && e.data[dateKey] ? new Date(e.data[dateKey]).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }) : ''
   const excerptRaw = e.data[first('text', 1) ?? ''] || stripMarkdown(e.data[first('longtext') ?? ''] || '')
   const excerpt = excerptRaw.length > 160 ? excerptRaw.slice(0, 157) + '…' : excerptRaw
   return { title, image, meta, excerpt, isDate: !priceKey && !!dateKey }
@@ -1109,7 +1110,7 @@ function EventInfoBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: strin
       <div className={`mx-auto grid max-w-5xl gap-5 ${cards ? '' : 'max-w-3xl'} ${cols}`}>
         {list.map((it, i) => {
           const L = eventLinks(it, ctx.content.seo.title)
-          const date = L.t ? new Date(Date.UTC(L.t.st.y, L.t.st.mo - 1, L.t.st.d)).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''
+          const date = L.t ? new Date(Date.UTC(L.t.st.y, L.t.st.mo - 1, L.t.st.d)).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''
           const time = L.t ? `${pad2(L.t.st.h)}.${pad2(L.t.st.mi)} – ${pad2(L.t.end.h)}.${pad2(L.t.end.mi)} WIB` : ''
           return (
             <div key={i} className={`rounded-[var(--r2)] lk-card p-6 text-center ${cards ? '' : '@xl:flex @xl:items-center @xl:gap-8 @xl:text-left'}`}>

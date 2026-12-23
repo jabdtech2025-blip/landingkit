@@ -171,6 +171,13 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
     <div className="space-y-5">
       <div><label className="label">Nama halaman</label><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
         {page.parent_id && <p className="mt-1 text-xs text-neutral-500">Juga dipakai sebagai label di menu situs.</p>}</div>
+      <div>
+        <label className="label">Bahasa halaman</label>
+        <select className="input" value={content.lang ?? 'id'} onChange={(e) => setContent({ ...content, lang: e.target.value as 'id' | 'en' })}>
+          <option value="id">Bahasa Indonesia</option><option value="en">Inggris (English)</option>
+        </select>
+        <p className="mt-1 text-xs text-neutral-500">Teks sistem (tombol keranjang, formulir, hitung mundur, tanggal, halaman blog) mengikuti bahasa ini. Isi halaman tetap Anda tulis sendiri.</p>
+      </div>
       {page.parent_id ? <SubpageAddress page={page} setPage={setPage} /> : (
       <div className="space-y-3 rounded-lg border border-neutral-200 p-3">
         <div>

@@ -1,6 +1,7 @@
 import { b, type Template } from './templateKit'
 import { inviteTemplates } from './templatesInvite'
 import { bizTemplates } from './templatesBiz'
+import { enTemplates } from './templatesEn'
 
 export type { Template }
 export { TEMPLATE_CATEGORIES } from './templateKit'
@@ -145,4 +146,4 @@ const base: Template[] = [
   },
 ]
 
-export const templates: Template[] = [...inviteTemplates, ...bizTemplates, ...base.filter((x) => x.id !== 'kosong'), ...base.filter((x) => x.id === 'kosong')]
+export const templates: Template[] = [...inviteTemplates, ...bizTemplates, ...base.filter((x) => x.id !== 'kosong'), ...enTemplates, ...base.filter((x) => x.id === 'kosong')]

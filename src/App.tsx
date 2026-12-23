@@ -1,3 +1,4 @@
+import { AppTranslator } from './i18n/AppTranslator'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './lib/auth'
@@ -78,6 +79,7 @@ export default function App() {
     <AuthProvider>
     <Suspense fallback={<Loading />}>
       <Router>
+        <AppTranslator />
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/masuk" element={<AuthPage mode="login" />} />

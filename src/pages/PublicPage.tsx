@@ -1,3 +1,4 @@
+import { SITE_PATTERNS, dateLocale, startTranslator } from '../i18n'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, ExternalLink, Flag, Loader2, MessageCircle, MessageSquare, X } from 'lucide-react'
@@ -112,8 +113,22 @@ function installHeadCode(html: string): () => void {
   return () => added.forEach((n) => n.remove())
 }
 
+/** Bahasa teks sistem halaman publik: <html lang> + penerjemah kamus situs bila Inggris */
+function usePageLang(lang: 'id' | 'en' | undefined) {
+  useEffect(() => {
+    const l = lang === 'en' ? 'en' : 'id'
+    document.documentElement.lang = l
+    if (l !== 'en') return
+    let stop: (() => void) | undefined
+    let alive = true
+    import('../i18n/en-site.json').then((m) => { if (alive) stop = startTranslator(document.body, m.default as Record<string, string>, SITE_PATTERNS, false) })
+    return () => { alive = false; stop?.() }
+  }, [lang])
+}
+
 export function PublicView({ data: raw, base, allowHeadCode = false }: { data: PP; base: string; allowHeadCode?: boolean }) {
   const isSub = !!raw.page.sub_path
+  usePageLang(raw.page.content?.lang)
   const data = useMemo(() => ({ ...raw, page: { ...raw.page, content: normalizeContent(raw.page.content) } }), [raw])
   const { page } = data
   const variant = useVariant(page.id, !!page.content.abtest?.enabled && !data.preview)
@@ -240,6 +255,7 @@ export function SitePage({ slug: forcedSlug, domain }: { slug?: string; domain?:
 
 /** Halaman daftar koleksi: kartu entri, pencarian, halaman 1·2·3 */
 function CollectionIndex({ data, base, q, onQuery, pageHref }: { data: PublicCollection; base: string; q: string; onQuery: (v: string) => void; pageHref: (n: number) => string }) {
+  usePageLang(data.page.content?.lang)
   const { collection: col, entries } = data
   const source = useMemo(() => trafficSource(), [])
   const [term, setTerm] = useState(q)
@@ -392,6 +408,7 @@ export function EntryPage({ slug: forcedSlug, domain }: { slug?: string; domain?
 
   const v = data ? entryView({ collection: data.collection, entries: [] }, data.entry) : null
   const col0 = data?.collection
+  usePageLang(data?.page.content?.lang)
   useEffect(() => {
     if (!data || !v) return
     applySeo(`${v.title} — ${data.page.content.seo.title || data.page.title}`, v.excerpt, v.image, { favicon: data.page.content.seo.favicon, noindex: data.page.content.seo.noindex })
@@ -441,7 +458,7 @@ export function EntryPage({ slug: forcedSlug, domain }: { slug?: string; domain?
                 <dd className="font-semibold">
                   {x.type === 'url' ? <a href={entry.data[x.key]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[var(--p)]">Buka tautan<ExternalLink className="h-3.5 w-3.5" /></a>
                     : x.type === 'boolean' ? (entry.data[x.key] === 'ya' ? 'Ya' : 'Tidak')
-                    : x.type === 'date' ? new Date(entry.data[x.key]).toLocaleDateString('id-ID', { dateStyle: 'long' })
+                    : x.type === 'date' ? new Date(entry.data[x.key]).toLocaleDateString(dateLocale(), { dateStyle: 'long' })
                     : entry.data[x.key]}
                 </dd>
               </div>

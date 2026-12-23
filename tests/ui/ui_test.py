@@ -314,6 +314,32 @@ with sync_playwright() as p:
     ok(page.get_by_text('Format ID belum sesuai').count() == 0, 'ID GTM benar diterima')
     page.get_by_placeholder('GTM-XXXXXXX').fill(''); page.wait_for_timeout(1500)
 
+    print('[Bahasa Inggris (v9 tahap 7)]')
+    page.goto(f'{BASE}/dashboard'); page.wait_for_timeout(1200)
+    page.get_by_role('button', name='English').click(); page.wait_for_timeout(2500)
+    ok(page.get_by_role('heading', name='My pages').count() == 1, 'dasbor berbahasa Inggris')
+    ok(page.get_by_text('Sign out').count() == 1 and page.get_by_text('Bahasa Indonesia').count() == 1, 'menu & tombol bahasa ikut berganti')
+    page.get_by_role('button', name=re.compile('New page')).first.click(); page.wait_for_timeout(600)
+    ok(page.get_by_role('button', name='English', exact=True).count() >= 1, 'kategori template English tersedia')
+    page.get_by_role('button', name='English', exact=True).last.click(); page.wait_for_timeout(300)
+    ok(page.get_by_text('Agency / Services (English)').count() == 1, 'template bahasa Inggris tampil')
+    page.keyboard.press('Escape'); page.goto(f'{BASE}/editor/{pid0}'); page.wait_for_timeout(1800)
+    ok(page.get_by_role('button', name=re.compile('^Blocks')).count() >= 1 and page.get_by_role('button', name=re.compile('^Theme')).count() >= 1, 'tab editor berbahasa Inggris')
+    canvas_txt = page.locator('[data-lk-root]').first.inner_text()
+    ok('Kedai Uji Maraton' in canvas_txt, 'isi halaman pelanggan di kanvas tidak diterjemahkan')
+    page.goto(f'{BASE}/dashboard'); page.wait_for_timeout(1200)
+    page.get_by_role('button', name='Bahasa Indonesia').click(); page.wait_for_timeout(2500)
+    ok(page.get_by_role('heading', name='Halaman saya').count() == 1, 'kembali ke Bahasa Indonesia')
+    pub.evaluate("""() => { const k = 'landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k)); const p = db.pages.find(x => x.title === 'Kedai Uji Maraton');
+      p.published_content.lang = 'en'; localStorage.setItem(k, JSON.stringify(db)) }""")
+    pub.goto(f'{BASE}/p/{slug}'); pub.wait_for_timeout(2500)
+    ok(pub.evaluate('document.documentElement.lang') == 'en', 'halaman publik English: <html lang="en">')
+    ok(pub.get_by_role('button', name=re.compile('Add to cart')).count() >= 1, 'teks sistem keranjang berbahasa Inggris')
+    pub.goto(f'{BASE}/p/{slug}/blog'); pub.wait_for_timeout(2000)
+    ok(pub.get_by_text(re.compile(r'^14 posts$')).count() == 1 and pub.get_by_role('button', name='Search').count() == 1, 'halaman blog berbahasa Inggris')
+    pub.evaluate("""() => { const k = 'landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k)); const p = db.pages.find(x => x.title === 'Kedai Uji Maraton');
+      delete p.published_content.lang; localStorage.setItem(k, JSON.stringify(db)) }""")
+
     print('[Data rusak tidak bikin layar putih]')
     pid = pid0
     page.evaluate("""(pid) => { const k='landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k)); const p = db.pages.find(x => x.id === pid);

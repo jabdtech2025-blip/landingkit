@@ -11,6 +11,7 @@ sampai kuncinya dipasang, jadi aplikasi tetap aman walau langkah pemasangan belu
 | 4 · Editor II | Gaya merek global, komentar tim, review sebelum terbit, review klien | `supabase/migrations/v9_03_tim.sql` |
 | 5 · Foto & media | Cloudflare R2, WebP, pencarian Unsplash lewat server, 494 foto kurasi | `supabase/migrations/v9_04_media.sql` |
 | 6 · Situs & SEO | Subhalaman, halaman blog, sitemap/robots, TikTok Pixel, GTM, event belanja | `supabase/migrations/v9_05_situs.sql` |
+| 7 · Bahasa Inggris | Antarmuka English, bahasa per halaman publik, 3 template English | — (tanpa SQL) |
 
 Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` dst. Semua aman dijalankan ulang.
 
@@ -255,3 +256,32 @@ utama tetap bekerja.
 - `npm run test:ui`: +18 uji (buat subhalaman dari dasbor, alamat otomatis, menu disalin, judul SEO otomatis, tampil di
   alamat publik, masuk menu halaman utama dengan tautan benar, 404, blog 12 per halaman + halaman 2 + pencarian, data
   terstruktur, validasi ID GTM).
+
+---
+
+## Tahap 7 · Bahasa Inggris
+
+### Yang berubah
+- **Antarmuka English.** Tombol **English / Bahasa Indonesia** ada di beranda, halaman masuk/daftar, dan menu kiri dasbor.
+  Pilihan disimpan di browser. Kamus ±1.400 teks mencakup beranda pemasaran, masuk/daftar, dasbor, editor (tab, toolbar,
+  panel blok & gaya, tema, pustaka bagian, komentar, link tamu), koleksi, leads, analitik, pustaka, paket & tagihan,
+  akun/merek/tim, syarat & privasi. Kamus hanya diunduh bila bahasa Inggris dipilih (±31 KB gzip).
+  - Isi halaman milik pelanggan di kanvas editor **tidak** ikut diterjemahkan.
+  - Dasbor superadmin tetap berbahasa Indonesia. Pesan galat dari server (mis. batas paket) masih berbahasa Indonesia.
+- **Bahasa per halaman publik.** Editor → Atur → **Bahasa halaman**. Bila *Inggris*: `<html lang="en">`, dan teks sistem
+  ikut berbahasa Inggris — keranjang & checkout, tombol "Add to cart"/"Order", hitung mundur (Days/Hours/…), formulir
+  (Send/Sending…), anti-spam, ucapan tamu, halaman blog ("14 posts", Search, All …), detail artikel, laporan halaman,
+  format tanggal. Isi halaman tetap ditulis sendiri oleh pemilik.
+- **Template English**: *Agency / Services*, *Online Shop* (keranjang aktif, harga $), *Event / Webinar* — di kategori
+  baru **English** pada jendela Halaman baru. Semuanya otomatis memakai bahasa halaman Inggris.
+
+### Cara kerja (untuk pengembang)
+- `src/i18n/en-app.json` dan `src/i18n/en-site.json` berisi pasangan *teks Indonesia → English*. Penerjemah DOM
+  (`src/i18n/index.ts`) mengganti teks yang persis cocok, termasuk teks yang dipecah React di sekitar `{ekspresi}`
+  (pola di `APP_PATTERNS`/`SITE_PATTERNS`). Teks baru di kode cukup ditambahkan ke kamus. Untuk kata yang artinya
+  bergantung konteks, pakai `<span data-tr="Sign up">Daftar</span>`; untuk area yang tidak boleh diterjemahkan,
+  `data-no-tr`.
+
+### Diuji
+- `npm run test:ui`: +10 uji (ganti ke English dan kembali, judul & menu dasbor, kategori & template English, tab
+  editor, isi kanvas tidak diterjemahkan, halaman publik `lang="en"`, tombol keranjang & halaman blog berbahasa Inggris).

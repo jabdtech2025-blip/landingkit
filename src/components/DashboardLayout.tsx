@@ -1,3 +1,4 @@
+import { LangSwitch } from '../i18n/AppTranslator'
 import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { BarChart3, CreditCard, Database, FileText, Heart, Images, Inbox, LogOut, Megaphone, ShieldCheck, UserCog, Users } from 'lucide-react'
@@ -83,7 +84,10 @@ export default function DashboardLayout() {
             <div className="truncate font-semibold">{profile.full_name || profile.email}</div>
             <div className="truncate text-xs text-neutral-500">{profile.email}</div>
             <div className="mt-2 inline-block rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-semibold text-neutral-900">Paket {plan.name}</div>
-            <button onClick={() => api.signOut()} className="mt-3 flex items-center gap-1 text-xs text-neutral-500 hover:text-red-600"><LogOut className="h-3 w-3" />Keluar</button>
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <button onClick={() => api.signOut()} className="flex items-center gap-1 whitespace-nowrap text-xs text-neutral-500 hover:text-red-600"><LogOut className="h-3 w-3" />Keluar</button>
+              <LangSwitch />
+            </div>
           </div>
         </aside>
         <div className="min-w-0 flex-1">
