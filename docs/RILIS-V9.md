@@ -87,9 +87,11 @@ rencana, bagian "Tahap 2 · Hasil riset editor". Keputusan utama: tetap editor b
   Hanya tag meta/link/script/noscript/style. **Hanya dijalankan di domain sendiri yang terverifikasi**, tidak di alamat
   LandingKit, subdomain, maupun pratinjau, sehingga skrip tidak bisa menyentuh sesi login pengguna LandingKit.
 
-### Ditunda ke tahap berikutnya
-- **Teks kaya** (tebal, miring, tautan saat mengetik) — butuh perubahan cara teks disimpan & ditampilkan di semua blok,
-  jadi dikerjakan tersendiri agar halaman lama tidak terganggu.
+### Teks kaya (menyusul di commit terpisah)
+- Kolom teks panjang (deskripsi, subjudul, isi) bisa **tebal**, *miring*, dan bertautan: sorot teks di kanvas → toolbar
+  kecil B / I / Tautan, atau Ctrl+B, Ctrl+I, Ctrl+K. Judul tetap teks polos agar konsisten.
+- Disimpan sebagai markdown ringan (`**tebal**`, `*miring*`, `[teks](https://…)`), bukan HTML, jadi aman dan tetap
+  terbaca di panel kanan. Tautan hanya https/http, mailto, tel, dan #bagian. Halaman lama tidak berubah.
 
 ### Pemasangan
 - Jalankan `supabase/migrations/v9_02_editor.sql` agar "Bagian saya" aktif. Sebelum dijalankan, tab "Bagian saya"

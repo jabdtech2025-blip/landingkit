@@ -12,6 +12,8 @@ import { Markdown, stripMarkdown } from '../lib/markdown'
 import { ensureFonts, fontStack, luminance, readableOn, resolvePalette } from '../lib/theme'
 import { useFormGuard } from '../lib/antispam'
 import { ICONS } from './icons'
+import { htmlToMd, mdToHtml, safeHref } from '../lib/richtext'
+import { inline as inlineMd } from '../lib/markdown'
 
 
 export const ANCHORS: Partial<Record<Block['type'], string>> = {
@@ -148,40 +150,96 @@ function getPath(props: Block['props'], path: string): string {
   return s(items(v)[Number(i)]?.[f])
 }
 
+/** Toolbar kecil saat teks disorot di kolom teks panjang: tebal, miring, tautan */
+function FormatBar({ target }: { target: HTMLElement }) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    const upd = () => {
+      const sel = document.getSelection()
+      if (!sel || sel.isCollapsed || !sel.rangeCount || !target.contains(sel.anchorNode)) { setPos(null); return }
+      const r = sel.getRangeAt(0).getBoundingClientRect()
+      setPos({ x: r.left + r.width / 2, y: r.top })
+    }
+    document.addEventListener('selectionchange', upd)
+    return () => document.removeEventListener('selectionchange', upd)
+  }, [target])
+  if (!pos) return null
+  const cmd = (e: React.MouseEvent, c: 'bold' | 'italic' | 'link') => {
+    e.preventDefault() // jangan hilangkan sorotan teks
+    if (c === 'link') {
+      const u = window.prompt('Alamat tautan (https://…, tel:…, atau #bagian):', 'https://')
+      const href = u ? safeHref(u) : ''
+      if (href) document.execCommand('createLink', false, href)
+      else if (u !== null) window.alert('Alamat tidak valid. Gunakan https://, tel:, mailto:, atau #bagian.')
+    } else document.execCommand(c)
+    target.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const btn = 'rounded px-2 py-1 text-sm hover:bg-white/15'
+  return createPortal(
+    <div data-lk-tool onMouseDown={(e) => e.preventDefault()} style={{ position: 'fixed', left: pos.x, top: pos.y - 8, transform: 'translate(-50%, -100%)', zIndex: 1000 }}
+      className="flex items-center gap-0.5 rounded-lg bg-neutral-900 p-1 text-white shadow-xl">
+      <button type="button" className={`${btn} font-bold`} onMouseDown={(e) => cmd(e, 'bold')} title="Tebal (Ctrl+B)">B</button>
+      <button type="button" className={`${btn} italic`} onMouseDown={(e) => cmd(e, 'italic')} title="Miring (Ctrl+I)">I</button>
+      <button type="button" className={btn} onMouseDown={(e) => cmd(e, 'link')} title="Tautan (Ctrl+K)">Tautan</button>
+    </div>,
+    document.body,
+  )
+}
+
 function EditableText({ tag, value, multiline, className, onCommit }: {
   tag: string; value: string; multiline?: boolean; className?: string; onCommit: (v: string, typing?: boolean) => void
 }) {
   const ref = useRef<HTMLElement>(null)
+  const [focused, setFocused] = useState<HTMLElement | null>(null)
+  // teks panjang = teks kaya (tebal/miring/tautan); judul & teks pendek tetap teks polos
+  const read = (el: HTMLElement) => {
+    if (multiline) return htmlToMd(el)
+    return el.innerText.replace(/\u00a0/g, ' ').replace(/\n+$/, '').replace(/\n/g, ' ')
+  }
   useLayoutEffect(() => {
     const el = ref.current
-    if (el && document.activeElement !== el && el.innerText !== value) el.innerText = value
-  }, [value])
-  return createElement(tag, {
-    ref, className: `${className ?? ''} lk-editable`, contentEditable: true, suppressContentEditableWarning: true, spellCheck: false,
-    'data-placeholder': 'Ketik di sini…',
-    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
-      e.stopPropagation() // jangan memicu pintasan editor saat mengetik
-      // Enter = selesai; Shift+Enter = baris baru (hanya teks multibaris)
-      if (e.key === 'Enter' && multiline && e.shiftKey) { e.preventDefault(); document.execCommand('insertLineBreak'); return }
-      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() }
-    },
-    onInput: (e: React.FormEvent<HTMLElement>) => {
-      // sinkronkan ke panel kanan selagi mengetik
-      let v = e.currentTarget.innerText.replace(/\u00a0/g, ' ').replace(/\n+$/, '')
-      if (!multiline) v = v.replace(/\n/g, ' ')
-      onCommit(v, true)
-    },
-    onPaste: (e: React.ClipboardEvent) => {
-      e.preventDefault()
-      document.execCommand('insertText', false, e.clipboardData.getData('text/plain'))
-    },
-    onClick: (e: React.MouseEvent) => e.preventDefault(),
-    onBlur: (e: React.FocusEvent<HTMLElement>) => {
-      let v = e.currentTarget.innerText.replace(/ /g, ' ').replace(/\n+$/, '')
-      if (!multiline) v = v.replace(/\n/g, ' ').trim()
-      if (v !== value) onCommit(v)
-    },
-  })
+    if (!el || document.activeElement === el) return
+    if (multiline) { const h = mdToHtml(value); if (el.innerHTML !== h) el.innerHTML = h }
+    else if (el.innerText !== value) el.innerText = value
+  }, [value, multiline])
+  return (
+    <>
+      {createElement(tag, {
+        ref, className: `${className ?? ''} lk-editable`, contentEditable: true, suppressContentEditableWarning: true, spellCheck: false,
+        'data-placeholder': 'Ketik di sini…',
+        onFocus: (e: React.FocusEvent<HTMLElement>) => setFocused(e.currentTarget),
+        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+          e.stopPropagation() // jangan memicu pintasan editor saat mengetik
+          if (multiline && (e.ctrlKey || e.metaKey) && ['b', 'i', 'k'].includes(e.key.toLowerCase())) {
+            e.preventDefault()
+            const k = e.key.toLowerCase()
+            if (k === 'k') {
+              const u = window.prompt('Alamat tautan (https://…, tel:…, atau #bagian):', 'https://')
+              const href = u ? safeHref(u) : ''
+              if (href) document.execCommand('createLink', false, href)
+            } else document.execCommand(k === 'b' ? 'bold' : 'italic')
+            onCommit(read(e.currentTarget), true)
+            return
+          }
+          // Enter = selesai; Shift+Enter = baris baru (hanya teks multibaris)
+          if (e.key === 'Enter' && multiline && e.shiftKey) { e.preventDefault(); document.execCommand('insertLineBreak'); return }
+          if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() }
+        },
+        onInput: (e: React.FormEvent<HTMLElement>) => onCommit(read(e.currentTarget), true), // sinkron ke panel kanan
+        onPaste: (e: React.ClipboardEvent) => {
+          e.preventDefault()
+          document.execCommand('insertText', false, e.clipboardData.getData('text/plain'))
+        },
+        onClick: (e: React.MouseEvent) => e.preventDefault(),
+        onBlur: (e: React.FocusEvent<HTMLElement>) => {
+          setFocused(null)
+          const v = multiline ? read(e.currentTarget) : read(e.currentTarget).trim()
+          if (v !== value) onCommit(v)
+        },
+      })}
+      {multiline && focused && <FormatBar target={focused} />}
+    </>
+  )
 }
 
 /** Teks dari props blok; di editor otomatis bisa diklik & diketik */
@@ -189,7 +247,8 @@ function T({ ctx, b, path, as = 'span', className, multiline }: { ctx: Ctx; b: B
   const value = getPath(b.props, path)
   if (ctx.onEdit) return <EditableText tag={as} value={value} multiline={multiline} className={className} onCommit={(v, typing) => ctx.onEdit!(b.id, path, v, typing)} />
   if (!value) return null
-  return createElement(as, { className }, value)
+  // teks panjang boleh berformat **tebal**, *miring*, [tautan](url)
+  return createElement(as, { className }, multiline ? inlineMd(value, path) : value)
 }
 
 /** Titik fokus gambar disimpan di URL: …#fp=30,70 (persen x,y) */

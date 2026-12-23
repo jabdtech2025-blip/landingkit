@@ -63,6 +63,19 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     ok('\n' in h1.inner_text(), 'Shift+Enter membuat baris baru')
 
+    print('[Teks kaya]')
+    sub = page.locator('[data-lk-root] p.lk-editable').first
+    sub.click(); page.keyboard.press('Control+A'); page.keyboard.type('Kopi terbaik di kota')
+    page.keyboard.press('Shift+Home'); page.keyboard.press('Shift+End')
+    # sorot kata pertama lalu tebalkan dengan pintasan
+    sub.evaluate("el => { const r = document.createRange(); const t = el.firstChild; r.setStart(t, 0); r.setEnd(t, 4); const s = getSelection(); s.removeAllRanges(); s.addRange(r) }")
+    page.wait_for_timeout(200)
+    ok(page.locator('body > [data-lk-tool]').get_by_role('button', name='B').count() == 1, 'toolbar format muncul saat teks disorot')
+    page.keyboard.press('Control+b'); page.keyboard.press('Enter'); page.wait_for_timeout(400)
+    vals = page.locator('aside textarea').evaluate_all('els => els.map(e => e.value)')
+    ok(any('**Kopi** terbaik di kota' in v for v in vals), f'teks tebal tersimpan sebagai **…**: {[v for v in vals if "Kopi" in v][:1]}')
+    ok(sub.locator('b, strong').count() == 1, 'teks tebal tampil tebal di kanvas')
+
     print('[Pustaka section]')
     page.locator('aside').first.get_by_role('button', name='Tambah bagian').click()
     page.wait_for_timeout(1200)
@@ -156,6 +169,7 @@ with sync_playwright() as p:
     pub.on('pageerror', lambda e: errors.append('PUBLIC: ' + str(e)))
     pub.goto(f'{BASE}/p/{slug}')
     pub.wait_for_timeout(1500)
+    ok(pub.locator('[data-lk-root] strong').filter(has_text='Kopi').count() >= 1, 'teks tebal tampil di halaman publik')
     og = pub.evaluate("document.querySelector('meta[property=\"og:title\"]')?.content")
     ok(og == 'Kedai Uji Maraton — Kopi & roti bakar', f'judul SEO dari isi cepat: {og!r}')
     pub.get_by_role('button', name=re.compile('Tambah ke keranjang')).first.click()

@@ -125,7 +125,13 @@ function Single({ field, value, onChange, collections }: { field: Field; value: 
         </div>
       )
     case 'textarea':
-      return <div className="relative"><textarea className="input min-h-[72px] pr-8" rows={3} value={value} onChange={(e) => onChange(e.target.value)} /><AiButton label={field.label} value={value} onChange={onChange} /></div>
+      return (
+        <div className="relative">
+          <textarea className="input min-h-[72px] pr-8" rows={3} value={value} onChange={(e) => onChange(e.target.value)} />
+          <AiButton label={field.label} value={value} onChange={onChange} />
+          {!/html|code|css|map/i.test(field.key) && <p className="mt-1 text-[11px] text-neutral-400">Format: **tebal**, *miring*, [teks](https://…) — atau sorot teks di pratinjau.</p>}
+        </div>
+      )
     case 'select':
       return (
         <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>

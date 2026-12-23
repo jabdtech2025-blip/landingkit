@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /** Markdown ringan & aman (tanpa HTML mentah): ## judul, ### subjudul, - daftar, 1. daftar, > kutipan, **tebal**, *miring*, [tautan](url) */
-function inline(text: string, keyBase: string): ReactNode[] {
+export function inline(text: string, keyBase: string): ReactNode[] {
   const out: ReactNode[] = []
   const re = /(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)\s]+\))/g
   let last = 0, m: RegExpExecArray | null, i = 0
