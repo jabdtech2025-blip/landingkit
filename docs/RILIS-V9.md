@@ -10,6 +10,7 @@ sampai kuncinya dipasang, jadi aplikasi tetap aman walau langkah pemasangan belu
 | 3 · Editor I | Toolbar kanvas, sisip bagian, blok baru, ikon, HP, Bagian saya, kode head | `supabase/migrations/v9_02_editor.sql` |
 | 4 · Editor II | Gaya merek global, komentar tim, review sebelum terbit, review klien | `supabase/migrations/v9_03_tim.sql` |
 | 5 · Foto & media | Cloudflare R2, WebP, pencarian Unsplash lewat server, 494 foto kurasi | `supabase/migrations/v9_04_media.sql` |
+| 6 · Situs & SEO | Subhalaman, halaman blog, sitemap/robots, TikTok Pixel, GTM, event belanja | `supabase/migrations/v9_05_situs.sql` |
 
 Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` dst. Semua aman dijalankan ulang.
 
@@ -204,3 +205,53 @@ rencana, bagian "Tahap 2 · Hasil riset editor". Keputusan utama: tetap editor b
   draf & versi terbit ikut diganti, statistik khusus admin).
 - `npm run test:ui`: +5 uji (tombol foto stok, jumlah koleksi ≥480, 30 kategori, cari dalam koleksi tanpa kunci API,
   pesan kosong).
+
+---
+
+## Tahap 6 · Situs & SEO
+
+### Yang berubah
+- **Situs multi-halaman.** Di Dasbor, setiap kartu halaman punya bagian **Subhalaman → Tambah**. Isi judul (mis. "Tentang
+  Kami"), alamat dibuat otomatis (`/tentang-kami`, bisa diubah). Tema, menu, dan kaki halaman disalin dari halaman utama
+  (bila memakai *bagian global*, tetap tersambung). Judul SEO otomatis "Tentang Kami — Nama Usaha".
+  - Alamat: `/p/slug/tentang-kami`, `slug.domain/tentang-kami`, atau `domainanda.com/tentang-kami` — domain & subdomain
+    mengikuti halaman utama, tidak perlu verifikasi ulang.
+  - Menu navigasi otomatis menampilkan subhalaman yang sudah terbit (bisa dimatikan di blok Navigasi). Tautan manual cukup
+    ditulis `/tentang-kami` atau `/#kontak` — diarahkan ke situs yang benar di alamat mana pun.
+  - Logo di subhalaman kembali ke beranda situs. Tiap subhalaman diterbitkan, dijadwalkan, dan punya riwayat sendiri.
+  - Subhalaman **tidak** dihitung sebagai kuota landing page; kuotanya per situs (kolom baru *Subhalaman per situs* di
+    Superadmin → Paket; bawaan: Gratis/Undangan 0, paket berdomain sendiri 20, lainnya 5).
+- **Halaman blog / daftar koleksi.** Setiap koleksi kini punya halaman sendiri di `/nama-koleksi` (mis. `/blog`): kartu
+  entri, pencarian, halaman 1·2·3 (12 per halaman), dibungkus menu & kaki halaman situs. Blok *Daftar Koleksi* punya
+  tombol **Lihat semua** ke halaman itu. Preset koleksi baru **Blog** (judul, sampul, tanggal, ringkasan, penulis, isi).
+  Halaman detail kini punya tautan "Semua Blog" dan data terstruktur Google (BlogPosting, atau Product bila ada harga).
+- **Sitemap & robots.** `/sitemap.xml` dan `/robots.txt` dibuat dinamis per alamat:
+  - Di situs pelanggan: halaman utama, subhalaman terbit, halaman koleksi, dan semua entri terbit. Halaman "Sembunyikan dari
+    Google" → sitemap kosong + `Disallow: /`.
+  - Di aplikasi utama: beranda, daftar, syarat, privasi, dan halaman `/p/slug` publik yang bisa diindeks (yang memakai
+    domain sendiri dilewati agar tidak dobel). Dasbor/editor/pratinjau diblokir.
+  - Pratinjau tautan WhatsApp/Facebook kini juga benar untuk subhalaman, halaman blog, dan detail artikel.
+- **TikTok Pixel, Google Tag Manager & event belanja.** Tab Integrasi: Meta Pixel, TikTok Pixel, GA4, GTM (format ID
+  diperiksa). Event terkirim ke semua piksel: kunjungan, klik tombol, chat WhatsApp (Contact), formulir (Lead), lihat produk
+  (ViewContent), tambah ke keranjang (AddToCart), mulai checkout (InitiateCheckout), pesanan terkirim (Purchase dengan nilai
+  rupiah). Di GTM masuk ke dataLayer sebagai `lk_lead`, `lk_add_to_cart`, `lk_purchase`, dll.
+
+### Pemasangan
+1. Jalankan `supabase/migrations/v9_05_situs.sql`.
+2. Redeploy Vercel (fungsi baru `api/sitemap.ts`, `api/robots.ts`, dan aturan di `vercel.json` ikut otomatis).
+3. Daftarkan `https://alamat-anda/sitemap.xml` di Google Search Console (aplikasi utama & tiap domain pelanggan bila mau).
+
+Sebelum SQL dijalankan: subhalaman belum bisa dibuat (pesan jelas), halaman blog menampilkan 404, piksel & sitemap aplikasi
+utama tetap bekerja.
+
+### Catatan
+- Tautan manual yang diawali `/` (selain `/p/…`) kini dianggap tautan antar-halaman situs.
+- Pesanan via WhatsApp dihitung sebagai *Purchase* agar iklan bisa dioptimasi ke pesanan; nilai = total keranjang.
+
+### Diuji
+- `npm run test:sql`: +18 uji (validasi alamat, alamat terlarang/ganda, tidak bertingkat, tidak bisa menempel ke situs
+  orang lain, kuota per paket, tidak dihitung sebagai landing page, draf tersembunyi, menu situs, slug internal tidak bisa
+  dibuka, daftar koleksi hanya entri terbit + pencarian, isi sitemap, noindex).
+- `npm run test:ui`: +18 uji (buat subhalaman dari dasbor, alamat otomatis, menu disalin, judul SEO otomatis, tampil di
+  alamat publik, masuk menu halaman utama dengan tautan benar, 404, blog 12 per halaman + halaman 2 + pencarian, data
+  terstruktur, validasi ID GTM).

@@ -265,6 +265,55 @@ with sync_playwright() as p:
     ok(page.get_by_text('Tidak ada di koleksi').count() == 1, 'pesan bila tidak ada hasil')
     page.keyboard.press('Escape'); page.mouse.click(5, 5); page.wait_for_timeout(300)
 
+    print('[Situs multi-halaman, blog, piksel (v9 tahap 6)]')
+    page.goto(f'{BASE}/dashboard'); page.wait_for_timeout(1200)
+    card = page.locator('.card').filter(has_text='Kedai Uji Maraton').first
+    card.get_by_role('button', name=re.compile('Tambah')).click(); page.wait_for_timeout(300)
+    page.get_by_placeholder('mis. Tentang Kami').fill('Tentang Kami')
+    ok(page.get_by_label('Alamat subhalaman').input_value() == 'tentang-kami', 'alamat subhalaman dibuat otomatis dari judul')
+    page.get_by_role('button', name='Buat & edit').click(); page.wait_for_timeout(1800)
+    ok('/editor/' in page.url and pid0 not in page.url, 'subhalaman dibuka di editor')
+    ok(page.locator('[data-lk-root] header').count() >= 1, 'menu & kaki halaman disalin dari halaman utama')
+    page.get_by_role('button', name=re.compile('^Terbitkan')).first.click(); page.wait_for_timeout(1200)
+    ok(page.get_by_text('Judul SEO kosong').count() == 0, 'judul SEO subhalaman terisi otomatis')
+    page.get_by_role('button', name=re.compile('Tetap terbitkan|Terbitkan')).last.click(); page.wait_for_timeout(1500)
+    page.screenshot(path=f'{OUT}/10-subpage-editor.png')
+    pub.goto(f'{BASE}/p/{slug}/tentang-kami'); pub.wait_for_timeout(1500)
+    ok(pub.locator('h1').filter(has_text='Tentang Kami').count() >= 1, 'subhalaman terbit tampil di /p/slug/tentang-kami')
+    pub.goto(f'{BASE}/p/{slug}'); pub.wait_for_timeout(1500)
+    menu = pub.locator('[data-lk-root] header a', has_text='Tentang Kami')
+    ok(menu.count() >= 1, 'subhalaman otomatis masuk menu halaman utama')
+    href = menu.first.get_attribute('href') if menu.count() else None
+    ok(href == f'/p/{slug}/tentang-kami', f'tautan menu benar: {href}')
+    pub.goto(f'{BASE}/p/{slug}/tidak-ada'); pub.wait_for_timeout(1200)
+    ok(pub.get_by_text('404').count() >= 1, 'alamat tak dikenal → 404')
+    # blog: koleksi + entri lewat data demo
+    pub.evaluate("""() => { const k = 'landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k)); const p = db.pages.find(x => x.title === 'Kedai Uji Maraton');
+      const cid = crypto.randomUUID(); const t = new Date().toISOString();
+      db.collections.push({ id: cid, owner_id: p.owner_id, name: 'Blog', slug: 'blog', fields: [{key:'judul',label:'Judul',type:'text'},{key:'ringkasan',label:'Ringkasan',type:'text'},{key:'isi',label:'Isi',type:'longtext'}], created_at: t });
+      for (let i = 1; i <= 14; i++) db.entries.push({ id: crypto.randomUUID(), collection_id: cid, owner_id: p.owner_id, slug: 'tulisan-' + i, data: { judul: 'Tulisan ' + i + (i === 3 ? ' Kopi Gayo' : ''), ringkasan: 'Ringkasan ' + i, isi: 'Isi **artikel** ' + i }, status: 'published', sort: i, created_at: t, updated_at: t });
+      localStorage.setItem(k, JSON.stringify(db)) }""")
+    pub.goto(f'{BASE}/p/{slug}/blog'); pub.wait_for_timeout(1500)
+    ok(pub.locator('h1', has_text='Blog').count() == 1 and pub.locator('a[href*="/blog/tulisan-"]').count() == 12, 'halaman /blog: 12 entri per halaman')
+    ok(pub.locator('nav[aria-label="Halaman"] a').count() == 2, 'nomor halaman 1·2')
+    pub.screenshot(path=f'{OUT}/11-blog-index.png', full_page=False)
+    pub.goto(f'{BASE}/p/{slug}/blog?hal=2'); pub.wait_for_timeout(1200)
+    ok(pub.locator('a[href*="/blog/tulisan-"]').count() == 2, 'halaman 2 berisi sisa entri')
+    pub.get_by_label('Cari di Blog').fill('gayo'); pub.get_by_role('button', name='Cari').click(); pub.wait_for_timeout(1200)
+    ok(pub.locator('a[href*="/blog/tulisan-"]').count() == 1, 'pencarian di blog')
+    pub.locator('a[href*="/blog/tulisan-3"]').first.click(); pub.wait_for_timeout(1500)
+    ld = pub.evaluate("document.querySelector('script[data-lk-ld]')?.textContent || ''")
+    ok('BlogPosting' in ld and 'Tulisan 3 Kopi Gayo' in ld, 'detail artikel punya data terstruktur BlogPosting')
+    ok(pub.get_by_text('Semua Blog').count() == 1, 'tautan kembali ke daftar blog')
+    # piksel: format ID divalidasi
+    page.goto(f'{BASE}/editor/{pid0}'); page.wait_for_timeout(1500)
+    page.get_by_role('button', name=re.compile('^Integrasi')).first.click(); page.wait_for_timeout(300)
+    page.get_by_placeholder('GTM-XXXXXXX').fill('salah'); page.wait_for_timeout(200)
+    ok(page.get_by_text('Format ID belum sesuai').count() == 1, 'ID GTM salah format ditandai')
+    page.get_by_placeholder('GTM-XXXXXXX').fill('GTM-AB12CD'); page.wait_for_timeout(200)
+    ok(page.get_by_text('Format ID belum sesuai').count() == 0, 'ID GTM benar diterima')
+    page.get_by_placeholder('GTM-XXXXXXX').fill(''); page.wait_for_timeout(1500)
+
     print('[Data rusak tidak bikin layar putih]')
     pid = pid0
     page.evaluate("""(pid) => { const k='landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k)); const p = db.pages.find(x => x.id === pid);

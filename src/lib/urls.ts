@@ -21,7 +21,9 @@ export function inAppUrl(slug: string) {
 }
 
 /** URL publik "resmi" untuk dibagikan */
-export function publicUrl(p: Pick<Page, 'slug' | 'custom_domain'> & { domain_verified?: boolean }) {
+export function publicUrl(p: Pick<Page, 'slug' | 'custom_domain'> & { domain_verified?: boolean; parent_id?: string | null; sub_path?: string | null }, root?: Pick<Page, 'slug' | 'custom_domain'> & { domain_verified?: boolean }): string {
+  // subhalaman: alamat halaman utama + /path
+  if (p.parent_id && p.sub_path && root) return `${publicUrl(root)}/${p.sub_path}`
   // domain sendiri dipakai hanya setelah terverifikasi (data lama tanpa kolom ini dianggap aktif)
   if (p.custom_domain && p.domain_verified !== false) return `https://${p.custom_domain}`
   if (SUBDOMAINS) return `https://${p.slug}.${ROOT_DOMAIN}`

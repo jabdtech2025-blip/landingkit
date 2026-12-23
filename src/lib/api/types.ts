@@ -1,5 +1,5 @@
 import type { StockResult } from '../stock'
-import type {
+import type { PublicCollection,
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
   AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage, Wish,
   AbuseReport, PageComment, TeamMember, UserSection, UserTemplate, Workspace,
@@ -15,7 +15,7 @@ export interface AiTask {
   context?: string
 }
 
-export type PagePatch = Partial<Pick<Page, 'title' | 'slug' | 'content' | 'custom_domain' | 'webhook_url'>>
+export type PagePatch = Partial<Pick<Page, 'title' | 'slug' | 'content' | 'custom_domain' | 'webhook_url' | 'sub_path' | 'sort'>>
 
 export interface Api {
   demo: boolean
@@ -48,6 +48,8 @@ export interface Api {
   listPages(): Promise<Page[]>
   getPage(id: string): Promise<Page | null>
   createPage(title: string, slug: string, content: PageContent): Promise<Page>
+  /** Subhalaman situs (v9): /tentang, /layanan, … di bawah halaman utama */
+  createSubpage(parent: Page, title: string, subPath: string, content: PageContent): Promise<Page>
   updatePage(id: string, patch: PagePatch): Promise<Page>
   deletePage(id: string): Promise<void>
   publishPage(id: string): Promise<Page>
@@ -109,6 +111,8 @@ export interface Api {
   getPublicPage(q: { slug?: string; domain?: string }): Promise<PublicPage | null>
   getPreviewPage(slug: string, token: string): Promise<PublicPage | null>
   getPublicEntry(q: { slug?: string; domain?: string; collection: string; entry: string }): Promise<PublicEntry | null>
+  getPublicSubpage(q: { slug?: string; domain?: string; sub: string }): Promise<PublicPage | null>
+  getPublicCollection(q: { slug?: string; domain?: string; collection: string; page?: number; q?: string }): Promise<PublicCollection | null>
   track(pageId: string, type: 'view' | 'click', source: string, label?: string): Promise<void>
   submitLead(pageId: string, data: Record<string, string>, source: string): Promise<void>
   // ucapan tamu

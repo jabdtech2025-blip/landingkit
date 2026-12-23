@@ -19,6 +19,7 @@ const Admin = lazy(() => import('./pages/Admin'))
 const Analytics = lazy(() => import('./pages/Analytics'))
 const PublicPage = lazy(() => import('./pages/PublicPage'))
 const EntryPage = lazy(() => import('./pages/PublicPage').then((m) => ({ default: m.EntryPage })))
+const SitePage = lazy(() => import('./pages/PublicPage').then((m) => ({ default: m.SitePage })))
 const Library = lazy(() => import('./pages/Library'))
 const CollectionsList = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionsList })))
 const CollectionDetail = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionDetail })))
@@ -61,6 +62,7 @@ export default function App() {
           <Router>
             <Routes>
               <Route path="/" element={<PublicPage {...id} />} />
+              <Route path="/:sub" element={<SitePage {...id} />} />
               <Route path="/:col/:entry" element={<EntryPage {...id} />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
@@ -84,6 +86,7 @@ export default function App() {
           <Route path="/syarat" element={<Legal kind="terms" />} />
           <Route path="/privasi" element={<Legal kind="privacy" />} />
           <Route path="/p/:slug" element={<PublicPage />} />
+          <Route path="/p/:slug/:sub" element={<SitePage />} />
           <Route path="/p/:slug/:col/:entry" element={<EntryPage />} />
           <Route path="/editor/:id" element={<Editor />} />
           <Route element={<DashboardLayout />}>

@@ -19,7 +19,7 @@ import { applyBrandToContent, applyBrandToTheme, brandHasStyle, touchesBrandStyl
 import { usePlans } from '../../lib/plans'
 import { useAuth } from '../../lib/auth'
 import { inAppUrl, publicUrl } from '../../lib/urls'
-import type { Block, BlockStyle, Collection, CollectionData, Entry, GlobalSection, Page, PageComment, PageContent } from '../../types'
+import type { Block, BlockStyle, Collection, CollectionData, Entry, GlobalSection, Page, PageComment, PageContent, SiteInfo } from '../../types'
 import GuestLinks from './GuestLinks'
 import { ConversionTab, HistoryTab, IntegrationsTab, Locked, SettingsTab, StyleEditor } from './panels'
 import ThemePanel from './ThemePanel'
@@ -112,6 +112,7 @@ export default function Editor() {
   const [scheduleAt, setScheduleAt] = useState('')
   const loaded = useRef(false)
   const globalTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  const [allPages, setAllPages] = useState<Page[]>([])
 
   useEffect(() => {
     if (!id) return
@@ -122,6 +123,7 @@ export default function Editor() {
       setPage({ ...p, content: c }); h.reset(c); setTitle(p.title)
     })
     api.listGlobals().then((gs) => setGlobals(Object.fromEntries(gs.map((g) => [g.id, g]))))
+    api.listPages().then(setAllPages).catch(() => {})
     api.listCollections().then(setCollections)
     api.listEntries().then(setEntries)
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -266,6 +268,13 @@ export default function Editor() {
     catch (e) { setError((e as Error).message); setStatus('error') }
   }
   const openCounts = openCountByBlock(comments)
+  // situs multi-halaman: menu otomatis di kanvas menampilkan semua subhalaman (termasuk draf)
+  const rootPage = page.parent_id ? allPages.find((x) => x.id === page.parent_id) : page
+  const siteInfo: SiteInfo | undefined = rootPage ? {
+    root_slug: rootPage.slug, root_title: rootPage.title,
+    pages: allPages.filter((x) => x.parent_id === rootPage.id).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.created_at.localeCompare(b.created_at))
+      .map((x) => ({ title: x.id === page.id ? title : x.title, path: x.sub_path ?? '' })),
+  } : undefined
   const reviewLink = `${inAppUrl(page.slug)}?pratinjau=${page.preview_token}&review=1`
   /** Periksa halaman dulu; terbit langsung bila tidak ada catatan */
   const publish = async () => {
@@ -575,7 +584,7 @@ export default function Editor() {
                 <button onClick={() => { setMenu(false); setGuestOpen(true) }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100">
                   <MailPlus className="h-4 w-4" />Link tamu undangan (WhatsApp)
                 </button>
-                {page.published && <a href={publicUrl(page)} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-neutral-100"><ExternalLink className="h-4 w-4" />Buka halaman live</a>}
+                {page.published && <a href={publicUrl(page, rootPage)} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-neutral-100"><ExternalLink className="h-4 w-4" />Buka halaman live</a>}
                 {unpublished && <button onClick={() => { h.set(page.published_content!, { merge: false }); setMenu(false); flash('Draf dikembalikan ke versi live') }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100"><Undo2 className="h-4 w-4" />Buang perubahan draf</button>}
                 {page.published && <button onClick={unpublish} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-red-600 hover:bg-red-50"><EyeOff className="h-4 w-4" />Batalkan terbit (offline)</button>}
               </div>
@@ -603,7 +612,7 @@ export default function Editor() {
             <ErrorBoundary resetKey={content} fallback={(e, retry) => (
               <div className="p-10 text-center text-sm text-red-700">Pratinjau gagal ditampilkan: {e.message}<br /><button onClick={retry} className="btn-outline mt-3">Coba lagi</button> <button onClick={h.undo} className="btn-outline mt-3">Urungkan perubahan terakhir</button></div>
             )}>
-              <Renderer content={content} globals={globalBlocks} collections={collectionData} preview selectedId={selected}
+              <Renderer content={content} globals={globalBlocks} collections={collectionData} preview selectedId={selected} site={siteInfo}
                 onSelect={(bid) => { select(bid, true); setTab('blocks') }} onEdit={onInlineEdit} tools={canvasTools} inserter={canvasInserter}
                 badge={(b) => openCounts[b.id] ? <span style={{ zoom: 1 / fit }} className="flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-white shadow"><MessageSquare className="h-3 w-3" />{openCounts[b.id]}</span> : null} />
             </ErrorBoundary>

@@ -10,7 +10,17 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const clean = (u?: string) => (u && !u.startsWith('data:') ? u.replace(/#fp=.*$/, '') : '')
 
 interface Block { type: string; hidden?: boolean; props?: Record<string, unknown>; style?: { bg?: string; bgImage?: string } }
-interface Payload { page: { title: string; slug: string; content: { seo?: { title?: string; description?: string; ogImage?: string; favicon?: string; noindex?: boolean }; blocks?: Block[] } } }
+interface Payload { page: { title: string; slug: string; sub_path?: string; content: { seo?: { title?: string; description?: string; ogImage?: string; favicon?: string; noindex?: boolean }; blocks?: Block[] } } }
+
+interface EntryPayload { collection: { name: string; fields: { key: string; type: string }[] }; entry: { slug: string; data: Record<string, unknown> } }
+
+async function call<T>(fn: string, body: Record<string, unknown>): Promise<T | null> {
+  if (!SUPABASE_URL || !ANON) return null
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST', headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+  return r.ok ? (await r.json()) as T | null : null
+}
 
 async function rpc(body: Record<string, string | null>): Promise<Payload | null> {
   if (!SUPABASE_URL || !ANON) return null
@@ -41,7 +51,30 @@ export async function GET(request: Request): Promise<Response> {
   else if (host.endsWith(`.${ROOT}`) && !host.slice(0, -ROOT.length - 1).includes('.')) query = { p_slug: host.slice(0, -ROOT.length - 1), p_domain: null }
   else if (host !== ROOT && !host.endsWith('.vercel.app') && host !== 'localhost') query = { p_slug: null, p_domain: host.replace(/^www\./, '') }
 
-  const data = query ? await rpc(query) ?? (query.p_domain ? await rpc({ p_slug: null, p_domain: host }) : null) : null
+  // segmen setelah situs: /tentang (subhalaman/daftar koleksi) atau /blog/judul (detail entri)
+  const rest = (m ? path.slice(m[0].length) : path).split('?')[0].split('/').filter(Boolean).slice(0, 2)
+  let data = query ? await rpc(query) ?? (query.p_domain ? await rpc({ p_slug: null, p_domain: host }) : null) : null
+  let extraTitle = '', extraDesc = '', extraImage = ''
+  if (data && query && rest.length) {
+    const where = data.page ? { p_slug: data.page.slug, p_domain: null } : query
+    if (rest.length === 1) {
+      const sub = await call<Payload>('get_public_subpage', { ...where, p_sub: rest[0] })
+      if (sub?.page) data = sub
+      else {
+        const list = await call<{ collection: { name: string } }>('get_public_collection', { ...where, p_collection: rest[0], p_page: 1, p_q: null })
+        if (list) extraTitle = list.collection.name; else data = null
+      }
+    } else {
+      const ent = await call<EntryPayload>('get_public_entry', { ...where, p_collection: rest[0], p_entry: rest[1] })
+      if (ent) {
+        const f = ent.collection.fields
+        const val = (t: string) => { const k = f.find((x) => x.type === t && ent.entry.data[x.key]); return k ? String(ent.entry.data[k.key]) : '' }
+        extraTitle = val('text') || ent.entry.slug
+        extraDesc = (f.filter((x) => x.type === 'text').slice(1).map((x) => ent.entry.data[x.key]).find(Boolean) as string | undefined) ?? val('longtext').replace(/[#*_>[\]()`]/g, '').slice(0, 200)
+        extraImage = clean(val('image'))
+      } else data = null
+    }
+  }
   const pageUrl = `https://${host}${path === '/' ? '' : path}`
   let title = `${APP} — Buat landing page dalam hitungan menit`
   let desc = 'Platform landing page, CMS, dan CRM leads untuk UMKM, penyedia jasa, kreator, dan agensi di Indonesia.'
@@ -57,6 +90,9 @@ export async function GET(request: Request): Promise<Response> {
     image = clean(seo.ogImage) || clean(firstImage(blocks))
     favicon = clean(seo.favicon)
     noindex = !!seo.noindex
+    if (extraTitle) { title = `${extraTitle} — ${seo.title || data.page.title}`; h1 = extraTitle }
+    if (extraDesc) desc = extraDesc
+    if (extraImage) image = extraImage
   }
   // nama tamu undangan di judul (…?to=Budi)
   const guest = url.searchParams.get('to')

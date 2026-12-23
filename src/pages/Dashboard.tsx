@@ -1,3 +1,4 @@
+import { RESERVED_SUB, SUB_PATH_RE, groupSites, subpageContent, toSubPath } from '../lib/site'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BarChart3, Copy, CopyPlus, ExternalLink, Eye, Loader2, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
@@ -191,6 +192,84 @@ function TrialCard() {
   )
 }
 
+/** Daftar subhalaman di bawah kartu halaman utama */
+function SubpageList({ root, subs, limit, confirmDel, onRemove, onAdd }: {
+  root: Page; subs: Page[]; limit: number; confirmDel: string; onRemove: (p: Page) => void; onAdd: () => void
+}) {
+  if (!subs.length && limit === 0) return null
+  return (
+    <div className="mt-4 border-t border-neutral-100 pt-3">
+      <div className="mb-1.5 flex items-center justify-between">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Subhalaman {subs.length > 0 && `(${subs.length})`}</span>
+        {subs.length < limit
+          ? <button onClick={onAdd} className="flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline"><Plus className="h-3 w-3" />Tambah</button>
+          : limit === 0 ? <Link to="/dashboard/paket" className="text-xs text-neutral-500 hover:underline">Upgrade untuk menambah</Link>
+          : <span className="text-xs text-neutral-400">Batas {limit} tercapai</span>}
+      </div>
+      {subs.length === 0 && <p className="text-xs text-neutral-500">Jadikan situs: tambah halaman Tentang, Layanan, Kontak…</p>}
+      <ul className="space-y-1">
+        {subs.map((sp) => (
+          <li key={sp.id} className="group flex items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-neutral-50">
+            <Link to={`/editor/${sp.id}`} className="min-w-0 flex-1 truncate"><span className="font-medium">{sp.title}</span> <span className="text-xs text-neutral-400">/{sp.sub_path}</span></Link>
+            <span className={`shrink-0 rounded-full px-1.5 text-[10px] font-semibold ${sp.published ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-100 text-neutral-600'}`}>{sp.published ? 'Live' : 'Draf'}</span>
+            {sp.published && <a href={publicUrl(sp, root)} target="_blank" rel="noreferrer" className="text-neutral-400 hover:text-neutral-700" title="Buka"><ExternalLink className="h-3.5 w-3.5" /></a>}
+            <button onClick={() => onRemove(sp)} className={`text-red-500 ${confirmDel === sp.id ? 'text-xs' : 'opacity-0 group-hover:opacity-100'}`} title="Hapus subhalaman">{confirmDel === sp.id ? 'Yakin?' : <Trash2 className="h-3.5 w-3.5" />}</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function NewSubpageModal({ root, taken, onClose }: { root: Page; taken: string[]; onClose: () => void }) {
+  const nav = useNavigate()
+  const [title, setTitle] = useState('')
+  const [path, setPath] = useState('')
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const auto = toSubPath(title)
+  const value = touched ? path : auto
+  const problem = !value ? '' : !SUB_PATH_RE.test(value) ? 'Gunakan huruf kecil, angka, dan tanda hubung.'
+    : RESERVED_SUB.includes(value) ? `Alamat /${value} tidak tersedia.` : taken.includes(value) ? 'Alamat ini sudah dipakai.' : ''
+  async function create(e: React.FormEvent) {
+    e.preventDefault()
+    if (!title.trim() || !value || problem) return
+    setBusy(true); setErr('')
+    try {
+      const p = await api.createSubpage(root, title.trim(), value, subpageContent(normalizeContent(root.content), title.trim(), root.title))
+      nav(`/editor/${p.id}`)
+    } catch (x) { setErr((x as Error).message); setBusy(false) }
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 p-4" onClick={onClose}>
+      <form onSubmit={create} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5">
+        <div>
+          <h3 className="text-lg font-bold">Subhalaman baru</h3>
+          <p className="text-sm text-neutral-500">Di situs <b>{root.title}</b>. Tema, menu, dan kaki halaman disalin dari halaman utama.</p>
+        </div>
+        <div>
+          <label className="label">Judul halaman</label>
+          <input autoFocus className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="mis. Tentang Kami" />
+        </div>
+        <div>
+          <label className="label">Alamat</label>
+          <div className="flex items-center rounded-lg border border-neutral-300 focus-within:border-neutral-800">
+            <span className="truncate pl-3 text-sm text-neutral-400">{publicUrl(root).replace(/^https?:\/\//, '')}/</span>
+            <input className="min-w-0 flex-1 bg-transparent py-2 pr-3 text-sm outline-none" value={value} onChange={(e) => { setTouched(true); setPath(e.target.value.toLowerCase()) }} placeholder="tentang-kami" aria-label="Alamat subhalaman" />
+          </div>
+          {problem && <p className="mt-1 text-xs text-red-600">{problem}</p>}
+        </div>
+        {err && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-600">{err}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="btn-ghost">Batal</button>
+          <button className="btn-primary" disabled={busy || !title.trim() || !value || !!problem}>{busy ? 'Membuat…' : 'Buat & edit'}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 export default function Dashboard() {
   const { profile } = useAuth()
   const [pages, setPages] = useState<Page[] | null>(null)
@@ -227,14 +306,17 @@ export default function Dashboard() {
   }
 
   const totalViews = pages?.reduce((a, p) => a + p.views, 0) ?? 0
-  const full = (pages?.length ?? 0) >= plan.pages
+  const sites = groupSites(pages ?? [])
+  const roots = sites.length
+  const full = roots >= plan.pages
+  const [subFor, setSubFor] = useState<Page | null>(null)
 
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Halaman saya</h1>
-          <p className="text-sm text-neutral-500">{pages?.length ?? 0} dari {plan.pages} halaman · paket {plan.name}</p>
+          <p className="text-sm text-neutral-500">{roots} dari {plan.pages} halaman · paket {plan.name}</p>
         </div>
         {full ? <Link to="/dashboard/paket" className="btn-outline">Upgrade untuk menambah halaman</Link>
           : <button onClick={() => setModal(true)} className="btn-primary"><Plus className="h-4 w-4" />Halaman baru</button>}
@@ -243,7 +325,7 @@ export default function Dashboard() {
       {err && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{err}</p>}
       <TrialCard />
       <div className="mb-6 grid grid-cols-3 gap-3">
-        {[['Halaman', pages?.length ?? 0], ['Kunjungan', totalViews], ['Leads', leadCount]].map(([k, v]) => (
+        {[['Halaman', roots], ['Kunjungan', totalViews], ['Leads', leadCount]].map(([k, v]) => (
           <div key={k} className="card p-4"><div className="text-xs text-neutral-500">{k}</div><div className="text-2xl font-extrabold">{Number(v).toLocaleString('id-ID')}</div></div>
         ))}
       </div>
@@ -256,7 +338,7 @@ export default function Dashboard() {
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {pages.map((p) => (
+          {sites.map(({ root: p, subs }) => (
             <div key={p.id} className="card flex flex-col overflow-hidden">
               <Link to={`/editor/${p.id}`} className="block border-b border-neutral-100">
                 {(() => {
@@ -282,12 +364,14 @@ export default function Dashboard() {
                   {p.published && <button onClick={() => copy(p)} className="btn-ghost px-2" title="Salin link">{copied === p.id ? '✓' : <Copy className="h-4 w-4" />}</button>}
                   <button onClick={() => remove(p)} className={`btn-ghost px-2 text-red-500 ${confirmDel === p.id ? 'bg-red-50 text-xs' : ''}`} title="Hapus">{confirmDel === p.id ? 'Yakin?' : <Trash2 className="h-4 w-4" />}</button>
                 </div>
+                <SubpageList root={p} subs={subs} limit={plan.subpages ?? 0} confirmDel={confirmDel} onRemove={remove} onAdd={() => setSubFor(p)} />
               </div>
             </div>
           ))}
         </div>
       )}
       {modal && <NewPageModal onClose={() => setModal(false)} />}
+      {subFor && <NewSubpageModal root={subFor} taken={sites.find((x) => x.root.id === subFor.id)?.subs.map((x) => x.sub_path ?? '') ?? []} onClose={() => setSubFor(null)} />}
     </div>
   )
 }

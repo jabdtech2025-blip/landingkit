@@ -1,3 +1,5 @@
+import type { LkEvent } from '../lib/tracking'
+import type { SiteInfo } from '../types'
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -40,6 +42,14 @@ export interface Ctx {
   homeHref?: string
   /** Ucapan tamu (halaman undangan) */
   wishes?: WishesApi
+  /** Event piksel iklan (Meta/GA4/TikTok/GTM) — hanya di halaman publik */
+  onEvent?: (e: LkEvent) => void
+  /** Awalan tautan internal situs ("/tentang" → "/p/slug/tentang"); '' di domain sendiri */
+  siteBase?: string
+  /** Halaman situs multi-halaman (untuk menu otomatis) */
+  site?: SiteInfo
+  /** Di subhalaman: logo mengarah ke beranda situs */
+  homeLink?: string
 }
 
 export interface CartItem { name: string; price: string; qty: number; image?: string }
@@ -99,6 +109,12 @@ export function scrollToAnchor(e: React.MouseEvent, h: string) {
 function href(link: string, ctx: Ctx) {
   if (link === 'wa') return waLink(ctx) || '#form'
   if (ctx.homeHref !== undefined && link.startsWith('#')) return ctx.homeHref || '/'
+  // tautan antar-halaman situs: "/tentang", "/blog", "/#kontak"
+  if (ctx.siteBase !== undefined && link.startsWith('/') && !link.startsWith('//') && !link.startsWith('/p/')) {
+    if (link === '/') return ctx.siteBase || '/'
+    if (link.startsWith('/#')) return `${ctx.siteBase || ''}${ctx.siteBase ? '' : '/'}${link.slice(1)}`
+    return `${ctx.siteBase}${link}`
+  }
   return link || '#'
 }
 
@@ -111,6 +127,7 @@ function linkProps(link: string, ctx: Ctx, label: string) {
     onClick: (e: React.MouseEvent) => {
       if (ctx.preview) { if (!scrollToAnchor(e, h)) e.preventDefault(); return }
       ctx.onTrack?.(label)
+      if (/wa\.me|whatsapp\.com/.test(h)) ctx.onEvent?.({ name: 'contact', label })
       scrollToAnchor(e, h)
     },
   }
@@ -517,7 +534,12 @@ function Navbar({ b, ctx }: { b: Block; ctx: Ctx }) {
   const logoH = { sm: 'h-6', md: 'h-8', lg: 'h-11' }[s(p.logoSize) || 'md'] ?? 'h-8'
   const showBrand = s(p.showBrand) !== 'no'
   const line = s(p.border) !== 'no'
-  const links = items(p.links)
+  const own = items(p.links)
+  // subhalaman situs ditambahkan otomatis (kecuali sudah ada tautan manual ke alamat yang sama)
+  const links = s(p.siteMenu) === 'no' || !ctx.site?.pages.length ? own : [
+    ...own,
+    ...ctx.site.pages.filter((sp) => !own.some((l) => s(l.link).replace(/\/$/, '') === `/${sp.path}`)).map((sp) => ({ label: sp.title, link: `/${sp.path}`, children: '' })),
+  ]
   useEffect(() => {
     if (look !== 'transparent' || ctx.onEdit) return
     const on = () => setScrolled(window.scrollY > 8)
@@ -530,7 +552,7 @@ function Navbar({ b, ctx }: { b: Block; ctx: Ctx }) {
   const border = line && !(look === 'transparent' && !scrolled) ? 'border-b border-[var(--border)]' : ''
 
   const brand = (
-    <a href="#" onClick={(e) => { e.preventDefault(); (e.currentTarget.closest('[data-lk-root]') ?? document.body).scrollIntoView({ behavior: 'smooth' }) }} className="flex shrink-0 items-center gap-2 font-extrabold">
+    <a href={ctx.homeLink ?? '#'} onClick={(e) => { if (ctx.homeLink && !ctx.preview) return; e.preventDefault(); (e.currentTarget.closest('[data-lk-root]') ?? document.body).scrollIntoView({ behavior: 'smooth' }) }} className="flex shrink-0 items-center gap-2 font-extrabold">
       {s(p.logo) && <img src={s(p.logo)} alt={s(p.brand)} className={`${logoH} w-auto`} />}
       {(showBrand || !s(p.logo)) && <T ctx={ctx} b={b} path="brand" />}
     </a>
@@ -799,6 +821,11 @@ function CollectionBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: stri
               </Wrapper>
             )
           })}
+        </div>
+      )}
+      {data && list.length > 0 && s(p.allButton) && (
+        <div className="mt-8 text-center">
+          <a {...linkProps(`/${data.collection.slug}`, ctx, s(p.allButton))} className={btnClass(ctx, 'secondary')}>{s(p.allButton)}<ArrowRight className="h-4 w-4" /></a>
         </div>
       )}
     </Section>
@@ -1908,6 +1935,10 @@ interface Props {
   slot?: ReactNode
   homeHref?: string
   wishes?: WishesApi
+  onEvent?: Ctx['onEvent']
+  siteBase?: string
+  site?: SiteInfo
+  homeLink?: string
   /** Varian A/B pengunjung */
   variant?: 'A' | 'B'
   /** Tampilkan widget (WA melayang, bar menempel, keranjang). Bawaan: ya, kecuali halaman detail */
@@ -2017,6 +2048,8 @@ function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
   const [state, setState] = useState<'idle' | 'sending' | 'error'>('idle')
   const [err, setErr] = useState('')
   const guard = useFormGuard(!ctx.preview && !ctx.onEdit)
+  const begun = useRef(false)
+  const begin = () => { if (!begun.current && list.length) { begun.current = true; ctx.onEvent?.({ name: 'begin_checkout', value: total, items: list.reduce((a, x) => a + x.qty, 0) }) } }
   const input = 'w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-sm text-[var(--fg)] outline-none focus:border-[var(--p)]'
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -2035,6 +2068,7 @@ function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
     setState('sending'); setErr('')
     try {
       if (!ctx.preview) await ctx.onSubmitLead?.(data)
+      ctx.onEvent?.({ name: 'purchase', value: total, items: list.reduce((a, x) => a + x.qty, 0) })
       const text = `Halo, saya mau pesan:\n${lines.join('\n')}\n\nSubtotal: ${rp(sub)}\nOngkir: ${ship}\nTotal: ${rp(total)}\n\nNama: ${data.nama}\nWA: ${data.whatsapp}${data.alamat ? `\nAlamat: ${data.alamat}` : ''}\nBayar: ${data.metode_bayar}${data.catatan ? `\nCatatan: ${data.catatan}` : ''}`
       onDone()
       const link = waLink(ctx, text)
@@ -2043,7 +2077,7 @@ function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
   }
   return (
     <div className="pointer-events-auto fixed inset-0 z-[70] flex justify-end bg-black/40" onClick={onClose}>
-      <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-md flex-col bg-[var(--bg)] text-[var(--fg)] shadow-2xl">
+      <form onSubmit={submit} onFocus={begin} onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-md flex-col bg-[var(--bg)] text-[var(--fg)] shadow-2xl">
         <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
         <div className="flex items-center justify-between border-b border-[var(--border)] p-4">
           <h3 className="text-lg font-bold">Keranjang</h3>
@@ -2123,18 +2157,18 @@ function BlockGuard({ b, editing, children }: { b: Block; editing: boolean; chil
   )
 }
 
-export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes, variant, widgets: showWidgets = true, onReport, tools, inserter, badge }: Props) {
+export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes, variant, onEvent, siteBase, site, homeLink, widgets: showWidgets = true, onReport, tools, inserter, badge }: Props) {
   const content = useMemo(() => normalizeContent(rawContent), [rawContent])
   const cartOn = !!content.cart?.enabled && !filter
   const [cart, setCart] = useState<CartItem[]>([])
   const [cartOpen, setCartOpen] = useState(false)
   const cartApi: CartApi | undefined = cartOn ? {
     items: cart,
-    add: (it) => { setCart((c) => c.some((x) => x.name === it.name) ? c.map((x) => (x.name === it.name ? { ...x, qty: x.qty + 1 } : x)) : [...c, { ...it, qty: 1 }]); setCartOpen(true) },
+    add: (it) => { onEvent?.({ name: 'add_to_cart', item: it.name, value: parsePrice(it.price) }); setCart((c) => c.some((x) => x.name === it.name) ? c.map((x) => (x.name === it.name ? { ...x, qty: x.qty + 1 } : x)) : [...c, { ...it, qty: 1 }]); setCartOpen(true) },
     setQty: (n, q) => setCart((c) => (q <= 0 ? c.filter((x) => x.name !== n) : c.map((x) => (x.name === n ? { ...x, qty: q } : x)))),
     open: () => setCartOpen(true),
   } : undefined
-  const ctx: Ctx = { content, preview, collections: collections ?? {}, onSubmitLead, onTrack, onEdit, entryHref, homeHref, wishes, variant, cart: cartApi }
+  const ctx: Ctx = { content, preview, collections: collections ?? {}, onSubmitLead, onTrack, onEdit, entryHref, homeHref, wishes, variant, cart: cartApi, onEvent, siteBase, site, homeLink }
   useEffect(() => { ensureFonts([content.theme.font, content.theme.headingFont]) }, [content.theme.font, content.theme.headingFont])
   const used = new Set<string>()
   let blocks = resolveBlocks(content.blocks, globals)

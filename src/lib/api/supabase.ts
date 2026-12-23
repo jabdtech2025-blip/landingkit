@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api, AiTask } from './types'
-import type { AbuseReport, PageComment, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
+import type { AbuseReport, PageComment, PublicCollection, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage, Wish } from '../../types'
 import { compressImage, imageExt } from './util'
+import { subpageSlug } from '../site'
 import { reportError } from '../monitor'
 import { UNSPLASH_KEY, searchUnsplashLegacy, toEnglishQuery, type StockResult } from '../stock'
 import { PAYMENT_GATEWAY } from '../../config'
@@ -145,6 +146,11 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async createPage(title, slug, content) {
       return must<Page>(await sb.from('pages').insert({ owner_id: await ws(), title, slug, content }).select().single())
     },
+    async createSubpage(parent, title, sub_path, content) {
+      const r = await sb.from('pages').insert({ owner_id: parent.owner_id, title, slug: subpageSlug(parent.slug, sub_path), content, parent_id: parent.id, sub_path }).select().single()
+      if (r.error && /parent_id|sub_path/.test(r.error.message)) throw new Error('Fitur subhalaman belum aktif: admin perlu menjalankan migrasi v9_05_situs.sql di Supabase.')
+      return must<Page>(r)
+    },
     async updatePage(id, patch) { return must<Page>(await sb.from('pages').update(patch).eq('id', id).select().single()) },
     async deletePage(id) { must(await sb.from('pages').delete().eq('id', id)) },
     async publishPage(id) { return must<Page>(await sb.rpc('publish_page', { p_page: id })) },
@@ -283,6 +289,16 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async getPublicEntry({ slug, domain, collection, entry }) {
       return must<PublicEntry | null>(await sb.rpc('get_public_entry', { p_slug: slug ?? null, p_domain: domain ?? null, p_collection: collection, p_entry: entry })) ?? null
     },
+    async getPublicSubpage({ slug, domain, sub }) {
+      const r = await sb.rpc('get_public_subpage', { p_slug: slug ?? null, p_domain: domain ?? null, p_sub: sub })
+      if (r.error && /get_public_subpage/.test(r.error.message)) return null
+      return must<PublicPage | null>(r) ?? null
+    },
+    async getPublicCollection({ slug, domain, collection, page = 1, q }) {
+      const r = await sb.rpc('get_public_collection', { p_slug: slug ?? null, p_domain: domain ?? null, p_collection: collection, p_page: page, p_q: q ?? null })
+      if (r.error && /get_public_collection/.test(r.error.message)) return null
+      return must<PublicCollection | null>(r) ?? null
+    },
     async track(p_page, p_type, p_source, p_label = '') { await sb.rpc('track_event', { p_page, p_type, p_source, p_label }) },
     async submitLead(p_page, p_data, p_source) {
       // dengan token Turnstile → lewat Edge Function yang memverifikasinya; tanpa token → langsung ke database
@@ -336,8 +352,10 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async adminSetAnnouncement(p_text) { must(await sb.rpc('admin_set_announcement', { p_text })) },
     async adminSavePlan(plan, isNew) {
       const { id, ...rest } = plan
-      if (isNew) must(await sb.from('plans').insert(plan))
-      else must(await sb.from('plans').update(rest).eq('id', id))
+      const save = (row: Partial<typeof plan>) => (isNew ? sb.from('plans').insert({ id, ...row }) : sb.from('plans').update(row).eq('id', id))
+      const r = await save(rest)
+      // migrasi v9_05 belum dijalankan: simpan tanpa kolom subpages
+      if (r.error && /subpages/.test(r.error.message)) { const { subpages: _x, ...old } = rest; void _x; must(await save(old)) } else must(r)
     },
     async adminListReports() { return must<AbuseReport[]>(await sb.rpc('admin_list_reports')) ?? [] },
     async adminResolveReport(p_id, p_unpublish) { must(await sb.rpc('admin_resolve_report', { p_id, p_unpublish })) },

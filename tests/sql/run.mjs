@@ -244,5 +244,46 @@ ok(!!(await err(as(A, () => q(`select public.admin_media_stats()`)))), 'statisti
 const ms = (await as(ADM, () => q(`select public.admin_media_stats() s`)))[0].s
 ok(ms.supabase_files >= 1 && ms.r2_files === 0, 'statistik penyimpanan menghitung file per tempat')
 
+
+console.log('\n[Tahap 6 · situs multi-halaman, koleksi, sitemap]')
+await as(ADM, () => q(`select public.admin_set_plan($1, 'bisnis', 30)`, [A]))
+await db.exec(`update public.pages set published = true, custom_domain = null, published_content = coalesce(published_content, content) where id = '${page.id}'`)
+const sub = (vals) => as(A, () => q(`insert into public.pages (owner_id, title, slug, content, parent_id, sub_path) values ($1, $2, $3, '{"blocks":[]}', $4, $5) returning *`, [A, ...vals]))
+const s1 = (await sub(['Tentang', 'kopi-enak--tentang', page.id, 'tentang']))[0]
+ok(!!s1 && s1.sub_path === 'tentang', 'subhalaman /tentang dibuat')
+ok(/huruf kecil/.test(await err(sub(['X', 'kopi-enak--x1', page.id, 'Tentang Kami'])) ?? ''), 'alamat subhalaman divalidasi')
+ok(/tidak tersedia/.test(await err(sub(['X', 'kopi-enak--x2', page.id, 'api'])) ?? ''), 'alamat terlarang (/api) ditolak')
+ok(!!(await err(sub(['X', 'kopi-enak--x3', page.id, 'tentang']))), 'alamat ganda dalam satu situs ditolak')
+ok(/tidak bisa punya subhalaman/.test(await err(sub(['X', 'kopi-enak--x4', s1.id, 'lagi'])) ?? ''), 'subhalaman bertingkat ditolak')
+const cntRoot = (await q(`select count(*)::int n from public.pages where owner_id=$1 and parent_id is null`, [A]))[0].n
+ok(cntRoot >= 1, 'subhalaman tidak dihitung sebagai landing page')
+await db.exec(`insert into auth.users (id, email) values ('66666666-6666-6666-6666-666666666666', 'c5@x.com')`)
+const C = '66666666-6666-6666-6666-666666666666'
+ok(!!(await as(C, () => err(q(`insert into public.pages (owner_id, title, slug, content, parent_id, sub_path) values ($1,'x','c-x','{}',$2,'curi')`, [C, page.id])))), 'tidak bisa menempel subhalaman ke situs orang lain')
+await as(C, () => q(`insert into public.pages (owner_id, title, slug, content) values ($1,'C','punya-c','{"blocks":[]}')`, [C]))
+const pc = (await q(`select id from public.pages where slug='punya-c'`))[0]
+ok(/Batas subhalaman/.test(await as(C, () => err(q(`insert into public.pages (owner_id, title, slug, content, parent_id, sub_path) values ($1,'x','punya-c--a','{}',$2,'a')`, [C, pc.id]))) ?? ''), 'paket Gratis: subhalaman terkunci')
+ok((await as(null, () => q(`select public.get_public_subpage('kopi-enak', null, 'tentang') r`)))[0].r === null, 'subhalaman draf tidak tampil')
+await db.exec(`update public.pages set published = true, published_content = content where id = '${s1.id}'`)
+const sp = (await as(null, () => q(`select public.get_public_subpage('kopi-enak', null, 'tentang') r`)))[0].r
+ok(sp?.page?.title === 'Tentang' && sp.site.pages.some((x) => x.path === 'tentang'), 'subhalaman terbit tampil + menu situs')
+ok((await as(null, () => q(`select public.get_public_page('kopi-enak--tentang', null) r`)))[0].r === null, 'slug internal subhalaman tidak bisa dibuka langsung')
+const rootP = (await as(null, () => q(`select public.get_public_page('kopi-enak', null) r`)))[0].r
+ok(rootP.site.pages.length === 1 && rootP.site.root_slug === 'kopi-enak', 'halaman utama membawa daftar subhalaman')
+const col = (await q(`insert into public.collections (owner_id, name, slug, fields) values ($1, 'Blog', 'blog', '[{"key":"judul","label":"Judul","type":"text"}]') returning id`, [A]))[0]
+await q(`insert into public.entries (collection_id, owner_id, slug, data, status) values ($1,$2,'kopi-gayo','{"judul":"Kopi Gayo"}','published'),($1,$2,'kopi-toraja','{"judul":"Kopi Toraja"}','published'),($1,$2,'draf','{"judul":"Draf"}','draft')`, [col.id, A])
+const ci = (await as(null, () => q(`select public.get_public_collection('kopi-enak', null, 'blog', 1, null) r`)))[0].r
+ok(ci.total === 2 && ci.entries.length === 2, 'halaman daftar /blog hanya entri terbit')
+const cq = (await as(null, () => q(`select public.get_public_collection('kopi-enak', null, 'blog', 1, 'toraja') r`)))[0].r
+ok(cq.total === 1 && cq.entries[0].slug === 'kopi-toraja', 'pencarian di halaman daftar')
+const sm = (await as(null, () => q(`select public.public_sitemap('kopi-enak', null) r`)))[0].r
+const paths = sm.urls.map((u) => u.path)
+ok(paths.includes('') && paths.includes('/tentang') && paths.includes('/blog') && paths.includes('/blog/kopi-gayo') && !paths.includes('/blog/draf'), `sitemap situs: ${paths.join(' ')}`)
+await db.exec(`update public.pages set published_content = jsonb_set(published_content, '{seo}', '{"noindex":true}') where id = '${page.id}'`)
+ok((await as(null, () => q(`select public.public_sitemap('kopi-enak', null) r`)))[0].r.noindex === true, 'halaman noindex → sitemap kosong')
+ok(!(await as(null, () => q(`select public.platform_sitemap() r`)))[0].r.some((x) => x.slug === 'kopi-enak'), 'sitemap utama melewati halaman noindex')
+await db.exec(`update public.pages set published_content = published_content - 'seo' where id = '${page.id}'`)
+ok((await as(null, () => q(`select public.platform_sitemap() r`)))[0].r.some((x) => x.slug === 'kopi-enak'), 'sitemap utama memuat halaman publik')
+
 console.log(fails ? `\n✗ ${fails} uji gagal` : '\n✓ Semua uji lulus')
 process.exit(fails ? 1 : 0)

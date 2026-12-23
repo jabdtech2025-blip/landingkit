@@ -1,7 +1,8 @@
+import { RESERVED_SUB, SUB_PATH_RE, subpageSlug } from '../site'
 import { UNSPLASH_KEY, searchUnsplashLegacy, toEnglishQuery } from '../stock'
 import { applyBrandToTheme } from '../brand'
 import type { Api } from './types'
-import type { AbuseReport, PageComment, TeamMember, UserSection, UserTemplate } from '../../types'
+import type { AbuseReport, PageComment, SiteInfo, TeamMember, UserSection, UserTemplate } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage, Wish } from '../../types'
 import { makeBlock } from '../../blocks/schema'
 import { DEFAULT_PLANS, normalPriceFor, priceFor } from '../../config'
@@ -147,7 +148,9 @@ export function demoApi(): Api {
   const planOf = (db: DemoDB, uid: string) => effectivePlan(db.users.find((u) => u.id === uid) ?? null)
   const planRow = (db: DemoDB, uid: string): Plan => {
     const id = planOf(db, uid)
-    return db.plans.find((p) => p.id === id) ?? db.plans.find((p) => p.id === 'free') ?? DEFAULT_PLANS[0]
+    const row = db.plans.find((p) => p.id === id) ?? db.plans.find((p) => p.id === 'free') ?? DEFAULT_PLANS[0]
+    // data demo lama (sebelum v9) belum punya kuota subhalaman
+    return row.subpages === undefined ? { ...row, subpages: DEFAULT_PLANS.find((d) => d.id === row.id)?.subpages ?? 0 } : row
   }
   const log = (db: DemoDB, action: string, detail: string) =>
     db.audit.unshift({ id: uuid(), actor_email: me(db)?.email ?? 'sistem', action, detail, created_at: now() })
@@ -170,7 +173,7 @@ export function demoApi(): Api {
     if (changed) save(db)
   }
   const findPublished = (db: DemoDB, slug?: string, domain?: string) => {
-    const p = db.pages.find((x) => x.published && ((slug && x.slug === slug) || (domain && x.custom_domain === domain)))
+    const p = db.pages.find((x) => x.published && !x.parent_id && ((slug && x.slug === slug) || (domain && x.custom_domain === domain)))
     const owner = p && db.users.find((u) => u.id === p.owner_id)
     return p && owner && !owner.suspended ? p : null
   }
@@ -184,6 +187,12 @@ export function demoApi(): Api {
     })
     return structuredClone({ page: { id: p.id, title: p.title, slug: p.slug, owner_id: p.owner_id, content }, show_badge: badge, globals, collections })
   }
+  const site = (db: DemoDB, root: Page): SiteInfo => ({
+    root_slug: root.slug, root_title: root.title,
+    pages: db.pages.filter((x) => x.parent_id === root.id && x.published)
+      .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.created_at.localeCompare(b.created_at))
+      .map((x) => ({ title: x.title, path: x.sub_path ?? '' })),
+  })
   /** Sama dengan voucher_quote() di database */
   const quote = (db: DemoDB, rawCode: string | undefined, planId: string, months: number, userId: string | null): VoucherQuote => {
     const pl = db.plans.find((x) => x.id === planId && x.active && x.price > 0)
@@ -337,10 +346,24 @@ export function demoApi(): Api {
       await delay(); const db = load(); const u = mustMe(db)
       const err = validateSlug(slug); if (err) throw new Error(err)
       if (db.pages.some((p) => p.slug === slug)) throw new Error('Slug sudah dipakai halaman lain.')
-      if (db.pages.filter((p) => p.owner_id === u.id).length >= planRow(db, u.id).pages)
+      if (db.pages.filter((p) => p.owner_id === u.id && !p.parent_id).length >= planRow(db, u.id).pages)
         throw new Error('Batas halaman paket Anda sudah tercapai. Silakan upgrade.')
       const p: Page = { id: uuid(), owner_id: u.id, title, slug, content, published_content: null, published: false, published_at: null,
         scheduled_content: null, scheduled_at: null, preview_token: uuid(), custom_domain: null, webhook_url: null, views: 0, created_at: now(), updated_at: now() }
+      db.pages.push(p); save(db); return structuredClone(p)
+    },
+    async createSubpage(parent, title, path, content) {
+      await delay(); const db = load(); mustMe(db)
+      const root = ownPage(db, parent.id)
+      if (root.parent_id) throw new Error('Subhalaman tidak bisa punya subhalaman lagi.')
+      if (!SUB_PATH_RE.test(path)) throw new Error('Alamat subhalaman hanya boleh huruf kecil, angka, dan tanda hubung (mis. tentang-kami).')
+      if (RESERVED_SUB.includes(path)) throw new Error(`Alamat "/${path}" tidak tersedia.`)
+      if (db.pages.some((x) => x.parent_id === root.id && x.sub_path === path)) throw new Error('Alamat ini sudah dipakai subhalaman lain di situs ini.')
+      if (db.pages.filter((x) => x.parent_id === root.id).length >= (planRow(db, root.owner_id).subpages ?? 0))
+        throw new Error('Batas subhalaman paket Anda sudah tercapai. Silakan upgrade.')
+      const p: Page = { id: uuid(), owner_id: root.owner_id, title, slug: subpageSlug(root.slug, path), content, published_content: null, published: false, published_at: null,
+        scheduled_content: null, scheduled_at: null, preview_token: uuid(), custom_domain: null, webhook_url: null, views: 0, created_at: now(), updated_at: now(),
+        parent_id: root.id, sub_path: path, sort: db.pages.filter((x) => x.parent_id === root.id).length }
       db.pages.push(p); save(db); return structuredClone(p)
     },
     async updatePage(id, patch) {
@@ -353,6 +376,10 @@ export function demoApi(): Api {
       if (patch.custom_domain) {
         if (!plan.custom_domain) throw new Error('Domain sendiri hanya tersedia di paket Pro/Bisnis')
         if (db.pages.some((x) => x.id !== id && x.custom_domain === patch.custom_domain)) throw new Error('Domain sudah dipakai halaman lain.')
+      }
+      if (patch.sub_path !== undefined && p.parent_id && patch.sub_path !== p.sub_path) {
+        if (!SUB_PATH_RE.test(patch.sub_path ?? '') || RESERVED_SUB.includes(patch.sub_path ?? '')) throw new Error('Alamat subhalaman tidak valid.')
+        if (db.pages.some((x) => x.parent_id === p.parent_id && x.id !== p.id && x.sub_path === patch.sub_path)) throw new Error('Alamat ini sudah dipakai subhalaman lain.')
       }
       if (patch.webhook_url) {
         if (!plan.integrations) throw new Error('Webhook hanya tersedia di paket Pro/Bisnis')
@@ -491,7 +518,7 @@ export function demoApi(): Api {
       const db = load(); runDue(db)
       const p = findPublished(db, slug, domain)
       if (!p) return null
-      return payload(db, p, p.published_content ?? p.content, planRow(db, p.owner_id).badge)
+      return { ...payload(db, p, p.published_content ?? p.content, planRow(db, p.owner_id).badge), site: site(db, p) }
     },
     async getPreviewPage(slug, token) {
       const db = load(); const p = db.pages.find((x) => x.slug === slug && x.preview_token === token)
@@ -504,7 +531,25 @@ export function demoApi(): Api {
       const e = db.entries.find((x) => x.collection_id === c.id && x.slug === entry && x.status === 'published'); if (!e) return null
       const base = payload(db, p, p.published_content ?? p.content, planRow(db, p.owner_id).badge)
       const related = db.entries.filter((x) => x.collection_id === c.id && x.status === 'published' && x.id !== e.id).sort((a, b) => a.sort - b.sort).slice(0, 3)
-      return { page: base.page, show_badge: base.show_badge, globals: base.globals, collection: structuredClone(c), entry: structuredClone(e), related: structuredClone(related) }
+      return { page: base.page, show_badge: base.show_badge, globals: base.globals, collection: structuredClone(c), entry: structuredClone(e), related: structuredClone(related), site: site(db, p) }
+    },
+    async getPublicSubpage({ slug, domain, sub }) {
+      const db = load(); runDue(db)
+      const root = findPublished(db, slug, domain); if (!root) return null
+      const p = db.pages.find((x) => x.parent_id === root.id && x.sub_path === sub && x.published); if (!p) return null
+      const base = payload(db, p, p.published_content ?? p.content, planRow(db, p.owner_id).badge)
+      return { ...base, page: { ...base.page, sub_path: p.sub_path }, site: site(db, root) }
+    },
+    async getPublicCollection({ slug, domain, collection, page = 1, q }) {
+      const db = load(); const root = findPublished(db, slug, domain); if (!root) return null
+      const c = db.collections.find((x) => x.owner_id === root.owner_id && x.slug === collection); if (!c) return null
+      const term = q?.trim().toLowerCase()
+      const all = db.entries.filter((x) => x.collection_id === c.id && x.status === 'published' && (!term || JSON.stringify(x.data).toLowerCase().includes(term)))
+        .sort((a, b) => a.sort - b.sort || b.created_at.localeCompare(a.created_at))
+      const base = payload(db, root, root.published_content ?? root.content, planRow(db, root.owner_id).badge)
+      const n = Math.max(1, page)
+      return { page: base.page, show_badge: base.show_badge, globals: base.globals, collection: structuredClone(c),
+        entries: structuredClone(all.slice((n - 1) * 12, n * 12)), total: all.length, page_no: n, per_page: 12, site: site(db, root) }
     },
     async track(pageId, type, source, label = '') {
       const db = load(); const p = db.pages.find((x) => x.id === pageId && x.published); if (!p) return

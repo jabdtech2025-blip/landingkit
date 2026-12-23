@@ -18,7 +18,7 @@ export const FIELD_KINDS: { id: FieldKind; label: string }[] = [
 
 const f = (label: string, type: FieldKind): CollectionField => ({ key: fieldKey(label), label, type })
 const PRESETS: { name: string; slug: string; desc: string; fields: CollectionField[] }[] = [
-  { name: 'Artikel', slug: 'artikel', desc: 'Blog, berita, tips', fields: [f('Judul', 'text'), f('Gambar sampul', 'image'), f('Tanggal', 'date'), f('Ringkasan', 'text'), f('Isi', 'longtext')] },
+  { name: 'Blog', slug: 'blog', desc: 'Artikel, berita, tips — tampil di /blog', fields: [f('Judul', 'text'), f('Gambar sampul', 'image'), f('Tanggal', 'date'), f('Ringkasan', 'text'), f('Penulis', 'text'), f('Isi', 'longtext')] },
   { name: 'Produk', slug: 'produk', desc: 'Katalog dengan harga', fields: [f('Nama', 'text'), f('Foto', 'image'), f('Harga', 'price'), f('Ringkasan', 'text'), f('Deskripsi', 'longtext'), f('Stok tersedia', 'boolean')] },
   { name: 'Portofolio', slug: 'portofolio', desc: 'Proyek & studi kasus', fields: [f('Nama proyek', 'text'), f('Gambar', 'image'), f('Klien', 'text'), f('Cerita proyek', 'longtext'), f('Tautan', 'url')] },
   { name: 'Tim', slug: 'tim', desc: 'Profil anggota tim', fields: [f('Nama', 'text'), f('Foto', 'image'), f('Jabatan', 'text'), f('Profil', 'longtext')] },

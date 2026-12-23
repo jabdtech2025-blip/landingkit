@@ -7,9 +7,9 @@ import { BLOCKS } from '../blocks/schema'
 import { api, trafficSource } from '../lib/api'
 import { HASH } from '../lib/urls'
 import { Markdown } from '../lib/markdown'
-import type { PageComment, PublicEntry, PublicPage as PP, Tracking, Wish } from '../types'
+import type { PageComment, PublicCollection, PublicEntry, PublicPage as PP, Wish } from '../types'
+import { installTracking, trackEvent } from '../lib/tracking'
 
-type W = Window & { fbq?: (...a: unknown[]) => void; gtag?: (...a: unknown[]) => void; dataLayer?: unknown[] }
 
 function setMeta(attr: 'name' | 'property', key: string, value: string) {
   let m = document.querySelector(`meta[${attr}="${key}"]`)
@@ -75,28 +75,6 @@ function ReportDialog({ pageId, onClose }: { pageId: string; onClose: () => void
   )
 }
 
-/** Pasang Meta Pixel & Google Analytics 4 jika ID diisi */
-function installTracking(t: Tracking | undefined) {
-  const w = window as W
-  const pixel = t?.metaPixel?.replace(/\D/g, '')
-  if (pixel && !w.fbq) {
-    const q: unknown[][] = []
-    const fbq = (...a: unknown[]) => { q.push(a) }
-    Object.assign(fbq, { queue: q, loaded: true, version: '2.0', push: fbq })
-    w.fbq = fbq
-    const sc = document.createElement('script'); sc.async = true; sc.src = 'https://connect.facebook.net/en_US/fbevents.js'
-    document.head.appendChild(sc)
-    w.fbq('init', pixel); w.fbq('track', 'PageView')
-  }
-  const ga = t?.ga4?.trim()
-  if (ga && /^G-[A-Z0-9]+$/i.test(ga) && !w.gtag) {
-    const sc = document.createElement('script'); sc.async = true; sc.src = `https://www.googletagmanager.com/gtag/js?id=${ga}`
-    document.head.appendChild(sc)
-    w.dataLayer = w.dataLayer || []
-    w.gtag = function () { w.dataLayer!.push(arguments) } // eslint-disable-line prefer-rest-params
-    w.gtag('js', new Date()); w.gtag('config', ga)
-  }
-}
 
 /** Awalan URL situs: '' untuk subdomain/domain sendiri, '/p/slug' untuk alamat di aplikasi */
 export const siteBase = (slug: string, onHost: boolean) => (onHost ? '' : `${HASH ? '#' : ''}/p/${slug}`)
@@ -135,6 +113,7 @@ function installHeadCode(html: string): () => void {
 }
 
 export function PublicView({ data: raw, base, allowHeadCode = false }: { data: PP; base: string; allowHeadCode?: boolean }) {
+  const isSub = !!raw.page.sub_path
   const data = useMemo(() => ({ ...raw, page: { ...raw.page, content: normalizeContent(raw.page.content) } }), [raw])
   const { page } = data
   const variant = useVariant(page.id, !!page.content.abtest?.enabled && !data.preview)
@@ -178,15 +157,18 @@ export function PublicView({ data: raw, base, allowHeadCode = false }: { data: P
           },
         } : undefined}
         entryHref={(c, e) => `${base}/${c}/${e}`}
+        siteBase={base}
+        site={data.site}
+        homeLink={isSub ? base || '/' : undefined}
         onTrack={data.preview ? undefined : (label) => {
           api.track(page.id, 'click', source, label)
-          ;(window as W).gtag?.('event', 'cta_click', { label })
+          trackEvent({ name: 'cta', label })
         }}
+        onEvent={data.preview ? undefined : trackEvent}
         onSubmitLead={async (d) => {
           if (data.preview) throw new Error('Ini pratinjau draf — formulir tidak dikirim.')
           await api.submitLead(page.id, d, source)
-          ;(window as W).fbq?.('track', 'Lead')
-          ;(window as W).gtag?.('event', 'generate_lead')
+          if (d._type !== 'order') trackEvent({ name: 'lead' })
         }}
       />
     </>
@@ -225,6 +207,96 @@ export default function PublicPage({ slug: forcedSlug, domain }: { slug?: string
       <PublicView data={data} base={siteBase(data.page.slug, onHost)} allowHeadCode={!!domain} />
       {review && <ReviewOverlay slug={review.slug} token={review.token} blocks={data.page.content.blocks} />}
     </>
+  )
+}
+
+/** Alamat /p/slug/:sub (atau /:sub di domain sendiri): subhalaman situs, atau daftar entri koleksi (mis. /blog) */
+export function SitePage({ slug: forcedSlug, domain }: { slug?: string; domain?: string }) {
+  const params = useParams()
+  const [search, setSearch] = useSearchParams()
+  const slug = forcedSlug ?? params.slug
+  const sub = (params.sub ?? '').toLowerCase()
+  const onHost = !!forcedSlug || !!domain
+  const pageNo = Math.max(1, Number(search.get('hal')) || 1)
+  const q = search.get('cari') ?? ''
+  const [data, setData] = useState<{ kind: 'page'; d: PP } | { kind: 'list'; d: PublicCollection } | null | undefined>(undefined)
+  useEffect(() => {
+    let on = true
+    const where = domain ? { domain } : { slug }
+    ;(async () => {
+      const page = await api.getPublicSubpage({ ...where, sub }).catch(() => null)
+      if (page) return { kind: 'page' as const, d: page }
+      const list = await api.getPublicCollection({ ...where, collection: sub, page: pageNo, q }).catch(() => null)
+      return list ? { kind: 'list' as const, d: list } : null
+    })().then((r) => { if (on) setData(r) })
+    return () => { on = false }
+  }, [slug, domain, sub, pageNo, q])
+  if (data === undefined) return <Loading />
+  if (data === null) return <NotFound />
+  const base = siteBase(data.d.page.slug, onHost)
+  if (data.kind === 'page') return <PublicView data={data.d} base={base} allowHeadCode={!!domain} />
+  return <CollectionIndex data={data.d} base={base} q={q} onQuery={(v) => setSearch(v ? { cari: v } : {})} pageHref={(n) => `?${new URLSearchParams({ ...(q ? { cari: q } : {}), ...(n > 1 ? { hal: String(n) } : {}) })}`} />
+}
+
+/** Halaman daftar koleksi: kartu entri, pencarian, halaman 1·2·3 */
+function CollectionIndex({ data, base, q, onQuery, pageHref }: { data: PublicCollection; base: string; q: string; onQuery: (v: string) => void; pageHref: (n: number) => string }) {
+  const { collection: col, entries } = data
+  const source = useMemo(() => trafficSource(), [])
+  const [term, setTerm] = useState(q)
+  const pages = Math.max(1, Math.ceil(data.total / data.per_page))
+  useEffect(() => {
+    const seo = data.page.content.seo
+    applySeo(`${col.name} — ${seo.title || data.page.title}`, `${col.name} dari ${data.page.title}`, seo.ogImage, { favicon: seo.favicon, noindex: seo.noindex })
+    installTracking(data.page.content.tracking)
+    api.track(data.page.id, 'view', source, `daftar:${col.slug}`)
+  }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const list = (
+    <section className="px-5 py-12 @3xl:py-16">
+      <div className="mx-auto max-w-[var(--maxw)]">
+        <div className="mb-8 flex flex-col gap-4 @3xl:flex-row @3xl:items-end @3xl:justify-between">
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight @3xl:text-4xl">{col.name}</h1>
+            <p className="mt-1 text-sm text-[var(--muted)]">{data.total} {data.total === 1 ? 'tulisan' : 'tulisan'}{q && <> untuk “{q}”</>}</p>
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); onQuery(term.trim()) }} className="flex gap-2">
+            <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Cari…" aria-label={`Cari di ${col.name}`}
+              className="w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--p)] @3xl:w-64" />
+            <button className="rounded-[var(--r)] bg-[var(--p)] px-4 text-sm font-semibold text-[var(--on-p)]">Cari</button>
+          </form>
+        </div>
+        {entries.length === 0 ? <p className="py-16 text-center text-[var(--muted)]">Belum ada tulisan{q ? ' yang cocok' : ''}.</p> : (
+          <div className="grid gap-5 @md:grid-cols-2 @3xl:grid-cols-3">
+            {entries.map((e) => {
+              const v = entryView({ collection: col, entries: [] }, e)
+              return (
+                <a key={e.id} href={`${base}/${col.slug}/${e.slug}`} className="group overflow-hidden rounded-[var(--r2)] border border-[var(--border)] bg-[var(--card)]">
+                  {v.image ? <img src={v.image} alt="" loading="lazy" className="aspect-[16/10] w-full object-cover" /> : <div className="aspect-[16/10] bg-gradient-to-br from-[var(--p)] to-[var(--p2)]" />}
+                  <div className="p-4">
+                    {v.meta && <div className={`mb-1 text-xs ${v.isDate ? 'text-[var(--muted)]' : 'font-bold text-[var(--p)]'}`}>{v.meta}</div>}
+                    <h2 className="font-bold leading-snug group-hover:text-[var(--p)]">{v.title}</h2>
+                    {v.excerpt && <p className="mt-1 line-clamp-2 text-sm text-[var(--muted)]">{v.excerpt}</p>}
+                    <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--p)]">Baca<ArrowRight className="h-3 w-3" /></span>
+                  </div>
+                </a>
+              )
+            })}
+          </div>
+        )}
+        {pages > 1 && (
+          <nav className="mt-10 flex flex-wrap justify-center gap-1.5" aria-label="Halaman">
+            {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
+              <a key={n} href={pageHref(n)} aria-current={n === data.page_no ? 'page' : undefined}
+                className={`min-w-9 rounded-[var(--r)] border px-3 py-1.5 text-center text-sm font-semibold ${n === data.page_no ? 'border-[var(--p)] bg-[var(--p)] text-[var(--on-p)]' : 'border-[var(--border)]'}`}>{n}</a>
+            ))}
+          </nav>
+        )}
+      </div>
+    </section>
+  )
+  return (
+    <Renderer content={normalizeContent(data.page.content)} globals={data.globals} showBadge={data.show_badge} siteBase={base} site={data.site} homeLink={base || '/'}
+      filter={(b) => b.type === 'navbar' || b.type === 'footer'} slot={list} homeHref={base || '/'}
+      onTrack={(label) => api.track(data.page.id, 'click', source, label)} onEvent={trackEvent} />
   )
 }
 
@@ -319,11 +391,26 @@ export function EntryPage({ slug: forcedSlug, domain }: { slug?: string; domain?
   }, [slug, domain, params.col, params.entry])
 
   const v = data ? entryView({ collection: data.collection, entries: [] }, data.entry) : null
+  const col0 = data?.collection
   useEffect(() => {
     if (!data || !v) return
     applySeo(`${v.title} — ${data.page.content.seo.title || data.page.title}`, v.excerpt, v.image, { favicon: data.page.content.seo.favicon, noindex: data.page.content.seo.noindex })
     installTracking(data.page.content.tracking)
     api.track(data.page.id, 'view', source)
+    // data terstruktur untuk Google: artikel (BlogPosting) atau produk
+    const priceF = col0?.fields.find((y) => y.type === 'price')
+    const dateF = col0?.fields.find((y) => y.type === 'date')
+    const ld = priceF && data.entry.data[priceF.key]
+      ? { '@context': 'https://schema.org', '@type': 'Product', name: v.title, description: v.excerpt, image: v.image || undefined,
+          offers: { '@type': 'Offer', priceCurrency: 'IDR', price: Number(String(data.entry.data[priceF.key]).replace(/\D/g, '')) || undefined, availability: 'https://schema.org/InStock' } }
+      : { '@context': 'https://schema.org', '@type': 'BlogPosting', headline: v.title, description: v.excerpt, image: v.image || undefined,
+          datePublished: (dateF && data.entry.data[dateF.key]) || data.entry.created_at, dateModified: data.entry.updated_at,
+          publisher: { '@type': 'Organization', name: data.page.title }, mainEntityOfPage: location.href.split('?')[0] }
+    const tag = document.createElement('script'); tag.type = 'application/ld+json'; tag.dataset.lkLd = ''
+    tag.textContent = JSON.stringify(ld).replace(/</g, '\\u003c')
+    document.querySelectorAll('script[data-lk-ld]').forEach((x) => x.remove()); document.head.appendChild(tag)
+    const price = col0?.fields.find((y) => y.type === 'price')
+    if (price) trackEvent({ name: 'view_item', item: v.title, value: Number(String(data.entry.data[price.key] ?? '').replace(/\D/g, '')) || undefined })
   }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (data === undefined) return <Loading />
@@ -340,7 +427,7 @@ export function EntryPage({ slug: forcedSlug, domain }: { slug?: string; domain?
   const article = (
     <article className="px-5 py-12 @3xl:py-16">
       <div className="mx-auto max-w-3xl">
-        <a href={rootHref} className="mb-6 inline-flex items-center gap-1 text-sm font-semibold text-[var(--muted)] hover:text-[var(--p)]"><ArrowLeft className="h-4 w-4" />Kembali</a>
+        <a href={`${base}/${col.slug}`} className="mb-6 inline-flex items-center gap-1 text-sm font-semibold text-[var(--muted)] hover:text-[var(--p)]"><ArrowLeft className="h-4 w-4" />Semua {col.name}</a>
         <div className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--p)]">{col.name}</div>
         <h1 className="text-3xl font-extrabold leading-tight tracking-tight @3xl:text-5xl">{v.title}</h1>
         {v.meta && <div className={`mt-3 ${v.isDate ? 'text-sm text-[var(--muted)]' : 'text-2xl font-extrabold text-[var(--p)]'}`}>{v.meta}</div>}
@@ -391,8 +478,8 @@ export function EntryPage({ slug: forcedSlug, domain }: { slug?: string; domain?
   )
 
   return (
-    <Renderer content={data.page.content} globals={data.globals} showBadge={data.show_badge}
+    <Renderer content={data.page.content} globals={data.globals} showBadge={data.show_badge} siteBase={base} site={data.site} homeLink={rootHref}
       filter={(b) => b.type === 'navbar' || b.type === 'footer'} slot={article} homeHref={rootHref}
-      onTrack={(label) => api.track(data.page.id, 'click', source, label)} />
+      onTrack={(label) => api.track(data.page.id, 'click', source, label)} onEvent={trackEvent} />
   )
 }

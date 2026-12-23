@@ -181,6 +181,9 @@ export interface CartSettings {
 export interface Tracking {
   metaPixel?: string
   ga4?: string
+  tiktokPixel?: string
+  /** Google Tag Manager, mis. GTM-ABC123 */
+  gtm?: string
 }
 
 export interface PageContent {
@@ -221,6 +224,10 @@ export interface Page {
   views: number
   created_at: string
   updated_at: string
+  /** Subhalaman situs: halaman utama & alamat /path (null = halaman utama/tunggal) */
+  parent_id?: string | null
+  sub_path?: string | null
+  sort?: number
 }
 
 export type PlanId = string
@@ -237,6 +244,8 @@ export interface Plan {
   highlight: boolean
   active: boolean
   pages: number
+  /** Subhalaman per situs (v9) */
+  subpages?: number
   collections: number
   entries: number
   versions: number
@@ -516,12 +525,29 @@ export interface CollectionData {
 }
 
 /** Halaman publik: konten yang tampil + data pendukung */
+/** Navigasi situs multi-halaman */
+export interface SiteInfo { root_slug: string; root_title: string; pages: { title: string; path: string }[] }
+
 export interface PublicPage {
-  page: Pick<Page, 'id' | 'title' | 'slug' | 'owner_id'> & { content: PageContent }
+  page: Pick<Page, 'id' | 'title' | 'slug' | 'owner_id'> & { content: PageContent; sub_path?: string | null }
   show_badge: boolean
   globals: Record<string, Block>
   collections: Record<string, CollectionData>
   preview?: boolean
+  site?: SiteInfo
+}
+
+/** Halaman daftar koleksi (mis. /blog) */
+export interface PublicCollection {
+  page: PublicPage['page']
+  show_badge: boolean
+  globals: Record<string, Block>
+  collection: Collection
+  entries: Entry[]
+  total: number
+  page_no: number
+  per_page: number
+  site?: SiteInfo
 }
 
 export interface PublicEntry {
@@ -531,6 +557,7 @@ export interface PublicEntry {
   collection: Collection
   entry: Entry
   related: Entry[]
+  site?: SiteInfo
 }
 
 /** Ucapan & doa tamu pada halaman undangan */

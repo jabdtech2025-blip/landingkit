@@ -48,6 +48,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
         { key: 'link', label: 'Link', type: 'url' },
         { key: 'children', label: 'Submenu (opsional, jadi dropdown)', type: 'textarea', hint: LINKS_HINT },
       ] },
+      { key: 'siteMenu', label: 'Tambahkan subhalaman situs ke menu otomatis', type: 'select', options: YN, hint: 'Subhalaman yang sudah terbit (mis. /tentang, /layanan) langsung muncul di menu. Untuk tautan manual, isi Link dengan /alamat.' },
       H('Tombol'),
       { key: 'cta', label: 'Teks tombol utama', type: 'text' },
       { key: 'ctaLink', label: 'Link tombol utama', type: 'url' },
@@ -359,8 +360,9 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
         { value: 'detail', label: 'Buka halaman detail' }, { value: 'wa', label: 'Chat WhatsApp' }, { value: 'none', label: 'Tidak ada' },
       ] },
       { key: 'button', label: 'Teks tombol', type: 'text' },
+      { key: 'allButton', label: 'Tombol ke halaman semua entri', type: 'text', hint: 'Mis. "Lihat semua artikel" — membuka /nama-koleksi berisi semua entri, pencarian & halaman 1·2·3. Kosongkan untuk menyembunyikan.' },
     ],
-    defaults: { title: 'Terbaru dari kami', subtitle: '', collection: '', layout: 'grid', columns: '3', limit: '6', link: 'detail', button: 'Selengkapnya' },
+    defaults: { title: 'Terbaru dari kami', subtitle: '', collection: '', layout: 'grid', columns: '3', limit: '6', link: 'detail', button: 'Selengkapnya', allButton: 'Lihat semua' },
   },
   gallery: {
     type: 'gallery', name: 'Galeri', description: 'Kumpulan foto / portofolio',

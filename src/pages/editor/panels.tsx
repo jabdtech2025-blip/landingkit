@@ -1,10 +1,12 @@
+import { RESERVED_SUB, SUB_PATH_RE } from '../../lib/site'
+import { ID_RULES } from '../../lib/tracking'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Copy, Loader2, Lock, ShieldAlert } from 'lucide-react'
 import { ImageInput, LinkInput } from '../../components/FieldEditor'
 import { ColorInput, Seg } from './ThemePanel'
 import { api, slugify, validateSlug } from '../../lib/api'
-import { publicHost } from '../../lib/urls'
+import { publicHost, publicUrl } from '../../lib/urls'
 import type { Plan } from '../../types'
 import type { Block, BlockStyle, Page, PageContent, PageVersion, Widgets } from '../../types'
 import { BLOCKS } from '../../blocks/schema'
@@ -107,6 +109,34 @@ export function StyleEditor({ style, onChange, primary, clipboard, onCopy, onPas
   )
 }
 
+/** Alamat subhalaman: /path di bawah halaman utama (domain & slug mengikuti halaman utama) */
+function SubpageAddress({ page, setPage }: { page: Page; setPage: (p: Page) => void }) {
+  const [root, setRoot] = useState<Page | null>(null)
+  const [path, setPath] = useState(page.sub_path ?? '')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  useEffect(() => { if (page.parent_id) api.getPage(page.parent_id).then(setRoot).catch(() => {}) }, [page.parent_id])
+  async function save() {
+    setMsg(null)
+    const v = path.trim()
+    if (!SUB_PATH_RE.test(v)) { setMsg({ ok: false, text: 'Gunakan huruf kecil, angka, dan tanda hubung.' }); return }
+    if (RESERVED_SUB.includes(v)) { setMsg({ ok: false, text: `Alamat /${v} tidak tersedia.` }); return }
+    try { setPage(await api.updatePage(page.id, { sub_path: v })); setMsg({ ok: true, text: 'Alamat disimpan. Perbarui juga tautan manual ke halaman ini bila ada.' }) }
+    catch (e) { setMsg({ ok: false, text: /duplicate|unique/i.test((e as Error).message) ? 'Alamat ini sudah dipakai subhalaman lain.' : (e as Error).message }) }
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-neutral-200 p-3">
+      <label className="label">Alamat subhalaman</label>
+      <div className="flex items-center rounded-lg border border-neutral-300 focus-within:border-neutral-800">
+        <span className="truncate pl-3 text-xs text-neutral-400">{root ? publicUrl(root).replace(/^https?:\/\//, '') : '…'}/</span>
+        <input className="min-w-0 flex-1 bg-transparent py-2 pr-3 text-sm outline-none" value={path} onChange={(e) => setPath(e.target.value.toLowerCase())} aria-label="Alamat subhalaman" />
+      </div>
+      <p className="text-xs text-neutral-500">Bagian dari situs {root ? <Link to={`/editor/${root.id}`} className="font-semibold underline">{root.title}</Link> : '…'}. Domain & subdomain mengikuti halaman utama. Untuk menautkan dari halaman lain, isi Link dengan <code>/{page.sub_path}</code>.</p>
+      {msg && <p className={`text-xs ${msg.ok ? 'text-emerald-600' : 'text-red-600'}`}>{msg.text}</p>}
+      <button onClick={save} className="btn-outline w-full">Simpan alamat</button>
+    </div>
+  )
+}
+
 export function SettingsTab({ page, setPage, title, setTitle, content, setContent, plan }: {
   page: Page; setPage: (p: Page) => void; title: string; setTitle: (s: string) => void
   content: PageContent; setContent: (c: PageContent) => void; plan: Plan
@@ -139,7 +169,9 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
 
   return (
     <div className="space-y-5">
-      <div><label className="label">Nama halaman</label><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+      <div><label className="label">Nama halaman</label><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+        {page.parent_id && <p className="mt-1 text-xs text-neutral-500">Juga dipakai sebagai label di menu situs.</p>}</div>
+      {page.parent_id ? <SubpageAddress page={page} setPage={setPage} /> : (
       <div className="space-y-3 rounded-lg border border-neutral-200 p-3">
         <div>
           <label className="label">Slug / subdomain</label>
@@ -172,6 +204,7 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
         {msg && <p className={`text-xs ${msg.ok ? 'text-emerald-600' : 'text-red-600'}`}>{msg.text}</p>}
         <button onClick={saveAddress} className="btn-outline w-full">Simpan alamat</button>
       </div>
+      )}
       <div><label className="label">Judul SEO</label><input className="input" value={content.seo.title} onChange={(e) => setSeo('title', e.target.value)} /><p className="mt-1 text-xs text-neutral-400">{content.seo.title.length}/60 karakter</p></div>
       <div><label className="label">Deskripsi SEO</label><textarea className="input" rows={3} value={content.seo.description} onChange={(e) => setSeo('description', e.target.value)} /><p className="mt-1 text-xs text-neutral-400">{content.seo.description.length}/160 karakter</p></div>
       <div><label className="label">Gambar pratinjau link (og:image)</label><ImageInput value={content.seo.ogImage ?? ''} onChange={(v) => setSeo('ogImage', v)} /><p className="mt-1 text-xs text-neutral-500">Tampil saat link dibagikan di WhatsApp, Facebook, Telegram. Ukuran ideal 1200×630.</p></div>
@@ -216,9 +249,9 @@ export function IntegrationsTab({ page, setPage, content, setContent, plan }: {
 }) {
   const [hook, setHook] = useState(page.webhook_url ?? '')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  if (!plan.integrations) return <Locked text="Meta Pixel, Google Analytics 4, dan webhook leads tersedia di paket Pro." />
+  if (!plan.integrations) return <Locked text="Meta Pixel, TikTok Pixel, Google Analytics 4, Google Tag Manager, dan webhook leads tersedia di paket Pro." />
   const tr = content.tracking ?? {}
-  const setTr = (k: 'metaPixel' | 'ga4', v: string) => setContent({ ...content, tracking: { ...tr, [k]: v } })
+  const setTr = (k: keyof typeof ID_RULES, v: string) => setContent({ ...content, tracking: { ...tr, [k]: v } })
   async function saveHook() {
     setMsg(null)
     try { setPage(await api.updatePage(page.id, { webhook_url: hook.trim() || null })); setMsg({ ok: true, text: 'Webhook disimpan.' }) }
@@ -226,15 +259,27 @@ export function IntegrationsTab({ page, setPage, content, setContent, plan }: {
   }
   return (
     <div className="space-y-5">
-      <div>
-        <label className="label">Meta Pixel ID</label>
-        <input className="input" placeholder="123456789012345" value={tr.metaPixel ?? ''} onChange={(e) => setTr('metaPixel', e.target.value)} />
-        <p className="mt-1 text-xs text-neutral-500">Event PageView & Lead dikirim otomatis — untuk optimasi iklan FB/IG.</p>
-      </div>
-      <div>
-        <label className="label">Google Analytics 4</label>
-        <input className="input" placeholder="G-XXXXXXXXXX" value={tr.ga4 ?? ''} onChange={(e) => setTr('ga4', e.target.value)} />
-        <p className="mt-1 text-xs text-neutral-500">Event generate_lead & cta_click ikut terkirim.</p>
+      {([
+        ['metaPixel', 'Meta Pixel ID (Facebook & Instagram)', '123456789012345'],
+        ['tiktokPixel', 'TikTok Pixel ID', 'C0ABC123DEF456GHI789'],
+        ['ga4', 'Google Analytics 4', 'G-XXXXXXXXXX'],
+        ['gtm', 'Google Tag Manager', 'GTM-XXXXXXX'],
+      ] as const).map(([k, label, ph]) => {
+        const v = (tr[k] ?? '').trim()
+        const bad = v && !ID_RULES[k].test(k === 'metaPixel' ? v.replace(/\D/g, '') : v)
+        return (
+          <div key={k}>
+            <label className="label">{label}</label>
+            <input className={`input ${bad ? 'border-red-400' : ''}`} placeholder={ph} value={tr[k] ?? ''} onChange={(e) => setTr(k, e.target.value)} />
+            {bad && <p className="mt-1 text-xs text-red-600">Format ID belum sesuai, contoh: {ph}</p>}
+          </div>
+        )
+      })}
+      <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">
+        <b>Event yang dikirim otomatis</b> ke semua piksel di atas: kunjungan halaman, klik tombol, chat WhatsApp (Contact),
+        isi formulir (Lead), tambah ke keranjang (AddToCart), mulai checkout (InitiateCheckout), dan pesanan terkirim
+        (Purchase, dengan nilai rupiah). Di Google Tag Manager, event masuk ke dataLayer sebagai <code>lk_lead</code>,
+        <code> lk_add_to_cart</code>, <code>lk_purchase</code>, dst.
       </div>
       <div className="space-y-2 rounded-lg border border-neutral-200 p-3">
         <label className="label">Webhook leads</label>
