@@ -152,6 +152,7 @@ with sync_playwright() as p:
     page.screenshot(path=f'{OUT}/04-conversion.png')
 
     print('[Contoh disembunyikan bawaan]')
+    page.get_by_role('button', name='Blok', exact=True).first.click(); page.wait_for_timeout(400)
     row = page.locator('aside [draggable=true]').filter(has_text='Testimoni').first
     ok(row.locator('span.line-through').count() == 1, 'testimoni contoh dari template tersembunyi secara bawaan')
     row.get_by_title('Tampilkan').click(); page.wait_for_timeout(400)  # sengaja ditampilkan untuk menguji pemeriksaan
