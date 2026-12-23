@@ -222,5 +222,27 @@ ok(rc.some((c) => c.author_name === 'Pak Andi (klien)' && c.kind === 'approval')
 ok(rc.every((c) => c.author_name.endsWith('(klien)')), 'diskusi internal tim tidak terlihat oleh klien')
 await db.exec(`update public.profiles set require_review = false where id = '${A}'`)
 
+
+console.log('\n[Tahap 5 · media]')
+const OLD = 'https://x.supabase.co/storage/v1/object/public/media/a/foto.jpg', NEW = 'https://media.example.com/a/foto.webp'
+await db.exec(`update public.pages set content = jsonb_set(content, '{lkTestImg}', to_jsonb('${OLD}'::text)),
+  published_content = jsonb_set(coalesce(published_content, content), '{lkTestImg}', to_jsonb('${OLD}'::text)) where id = '${page.id}'`)
+await q(`insert into public.media (owner_id, url, path, name, size) values ($1, $2, 'a/foto.jpg', 'foto.jpg', 1000)`, [A, OLD])
+ok((await q(`select storage from public.media where url=$1`, [OLD]))[0].storage === 'supabase', 'file lama tercatat di Supabase Storage')
+ok(!!(await err(q(`update public.media set storage='s3' where url=$1`, [OLD]))), 'jenis penyimpanan dibatasi (supabase/r2)')
+ok(!!(await err(as(A, () => q(`select public.replace_media_url($1, $2, $3)`, [A, OLD, NEW])))), 'pengguna biasa tidak bisa mengganti URL massal')
+await db.exec('set role service_role')
+const changed = (await q(`select public.replace_media_url($1, $2, $3) n`, [B, OLD, NEW]))[0].n
+await db.exec('reset role')
+ok(changed === 0, 'penggantian URL hanya untuk pemilik yang benar')
+await db.exec('set role service_role')
+const n5 = (await q(`select public.replace_media_url($1, $2, $3) n`, [A, OLD, NEW]))[0].n
+await db.exec('reset role')
+const pg5 = (await q(`select content->>'lkTestImg' c, published_content->>'lkTestImg' p from public.pages where id=$1`, [page.id]))[0]
+ok(n5 >= 1 && pg5.c === NEW && pg5.p === NEW, 'migrasi ke R2 mengganti URL di draf & versi terbit')
+ok(!!(await err(as(A, () => q(`select public.admin_media_stats()`)))), 'statistik penyimpanan khusus admin')
+const ms = (await as(ADM, () => q(`select public.admin_media_stats() s`)))[0].s
+ok(ms.supabase_files >= 1 && ms.r2_files === 0, 'statistik penyimpanan menghitung file per tempat')
+
 console.log(fails ? `\n✗ ${fails} uji gagal` : '\n✓ Semua uji lulus')
 process.exit(fails ? 1 : 0)

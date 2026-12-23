@@ -474,6 +474,7 @@ export interface MediaItem {
   id: string
   owner_id: string
   url: string
+  storage?: 'supabase' | 'r2'
   path: string
   name: string
   size: number

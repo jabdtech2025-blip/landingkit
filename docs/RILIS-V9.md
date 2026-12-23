@@ -9,6 +9,7 @@ sampai kuncinya dipasang, jadi aplikasi tetap aman walau langkah pemasangan belu
 | 1 · Fondasi | Anti-spam formulir, Sentry, CI | `supabase/migrations/v9_01_fondasi.sql` |
 | 3 · Editor I | Toolbar kanvas, sisip bagian, blok baru, ikon, HP, Bagian saya, kode head | `supabase/migrations/v9_02_editor.sql` |
 | 4 · Editor II | Gaya merek global, komentar tim, review sebelum terbit, review klien | `supabase/migrations/v9_03_tim.sql` |
+| 5 · Foto & media | Cloudflare R2, WebP, pencarian Unsplash lewat server, 494 foto kurasi | `supabase/migrations/v9_04_media.sql` |
 
 Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` dst. Semua aman dijalankan ulang.
 
@@ -137,3 +138,69 @@ rencana, bagian "Tahap 2 · Hasil riset editor". Keputusan utama: tetap editor b
   tak bisa membaca, review klien dengan token benar/salah, diskusi internal tersembunyi dari klien).
 - `npm run test:ui`: +10 uji (lencana komentar, tab Komentar, tandai selesai, mode review klien, komentar & persetujuan
   klien, persetujuan tampil di editor, simpan merek → halaman ikut berubah).
+
+---
+
+## Tahap 5 · Foto & media
+
+### Yang berubah
+- **Unggahan WebP.** Foto dikecilkan (maks. 1600 px) dan disimpan sebagai WebP, ±25–35% lebih kecil dari JPG, transparansi
+  PNG tetap terjaga. Browser tanpa encoder WebP otomatis memakai JPG/PNG.
+- **Cloudflare R2 (mati sampai dipasang).** Bila Edge Function `media-r2` + secret R2 terpasang, unggahan baru langsung
+  dikirim browser ke R2 lewat URL bertanda tangan (berlaku 10 menit, jenis & ukuran file dikunci di tanda tangan, maks.
+  10 MB, hanya untuk ruang kerja yang boleh ia edit). Bila belum terpasang atau R2 sedang gangguan, aplikasi otomatis
+  kembali ke Supabase Storage — pengguna tidak terhalang.
+- **Pindahkan foto lama ke R2.** Admin → Pengaturan → *Penyimpanan foto* menampilkan jumlah & ukuran file di Supabase vs
+  R2, dan tombol **Pindahkan N foto lama ke R2**. Proses bertahap (15 file per putaran): salin ke R2 → ganti URL di semua
+  halaman (draf, versi terbit, terjadwal, riwayat versi), bagian global, Bagian saya, template, koleksi, logo merek →
+  hapus file lama dari Supabase.
+- **Pencarian Unsplash lewat server (mati sampai dipasang).** Kunci API kini disimpan sebagai secret di Edge Function
+  `stock-search`, tidak lagi terlihat di browser. Hasil menampilkan nama fotografer + tautan Unsplash, ada *Muat lebih
+  banyak*, kata kunci Indonesia diterjemahkan otomatis (kopi → coffee, pengantin → bride, …), dan "download" dilaporkan
+  ke Unsplash saat foto dipilih — sesuai pedoman API Unsplash (syarat untuk naik ke kuota produksi 5.000 permintaan/jam).
+- **Koleksi kurasi 494 foto dalam 30 kategori** (dari 70 foto / 14 kategori). Kategori baru: Minuman & jus, Kuliner
+  nusantara, Kecantikan & spa, Skincare & kosmetik, Konstruksi & renovasi, Anak & keluarga, Kerajinan & batik, Bisnis & tim,
+  Kreatif & fotografi, Wisata, Hotel & penginapan, Otomotif, Logistik & pengiriman, Pertanian & kebun, Hewan peliharaan,
+  Latar & tekstur. Semuanya berlisensi Unsplash gratis (bukan Unsplash+) dan dicocokkan satu per satu dengan hasil
+  pencarian Unsplash. Kotak cari kini juga bekerja **tanpa kunci API** (mencari di koleksi, bahasa Indonesia/Inggris).
+
+### Pemasangan
+1. Jalankan `supabase/migrations/v9_04_media.sql`.
+2. **Cloudflare R2** (opsional, disarankan sebelum pengguna banyak):
+   1. Cloudflare → R2 → *Create bucket*, mis. `landingkit-media`.
+   2. Bucket → *Settings* → *Public access*: hubungkan **custom domain** (mis. `media.domainanda.com`, disarankan) atau
+      aktifkan `r2.dev` (hanya untuk uji coba, ada batas kecepatan).
+   3. Bucket → *Settings* → *CORS policy*, tempel:
+      ```json
+      [{ "AllowedOrigins": ["https://landingkit-seven.vercel.app", "http://localhost:5173"],
+         "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+      ```
+      (Ganti/tambah domain aplikasi Anda.)
+   4. R2 → *Manage API tokens* → *Create API token* → izin **Object Read & Write**, batasi ke bucket tadi. Catat
+      *Access Key ID* dan *Secret Access Key*. *Account ID* ada di halaman R2.
+   5. Pasang secret & deploy:
+      ```bash
+      supabase secrets set R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
+        R2_BUCKET=landingkit-media R2_PUBLIC_URL=https://media.domainanda.com
+      supabase functions deploy media-r2
+      ```
+   6. Admin → Pengaturan → *Penyimpanan foto* harus bertuliskan "Cloudflare R2 aktif". Unggah satu foto untuk mencoba,
+      lalu tekan **Pindahkan foto lama ke R2**.
+3. **Unsplash** (opsional): daftar di unsplash.com/developers → *New Application* → salin **Access Key**.
+   ```bash
+   supabase secrets set UNSPLASH_ACCESS_KEY=...
+   supabase functions deploy stock-search
+   ```
+   Mode demo Unsplash dibatasi 50 pencarian/jam; ajukan *Production* di dasbor Unsplash (fitur atribusi & pelaporan
+   download yang disyaratkan sudah ada). Setelah itu hapus `VITE_UNSPLASH_KEY` dari Vercel bila dulu pernah diisi.
+
+### Catatan
+- Foto stok tetap dimuat dari server Unsplash (hotlink) sesuai pedoman mereka — tidak memakan kuota penyimpanan Anda.
+- Pembatasan kuota penyimpanan per paket belum diterapkan; statistik di dasbor admin bisa dipakai untuk memantau.
+
+### Diuji
+- `npm run test:edge`: tanda tangan SigV4 R2 dicocokkan dengan contoh resmi AWS (ikut dijalankan di CI).
+- `npm run test:sql`: +7 uji (kolom penyimpanan, penggantian URL massal hanya lewat server & hanya milik pemilik yang benar,
+  draf & versi terbit ikut diganti, statistik khusus admin).
+- `npm run test:ui`: +5 uji (tombol foto stok, jumlah koleksi ≥480, 30 kategori, cari dalam koleksi tanpa kunci API,
+  pesan kosong).

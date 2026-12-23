@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test:sql": "node tests/sql/run.mjs .",
+    "test:edge": "node --experimental-strip-types --no-warnings tests/edge/r2.test.ts",
     "test:ui": "python3 tests/ui/ui_test.py"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import { UNSPLASH_KEY, searchUnsplashLegacy, toEnglishQuery } from '../stock'
 import { applyBrandToTheme } from '../brand'
 import type { Api } from './types'
 import type { AbuseReport, PageComment, TeamMember, UserSection, UserTemplate } from '../../types'
@@ -401,6 +402,15 @@ export function demoApi(): Api {
       db.media.unshift({ id: uuid(), owner_id: u.id, url, path: '', name: file.name.slice(0, 120), size: blob.size, created_at: now() })
       save(db); return url
     },
+    async stockStatus() { return !!UNSPLASH_KEY },
+    async stockSearch(q) { return { results: await searchUnsplashLegacy(toEnglishQuery(q)), total_pages: 1 } },
+    async stockUsed() { /* demo: tidak ada server */ },
+    async r2Status() { return false },
+    async adminMediaStats() {
+      const db = load()
+      return { supabase_files: db.media.length, supabase_bytes: db.media.reduce((a, m) => a + (m.size || 0), 0), r2_files: 0, r2_bytes: 0 }
+    },
+    async migrateMediaToR2() { throw new Error('Mode demo: R2 hanya tersedia dengan Supabase.') },
     async listMedia() { const db = load(); return db.media.filter((m) => m.owner_id === db.session) },
     async deleteMedia(id) { const db = load(); db.media = db.media.filter((m) => !(m.id === id && m.owner_id === db.session)); save(db) },
 

@@ -2,7 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api, AiTask } from './types'
 import type { AbuseReport, PageComment, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage, Wish } from '../../types'
-import { compressImage } from './util'
+import { compressImage, imageExt } from './util'
+import { reportError } from '../monitor'
+import { UNSPLASH_KEY, searchUnsplashLegacy, toEnglishQuery, type StockResult } from '../stock'
 import { PAYMENT_GATEWAY } from '../../config'
 
 /** Pesan ramah bila migrasi v9_03 (tim & review) belum dijalankan */
@@ -47,6 +49,10 @@ export function supabaseApi(sb: SupabaseClient): Api {
     }
     return data as T
   }
+
+  /** null = belum dicek, true/false = R2 aktif/tidak (disimpan selama tab terbuka) */
+  let r2State: boolean | null = null
+  let stockState: boolean | null = null
 
   const api: Api = {
     demo: false,
@@ -149,11 +155,39 @@ export function supabaseApi(sb: SupabaseClient): Api {
       if (file.size > 10 * 1024 * 1024) throw new Error('Maksimal 10 MB.')
       const owner = await me()
       const blob = await compressImage(file)
-      const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/gif' ? 'gif' : 'jpg'
+      const name = file.name.slice(0, 120)
+      // 1) Cloudflare R2 bila sudah diaktifkan admin (secret R2_* di Edge Function media-r2)
+      if (r2State !== false) {
+        try {
+          const workspace = await ws()
+          const s = await fn<{ enabled: boolean; url?: string; key?: string; publicUrl?: string }>('media-r2', { action: 'sign', workspace, type: blob.type, size: blob.size })
+          r2State = s.enabled
+          if (s.enabled && s.url && s.publicUrl) {
+            const put = await fetch(s.url, { method: 'PUT', headers: { 'content-type': blob.type }, body: blob })
+            if (!put.ok) throw new Error(`Unggah ke R2 gagal (${put.status})`)
+            const row = { owner_id: workspace, url: s.publicUrl, path: s.key, name, size: blob.size, storage: 'r2' }
+            const ins = await sb.from('media').insert(row)
+            if (ins.error && /storage/.test(ins.error.message)) {
+              // migrasi v9_04 belum dijalankan: simpan tanpa kolom storage (URL tetap dari R2)
+              const { storage: _s, ...rest } = row; void _s
+              must(await sb.from('media').insert(rest))
+            } else must(ins)
+            return s.publicUrl
+          }
+        } catch (e) {
+          const m = (e as Error).message
+          if (/tidak punya akses|maksimal|tidak didukung/i.test(m)) throw e
+          // fungsi belum dideploy / jaringan gagal → pakai Supabase Storage, catat agar admin tahu
+          if (!/Failed to send|not found|404/i.test(m)) reportError(e, { where: 'upload-r2' })
+          r2State = false
+        }
+      }
+      // 2) Supabase Storage (bawaan)
+      const ext = imageExt(blob.type)
       const path = `${owner}/${crypto.randomUUID()}.${ext}`
       must(await sb.storage.from('media').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' }))
       const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl
-      must(await sb.from('media').insert({ owner_id: await ws(), url, path, name: file.name.slice(0, 120), size: blob.size }))
+      must(await sb.from('media').insert({ owner_id: await ws(), url, path, name, size: blob.size }))
       return url
     },
     async listMedia() {
@@ -161,8 +195,42 @@ export function supabaseApi(sb: SupabaseClient): Api {
     },
     async deleteMedia(id) {
       const m = must<MediaItem | null>(await sb.from('media').select('*').eq('id', id).maybeSingle())
+      if (m?.storage === 'r2') { await fn('media-r2', { action: 'delete', id }); return }
       if (m?.path) await sb.storage.from('media').remove([m.path])
       must(await sb.from('media').delete().eq('id', id))
+    },
+
+    async stockStatus() {
+      if (stockState !== null) return stockState
+      try { stockState = (await fn<{ enabled: boolean }>('stock-search', { action: 'status' })).enabled } catch { stockState = false }
+      if (!stockState && UNSPLASH_KEY) stockState = true // kunci lama di browser (v8)
+      return stockState
+    },
+    async stockSearch(q, page = 1) {
+      const query = toEnglishQuery(q)
+      try {
+        const r = await fn<{ enabled?: boolean; results?: StockResult[]; total_pages?: number }>('stock-search', { action: 'search', q: query, page })
+        if (r.enabled !== false) return { results: r.results ?? [], total_pages: r.total_pages ?? 0 }
+      } catch (e) {
+        if (!UNSPLASH_KEY) throw e
+      }
+      const results = await searchUnsplashLegacy(query)
+      return { results, total_pages: 1 }
+    },
+    async stockUsed(download) {
+      if (!download) return
+      try { await fn('stock-search', { action: 'download', download }) } catch { /* tidak menghalangi pengguna */ }
+    },
+    async r2Status() {
+      try { return (await fn<{ enabled: boolean }>('media-r2', { action: 'status' })).enabled } catch { return false }
+    },
+    async adminMediaStats() {
+      const { data, error } = await sb.rpc('admin_media_stats')
+      if (error) return null
+      return data as { supabase_files: number; supabase_bytes: number; r2_files: number; r2_bytes: number }
+    },
+    async migrateMediaToR2(limit = 15) {
+      return fn<{ moved: number; pages: number; failed: string[]; remaining: number }>('media-r2', { action: 'migrate', limit })
     },
 
     async listGlobals() {

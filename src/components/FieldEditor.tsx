@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Crosshair, ImagePlus, Images, Loader2, Plus, Search, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { api } from '../lib/api'
-import { STOCK, STOCK_CATEGORIES, UNSPLASH_KEY, searchUnsplash, stockUrl } from '../lib/stock'
+import { STOCK, STOCK_CATEGORIES, stockUrl, toEnglishQuery, type StockResult } from '../lib/stock'
 import type { Collection, MediaItem } from '../types'
 import type { Field } from '../blocks/schema'
 import { ICONS, searchIcons } from '../blocks/icons'
@@ -195,33 +195,50 @@ export function MediaPicker({ onPick, onClose }: { onPick: (url: string) => void
   )
 }
 
-/** Foto stok gratis: koleksi kurasi + pencarian Unsplash (bila kunci API diisi) */
+/** Foto stok gratis: koleksi kurasi (selalu ada) + pencarian Unsplash lewat server (bila admin memasang kuncinya) */
 export function StockPicker({ onPick, onClose }: { onPick: (url: string) => void; onClose: () => void }) {
   const [cat, setCat] = useState<string>(STOCK_CATEGORIES[0])
   const [q, setQ] = useState('')
-  const [results, setResults] = useState<{ url: string; thumb: string; alt: string; credit: string }[] | null>(null)
+  const [online, setOnline] = useState(false)
+  const [results, setResults] = useState<StockResult[] | null>(null)
+  const [page, setPage] = useState(1)
+  const [pages, setPages] = useState(0)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  async function search(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('')
-    try { setResults(await searchUnsplash(q)) } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
+  useEffect(() => { let on = true; api.stockStatus().then((v) => on && setOnline(v)).catch(() => {}); return () => { on = false } }, [])
+  const local = useMemo(() => {
+    const term = q.trim().toLowerCase()
+    if (!term) return null
+    const en = toEnglishQuery(term)
+    return STOCK.filter((p) => `${p.alt} ${p.cat} ${p.tags ?? ''}`.toLowerCase().includes(term) || (en !== term && (p.tags ?? '').includes(en)))
+  }, [q])
+  async function run(nextPage = 1) {
+    if (!online || !q.trim()) return
+    setBusy(true); setErr('')
+    try {
+      const r = await api.stockSearch(q, nextPage)
+      setResults((prev) => (nextPage > 1 && prev ? [...prev, ...r.results] : r.results)); setPage(nextPage); setPages(r.total_pages)
+    } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
   }
-  const list = results ?? STOCK.filter((p) => p.cat === cat).map((p) => ({ url: stockUrl(p.id), thumb: stockUrl(p.id, 400), alt: p.alt, credit: '' }))
+  const collection = (local ?? STOCK.filter((p) => p.cat === cat)).map((p): StockResult => ({ id: p.id, url: stockUrl(p.id), thumb: stockUrl(p.id, 400), alt: p.alt, credit: '' }))
+  const list = results ?? collection
+  const choose = (p: StockResult) => { if (p.download) void api.stockUsed(p.download); onPick(p.url); onClose() }
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-neutral-900/50 sm:items-center sm:p-4" onClick={onClose}>
       <div className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-t-2xl bg-white sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-neutral-200 p-4">
-          <div><h3 className="font-bold">Foto stok gratis</h3><p className="text-xs text-neutral-500">Unsplash — boleh dipakai komersial tanpa atribusi.</p></div>
+          <div><h3 className="font-bold">Foto stok gratis</h3><p className="text-xs text-neutral-500">{STOCK.length} foto pilihan dari Unsplash — boleh dipakai komersial.</p></div>
           <button onClick={onClose} className="btn-ghost px-2"><X className="h-4 w-4" /></button>
         </div>
-        {UNSPLASH_KEY && (
-          <form onSubmit={search} className="flex gap-2 border-b border-neutral-100 p-3">
-            <div className="relative flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-neutral-400" /><input className="input pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari foto (bahasa Inggris lebih banyak hasil)…" /></div>
-            <button className="btn-primary py-1.5" disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cari'}</button>
-            {results && <button type="button" onClick={() => setResults(null)} className="btn-ghost text-xs">Koleksi</button>}
-          </form>
-        )}
-        {!results && (
+        <form onSubmit={(e) => { e.preventDefault(); void run(1) }} className="flex gap-2 border-b border-neutral-100 p-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-neutral-400" />
+            <input className="input pl-8" value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) setResults(null) }} placeholder={online ? 'Cari foto, mis. kopi, pernikahan, klinik gigi…' : 'Cari di koleksi, mis. kopi, pengantin, laptop…'} aria-label="Cari foto" />
+          </div>
+          {online && <button className="btn-primary py-1.5" disabled={busy || !q.trim()}>{busy && page === 1 ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cari di Unsplash'}</button>}
+          {results && <button type="button" onClick={() => setResults(null)} className="btn-ghost text-xs">Koleksi</button>}
+        </form>
+        {!results && !local && (
           <div className="flex gap-1.5 overflow-x-auto border-b border-neutral-100 p-3">
             {STOCK_CATEGORIES.map((c) => <button key={c} onClick={() => setCat(c)} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${cat === c ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-600'}`}>{c}</button>)}
           </div>
@@ -229,12 +246,25 @@ export function StockPicker({ onPick, onClose }: { onPick: (url: string) => void
         {err && <p className="mx-4 mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-600">{err}</p>}
         <div className="grid flex-1 grid-cols-2 gap-2 overflow-y-auto p-3 sm:grid-cols-3">
           {list.map((p) => (
-            <button key={p.url} onClick={() => { onPick(p.url); onClose() }} className="group overflow-hidden rounded-lg ring-1 ring-neutral-200 hover:ring-2 hover:ring-neutral-800" title={p.alt}>
-              <img src={p.thumb} alt={p.alt} loading="lazy" className="aspect-[4/3] w-full object-cover" />
-              <div className="truncate px-2 py-1 text-left text-[11px] text-neutral-500">{p.alt}{p.credit && ` · ${p.credit}`}</div>
-            </button>
+            <div key={p.id + p.url} className="group overflow-hidden rounded-lg ring-1 ring-neutral-200 hover:ring-2 hover:ring-neutral-800">
+              <button type="button" onClick={() => choose(p)} className="block w-full" title={p.alt}>
+                <img src={p.thumb} alt={p.alt} loading="lazy" className="aspect-[4/3] w-full object-cover" style={p.color ? { background: p.color } : undefined} />
+              </button>
+              <div className="truncate px-2 py-1 text-left text-[11px] text-neutral-500">
+                {p.credit
+                  ? <>Foto: <a href={p.creditUrl} target="_blank" rel="noreferrer" className="underline">{p.credit}</a> · <a href={p.photoUrl ?? 'https://unsplash.com/?utm_source=landingkit&utm_medium=referral'} target="_blank" rel="noreferrer" className="underline">Unsplash</a></>
+                  : p.alt}
+              </div>
+            </div>
           ))}
-          {results?.length === 0 && <p className="col-span-full p-6 text-center text-sm text-neutral-500">Tidak ada hasil.</p>}
+          {list.length === 0 && (
+            <p className="col-span-full p-6 text-center text-sm text-neutral-500">
+              {results ? 'Tidak ada hasil.' : online ? <>Tidak ada di koleksi. Tekan <b>Cari di Unsplash</b> untuk jutaan foto lain.</> : 'Tidak ada di koleksi. Coba kata lain, atau pilih kategori.'}
+            </p>
+          )}
+          {results && page < pages && (
+            <button type="button" onClick={() => void run(page + 1)} disabled={busy} className="btn-outline col-span-full">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Muat lebih banyak'}</button>
+          )}
         </div>
       </div>
     </div>

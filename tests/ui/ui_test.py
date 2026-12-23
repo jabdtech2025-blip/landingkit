@@ -246,6 +246,25 @@ with sync_playwright() as p:
     ok(shape == 'square', f'tema halaman ikut berubah: {shape}')
     page.goto(f'{BASE}/editor/{pid0}'); page.wait_for_timeout(1500)
 
+    print('[Foto stok ±500 (v9 tahap 5)]')
+    blocks = page.locator('main .group\\/blk')
+    for i in range(min(blocks.count(), 12)):
+        blocks.nth(i).click(position={'x': 20, 'y': 20}); page.wait_for_timeout(250)
+        if page.locator('[title="Foto stok gratis"]').count(): break
+    ok(page.locator('[title="Foto stok gratis"]').count() > 0, 'ada kolom gambar dengan tombol foto stok')
+    page.locator('[title="Foto stok gratis"]').first.click(); page.wait_for_timeout(500)
+    sub = page.get_by_text(re.compile(r'\d+ foto pilihan')).inner_text()
+    total = int(re.search(r'(\d+)', sub).group(1))
+    ok(total >= 480, f'koleksi foto stok: {total}')
+    cats = page.locator('.fixed button.rounded-full').count()
+    ok(cats == 30, f'kategori foto: {cats}')
+    page.get_by_label('Cari foto').fill('pengantin'); page.wait_for_timeout(300)
+    n = page.locator('.fixed .grid img').count()
+    ok(n >= 3, f'cari "pengantin" di koleksi tanpa kunci API: {n} hasil')
+    page.get_by_label('Cari foto').fill('zzzqqq'); page.wait_for_timeout(200)
+    ok(page.get_by_text('Tidak ada di koleksi').count() == 1, 'pesan bila tidak ada hasil')
+    page.keyboard.press('Escape'); page.mouse.click(5, 5); page.wait_for_timeout(300)
+
     print('[Data rusak tidak bikin layar putih]')
     pid = pid0
     page.evaluate("""(pid) => { const k='landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k)); const p = db.pages.find(x => x.id === pid);

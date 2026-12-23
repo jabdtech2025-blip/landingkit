@@ -8,6 +8,7 @@ import { rupiah } from '../config'
 import { usePlans } from '../lib/plans'
 import PlansManager from './admin/PlansManager'
 import VouchersManager from './admin/VouchersManager'
+import StorageCard from './admin/StorageCard'
 import { publicUrl } from '../lib/urls'
 import type { AbuseReport, AuditLog, Invoice, Page, PlanId, Profile } from '../types'
 
@@ -188,6 +189,7 @@ export default function Admin() {
               : 'Belum aktif: isi VITE_TURNSTILE_SITE_KEY di Vercel, pasang Edge Function lead-submit + secret TURNSTILE_SECRET, lalu redeploy. Panduan: docs/RILIS-V9.md.'}
           </p>
         </div>
+        <StorageCard />
         <div className="card max-w-xl space-y-3 p-5">
           <label className="label">Masa coba untuk pengguna baru</label>
           <div className="flex flex-wrap items-center gap-2">

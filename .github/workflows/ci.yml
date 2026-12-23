@@ -29,6 +29,8 @@ jobs:
         run: npm run build
       - name: Uji database (schema + semua migrasi di PGlite)
         run: npm run test:sql
+      - name: Uji tanda tangan R2 (Edge Function)
+        run: npm run test:edge
 
   ui:
     name: Uji antarmuka (mode demo)

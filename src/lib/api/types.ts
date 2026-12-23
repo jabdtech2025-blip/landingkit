@@ -1,3 +1,4 @@
+import type { StockResult } from '../stock'
 import type {
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
   AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage, Wish,
@@ -79,6 +80,14 @@ export interface Api {
   uploadImage(file: File): Promise<string>
   listMedia(): Promise<MediaItem[]>
   deleteMedia(id: string): Promise<void>
+  /** Foto stok lewat server (Edge Function stock-search). enabled=false bila UNSPLASH_ACCESS_KEY belum dipasang. */
+  stockStatus(): Promise<boolean>
+  stockSearch(q: string, page?: number): Promise<{ results: StockResult[]; total_pages: number }>
+  stockUsed(download: string): Promise<void>
+  /** Penyimpanan media (admin) */
+  r2Status(): Promise<boolean>
+  adminMediaStats(): Promise<{ supabase_files: number; supabase_bytes: number; r2_files: number; r2_bytes: number } | null>
+  migrateMediaToR2(limit?: number): Promise<{ moved: number; pages: number; failed: string[]; remaining: number }>
   // bagian global
   listGlobals(): Promise<GlobalSection[]>
   createGlobal(name: string, block: Block): Promise<GlobalSection>

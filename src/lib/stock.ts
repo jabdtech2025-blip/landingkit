@@ -1,17 +1,22 @@
 /**
  * Foto stok gratis (Unsplash License — boleh dipakai komersial tanpa atribusi).
- * Daftar ini dikurasi & sudah dicek tersedia. Bila VITE_UNSPLASH_KEY diisi, editor juga bisa mencari langsung ke Unsplash.
+ * Daftar ini dikurasi dari foto berlisensi gratis (bukan Unsplash+). Pencarian langsung lewat Edge Function stock-search.
  */
-export interface StockPhoto { id: string; cat: string; alt: string }
+import { MORE } from './stock-more'
+
+export interface StockPhoto { id: string; cat: string; alt: string; tags?: string }
 
 export const STOCK_CATEGORIES = [
-  'Kopi & kafe', 'Makanan', 'Kue & dessert', 'Pernikahan', 'Salon & barber', 'Klinik', 'Properti & interior',
-  'Umrah & religi', 'Pendidikan', 'Kebugaran', 'Fashion & toko', 'Kantor & teknologi', 'Acara', 'Alam',
+  'Kopi & kafe', 'Minuman & jus', 'Makanan', 'Kuliner nusantara', 'Kue & dessert', 'Pernikahan', 'Salon & barber',
+  'Kecantikan & spa', 'Skincare & kosmetik', 'Klinik', 'Properti & interior', 'Konstruksi & renovasi', 'Umrah & religi',
+  'Pendidikan', 'Anak & keluarga', 'Kebugaran', 'Fashion & toko', 'Kerajinan & batik', 'Kantor & teknologi', 'Bisnis & tim',
+  'Kreatif & fotografi', 'Acara', 'Wisata', 'Hotel & penginapan', 'Otomotif', 'Logistik & pengiriman', 'Pertanian & kebun',
+  'Hewan peliharaan', 'Alam', 'Latar & tekstur',
 ] as const
 
 const P = (cat: (typeof STOCK_CATEGORIES)[number], list: [string, string][]): StockPhoto[] => list.map(([id, alt]) => ({ id, cat, alt }))
 
-export const STOCK: StockPhoto[] = [
+const BASE: StockPhoto[] = [
   ...P('Kopi & kafe', [
     ['1511537190424-bbbab87ac5eb', 'Mesin sangrai kopi'], ['1447933601403-0c6688de566e', 'Biji kopi'], ['1559056199-641a0ac8b55e', 'Kemasan kopi'],
     ['1511920170033-f8396924c348', 'Portafilter & bubuk kopi'], ['1442512595331-e89e73853f31', 'Seduh manual pour-over'], ['1497935586351-b67a49e012bf', 'Papan cicip kopi'],
@@ -58,6 +63,12 @@ export const STOCK: StockPhoto[] = [
   ...P('Alam', [['1506905925346-21bda4d32df4', 'Pegunungan'], ['1470071459604-3b5ec3a7fe05', 'Lembah hijau']]),
 ]
 
+/** Koleksi lengkap (±500 foto, 30 kategori): koleksi awal v8 + tambahan v9 */
+export const STOCK: StockPhoto[] = [
+  ...BASE,
+  ...Object.entries(MORE).flatMap(([cat, rows]) => rows.map(([id, alt, tags]) => ({ id, cat, alt, tags }))),
+].filter((p, i, a) => a.findIndex((q) => q.id === p.id) === i)
+
 export const stockUrl = (id: string, w = 1200) => `https://images.unsplash.com/photo-${id}?w=${w}&q=80&auto=format&fit=crop`
 
 /** Foto pertama dari kategori (untuk preset & template) */
@@ -66,13 +77,33 @@ export const stockOf = (cat: (typeof STOCK_CATEGORIES)[number], i = 0, w = 1200)
   return list.length ? stockUrl(list[i % list.length].id, w) : ''
 }
 
+export interface StockResult {
+  id: string; url: string; thumb: string; alt: string; color?: string | null
+  credit: string; creditUrl?: string; photoUrl?: string; download?: string
+}
+
+/** Kata pencarian Indonesia → Inggris (Unsplash jauh lebih banyak hasil dalam bahasa Inggris) */
+const ID_EN: Record<string, string> = {
+  kopi: 'coffee', kafe: 'cafe', makanan: 'food', makan: 'food', kue: 'cake', roti: 'bread', nasi: 'rice', sate: 'satay', bakso: 'meatball soup',
+  minuman: 'drink', teh: 'tea', jus: 'juice', pernikahan: 'wedding', nikah: 'wedding', pengantin: 'bride', salon: 'hair salon', rambut: 'hair',
+  klinik: 'clinic', dokter: 'doctor', gigi: 'dentist', rumah: 'house', properti: 'real estate', kamar: 'bedroom', dapur: 'kitchen',
+  masjid: 'mosque', umrah: 'mecca', haji: 'mecca', sekolah: 'school', siswa: 'student', guru: 'teacher', belajar: 'study', buku: 'books',
+  olahraga: 'workout', gym: 'gym', baju: 'clothing', pakaian: 'clothing', toko: 'shop', kantor: 'office', laptop: 'laptop', rapat: 'meeting',
+  acara: 'event', konser: 'concert', alam: 'nature', pantai: 'beach', gunung: 'mountain', sawah: 'rice field', hutan: 'forest', bunga: 'flowers',
+  mobil: 'car', motor: 'motorcycle', bengkel: 'auto repair', anak: 'kids', bayi: 'baby', keluarga: 'family', hewan: 'pet', kucing: 'cat', anjing: 'dog',
+  pertanian: 'farming', tani: 'farmer', ikan: 'fish', kecantikan: 'beauty', kosmetik: 'cosmetics', perhiasan: 'jewelry', kerajinan: 'handicraft',
+  batik: 'batik', jahit: 'sewing', foto: 'photography', musik: 'music', perjalanan: 'travel', wisata: 'travel', hotel: 'hotel', pesawat: 'airplane',
+  uang: 'money', bisnis: 'business', tim: 'team', orang: 'people', wanita: 'woman', pria: 'man', senyum: 'smile', tangan: 'hands', malam: 'night',
+}
+export const toEnglishQuery = (q: string) => q.toLowerCase().split(/\s+/).map((w) => ID_EN[w] ?? w).join(' ')
+
+/** Kunci lama di browser (v8). Tidak disarankan: kunci terlihat publik. Gunakan secret UNSPLASH_ACCESS_KEY di Edge Function. */
 export const UNSPLASH_KEY = (import.meta.env.VITE_UNSPLASH_KEY as string | undefined) || ''
 
-/** Cari di Unsplash (bila kunci API diisi). Mengembalikan URL siap pakai. */
-export async function searchUnsplash(q: string): Promise<{ url: string; thumb: string; alt: string; credit: string }[]> {
+export async function searchUnsplashLegacy(q: string): Promise<StockResult[]> {
   if (!UNSPLASH_KEY || !q.trim()) return []
   const r = await fetch(`https://api.unsplash.com/search/photos?per_page=24&query=${encodeURIComponent(q)}`, { headers: { Authorization: `Client-ID ${UNSPLASH_KEY}` } })
   if (!r.ok) throw new Error('Pencarian Unsplash gagal')
-  const j = await r.json() as { results: { urls: { regular: string; small: string }; alt_description: string | null; user: { name: string } }[] }
-  return j.results.map((x) => ({ url: x.urls.regular, thumb: x.urls.small, alt: x.alt_description ?? '', credit: x.user.name }))
+  const j = await r.json() as { results: { id: string; urls: { regular: string; small: string }; alt_description: string | null; user: { name: string; links: { html: string } }; links: { download_location: string } }[] }
+  return j.results.map((x) => ({ id: x.id, url: x.urls.regular, thumb: x.urls.small, alt: x.alt_description ?? '', credit: x.user.name, creditUrl: `${x.user.links.html}?utm_source=landingkit&utm_medium=referral` }))
 }

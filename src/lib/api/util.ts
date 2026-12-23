@@ -32,10 +32,17 @@ export async function compressImage(file: File, max = 1600, quality = 0.82): Pro
     const c = document.createElement('canvas')
     c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale)
     c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-    const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg'
-    return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Gagal memproses gambar'))), type, quality))
+    const toBlob = (type: string) => new Promise<Blob | null>((res) => c.toBlob(res, type, quality))
+    // WebP: ±25–35% lebih kecil dari JPG dan tetap mendukung transparansi. Browser lama (tanpa encoder WebP) → JPG/PNG.
+    const webp = await toBlob('image/webp')
+    if (webp && webp.type === 'image/webp') return webp
+    const fb = await toBlob(file.type === 'image/png' ? 'image/png' : 'image/jpeg')
+    if (!fb) throw new Error('Gagal memproses gambar')
+    return fb
   } finally { URL.revokeObjectURL(url) }
 }
+
+export const imageExt = (type: string) => ({ 'image/webp': 'webp', 'image/png': 'png', 'image/gif': 'gif' } as Record<string, string>)[type] ?? 'jpg'
 
 export const blobToDataUrl = (b: Blob) =>
   new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(b) })
