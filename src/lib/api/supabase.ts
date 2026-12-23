@@ -59,7 +59,7 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async getSettings() {
       const r = await sb.from('platform_settings').select('*').eq('id', 1).maybeSingle()
       const d = (r.data ?? {}) as Partial<PlatformSettings>
-      return { announcement: d.announcement ?? '', trial_days: d.trial_days ?? 0, trial_plan: d.trial_plan ?? 'pro' }
+      return { announcement: d.announcement ?? '', trial_days: d.trial_days ?? 0, trial_plan: d.trial_plan ?? 'pro', turnstile_required: !!d.turnstile_required }
     },
     async startTrial() { must(await sb.rpc('start_trial')) },
     async verifyDomain(page_id) { return fn<{ verified: boolean; message: string }>('domain-verify', { page_id }) },
@@ -175,7 +175,11 @@ export function supabaseApi(sb: SupabaseClient): Api {
       return must<PublicEntry | null>(await sb.rpc('get_public_entry', { p_slug: slug ?? null, p_domain: domain ?? null, p_collection: collection, p_entry: entry })) ?? null
     },
     async track(p_page, p_type, p_source, p_label = '') { await sb.rpc('track_event', { p_page, p_type, p_source, p_label }) },
-    async submitLead(p_page, p_data, p_source) { must(await sb.rpc('submit_lead', { p_page, p_data, p_source })) },
+    async submitLead(p_page, p_data, p_source) {
+      // dengan token Turnstile → lewat Edge Function yang memverifikasinya; tanpa token → langsung ke database
+      if (p_data._ts) { await fn('lead-submit', { page_id: p_page, data: p_data, source: p_source, token: p_data._ts }); return }
+      must(await sb.rpc('submit_lead', { p_page, p_data, p_source }))
+    },
 
     async listPublicWishes(p_page) { return must<Wish[]>(await sb.rpc('list_wishes', { p_page, p_limit: 50 })) ?? [] },
     async submitWish(p_page, p_name, p_message) { must(await sb.rpc('submit_wish', { p_page, p_name, p_message })) },

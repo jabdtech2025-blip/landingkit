@@ -413,6 +413,8 @@ export interface PlatformSettings {
   trial_days?: number
   /** paket yang dicoba */
   trial_plan?: string
+  /** formulir publik hanya diterima lewat verifikasi Cloudflare Turnstile */
+  turnstile_required?: boolean
 }
 
 export interface GlobalSection {

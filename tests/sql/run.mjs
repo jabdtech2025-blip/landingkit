@@ -1,7 +1,7 @@
 // Uji skema + migrasi v8 di PGlite dengan tiruan auth/storage/net Supabase
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
 const root = process.argv[2]
 const db = new PGlite({ extensions: { pgcrypto } })
@@ -22,13 +22,15 @@ create function net.http_post(url text, body jsonb, headers jsonb) returns bigin
 await db.exec(stub)
 let schema = readFileSync(`${root}/supabase/schema.sql`, 'utf8').replace(/create extension if not exists "pg_net";/, '')
 await db.exec(schema)
-await db.exec(readFileSync(`${root}/supabase/migrations/v8_maraton.sql`, 'utf8'))
-await db.exec(readFileSync(`${root}/supabase/migrations/v8_maraton.sql`, 'utf8')) // aman dijalankan ulang?
+// semua migrasi berurutan (v8_maraton, v9_01_…, v9_02_…), dua kali: harus aman dijalankan ulang
+const migrations = readdirSync(`${root}/supabase/migrations`).filter((f) => f.endsWith('.sql')).sort()
+for (let round = 0; round < 2; round++)
+  for (const f of migrations) await db.exec(readFileSync(`${root}/supabase/migrations/${f}`, 'utf8'))
 await db.exec(`grant usage on schema public, auth, net to anon, authenticated, service_role;
 grant all on all tables in schema public to anon, authenticated, service_role;
 grant all on all tables in schema net to anon, authenticated, service_role;
 grant execute on all functions in schema auth to anon, authenticated, service_role;`)
-console.log('✓ schema.sql + v8 berjalan (2× tanpa error)')
+console.log(`✓ schema.sql + ${migrations.join(', ')} berjalan (2× tanpa error)`)
 
 let fails = 0
 const ok = (cond, msg) => { if (cond) console.log('  ✓', msg); else { fails++; console.log('  ✗', msg) } }
@@ -143,6 +145,41 @@ await as(ADM, () => q(`select public.admin_save_settings('{"trial_days":7,"trial
 const st = (await q(`select trial_days, trial_plan from public.platform_settings`))[0]
 ok(st.trial_days === 7 && st.trial_plan === 'bisnis', 'admin mengubah masa coba')
 ok(/Khusus admin/.test(await as(A, () => err(q(`select public.admin_save_settings('{"trial_days":60}'::jsonb)`))) ?? ''), 'non-admin tidak bisa mengubah pengaturan')
+
+console.log('\n[Anti-spam (v9 tahap 1)]')
+await db.exec(`update public.pages set published = true where id = '${page.id}'`)
+const leadCount = async () => (await q(`select count(*)::int n from public.leads where page_id=$1`, [page.id]))[0].n
+const setIp = (ip) => db.exec(`select set_config('request.headers', '${ip ? JSON.stringify({ 'x-forwarded-for': ip + ', 10.0.0.1' }) : ''}', false)`)
+const submit = (data) => as(null, () => q(`select public.submit_lead($1, $2::jsonb, 'langsung')`, [page.id, JSON.stringify(data)]))
+let n0 = await leadCount()
+await submit({ nama: 'Bot', _hp: 'http://spam' })
+ok(await leadCount() === n0, 'kolom jebakan terisi → kiriman dibuang diam-diam')
+await submit({ nama: 'Bot cepat', _t: '400' })
+ok(await leadCount() === n0, 'formulir dikirim < 1,5 detik → dibuang')
+await submit({ nama: 'Manusia', _t: '8000', _ts: 'tok' })
+const last = (await q(`select data from public.leads where page_id=$1 order by created_at desc limit 1`, [page.id]))[0].data
+ok(await leadCount() === n0 + 1 && last.nama === 'Manusia' && !('_t' in last) && !('_ts' in last), 'kiriman manusia diterima, kolom teknis dibuang')
+await setIp('9.9.9.9')
+for (let i = 0; i < 15; i++) await submit({ nama: 'Pengunjung ' + i, _t: '5000' })
+ok(/jaringan Anda/.test(await err(submit({ nama: 'Ke-16', _t: '5000' })) ?? ''), 'kiriman ke-16 dari satu jaringan dalam 10 menit ditolak')
+await setIp('8.8.4.4')
+ok(await err(submit({ nama: 'Jaringan lain', _t: '5000' })) === null, 'jaringan lain tetap bisa mengirim')
+ok((await q(`select count(*)::int n from public.submit_throttle where key like '%9.9.9.9%'`))[0].n === 0, 'IP tidak disimpan mentah (hanya hash)')
+await setIp('7.7.7.7')
+for (let i = 0; i < 15; i++) await as(null, () => q(`select public.submit_wish($1, 'Tamu', 'Selamat')`, [page.id]))
+ok(/jaringan Anda/.test(await as(null, () => err(q(`select public.submit_wish($1, 'Tamu', 'Selamat')`, [page.id]))) ?? ''), 'ucapan tamu juga dibatasi per jaringan')
+await setIp('6.6.6.6')
+await as(ADM, () => q(`select public.admin_save_settings('{"turnstile_required":true}'::jsonb)`))
+ok(/Verifikasi anti-spam/.test(await err(submit({ nama: 'Tanpa captcha', _t: '5000' })) ?? ''), 'Turnstile wajib → kiriman langsung ke database ditolak')
+ok(/permission denied/.test(await as(null, () => err(q(`select public.submit_lead_verified($1, '{"nama":"x"}'::jsonb, '', '1.1.1.1')`, [page.id]))) ?? ''), 'pengunjung tidak bisa memanggil jalur terverifikasi')
+await setIp('')
+n0 = await leadCount()
+await db.exec(`set role service_role`)
+await q(`select public.submit_lead_verified($1, '{"nama":"Lewat Turnstile","_t":"6000","_ts":"x"}'::jsonb, 'instagram', '5.5.5.5')`, [page.id])
+await db.exec(`reset role`)
+ok(await leadCount() === n0 + 1, 'Edge Function (service_role) bisa mengirim setelah token diverifikasi')
+ok((await q(`select current_setting('lk.captcha', true) v`))[0].v !== 'ok', 'izin captcha tidak tertinggal setelah dipakai')
+await as(ADM, () => q(`select public.admin_save_settings('{"turnstile_required":false}'::jsonb)`))
 
 console.log(fails ? `\n✗ ${fails} uji gagal` : '\n✓ Semua uji lulus')
 process.exit(fails ? 1 : 0)

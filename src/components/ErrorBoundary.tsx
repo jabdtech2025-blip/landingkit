@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { reportError } from '../lib/monitor'
 
 interface Props {
   children: ReactNode
@@ -22,6 +23,7 @@ export default class ErrorBoundary extends Component<Props, { error: Error | nul
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[LandingKit] Error tertangkap:', error, info.componentStack)
+    reportError(error, { componentStack: info.componentStack })
     this.props.onError?.(error)
   }
 

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verifikasi</title>
+<!--
+  Widget Cloudflare Turnstile yang selalu dimuat dari domain LandingKit sendiri.
+  Halaman pelanggan (termasuk yang memakai domain sendiri) menyematkan file ini lewat iframe,
+  sehingga di Cloudflare cukup mendaftarkan satu hostname. Token dikirim ke halaman induk lewat postMessage.
+-->
+<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}#w{display:flex;justify-content:center}</style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=lkInit&render=explicit" async defer></script>
+</head>
+<body>
+<div id="w"></div>
+<script>
+  var q = new URLSearchParams(location.search);
+  function send(m) { m.type = 'lk-turnstile'; m.id = q.get('id') || ''; parent.postMessage(m, '*'); }
+  window.lkInit = function () {
+    turnstile.render('#w', {
+      sitekey: q.get('k') || '',
+      theme: q.get('theme') === 'dark' ? 'dark' : 'light',
+      language: q.get('lang') === 'en' ? 'en' : 'id',
+      size: 'flexible',
+      callback: function (t) { send({ token: t }); },
+      'expired-callback': function () { send({ token: '' }); },
+      'error-callback': function () { send({ error: true }); }
+    });
+  };
+</script>
+</body>
+</html>

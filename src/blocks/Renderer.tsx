@@ -11,6 +11,7 @@ import { APP_NAME } from '../config'
 import { fieldKey, formFieldsOf, parseLinks } from './schema'
 import { Markdown, stripMarkdown } from '../lib/markdown'
 import { ensureFonts, fontStack, luminance, readableOn, resolvePalette } from '../lib/theme'
+import { useFormGuard } from '../lib/antispam'
 
 const ICONS: Record<string, LucideIcon> = {
   zap: Zap, shield: Shield, heart: Heart, star: Star, rocket: Rocket, clock: Clock, smile: Smile, check: Check,
@@ -231,10 +232,22 @@ function Heading({ ctx, b, t = 'title', sub = 'subtitle' }: { ctx: Ctx; b: Block
 }
 
 // ---------- formulir ----------
+/** Widget Cloudflare Turnstile (dimuat dari domain LandingKit lewat iframe). Tidak tampil bila Turnstile tidak dipasang. */
+function GuardBox({ guard, className = '' }: { guard: ReturnType<typeof useFormGuard>; className?: string }) {
+  if (!guard.enabled) return null
+  return (
+    <div className={className}>
+      <iframe key={guard.frameSrc} src={guard.frameSrc} title="Verifikasi anti-spam" className="block h-[68px] w-full border-0 bg-transparent" />
+      {guard.failed && <p className="mt-1 text-xs text-red-500">Verifikasi anti-spam gagal dimuat. Muat ulang halaman lalu coba lagi.</p>}
+    </div>
+  )
+}
+
 function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
   const fields = formFieldsOf(p)
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
   const [err, setErr] = useState('')
+  const guard = useFormGuard(!ctx.preview && !ctx.onEdit)
   const input = 'w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-sm text-[var(--fg)] outline-none focus:border-[var(--p)]'
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -243,6 +256,7 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
     const form = e.currentTarget
     const fd = new FormData(form)
     if (fd.get('website')) return // honeypot anti-spam
+    if (guard.pending) { setErr('Tunggu sebentar, verifikasi anti-spam belum selesai.'); setState('error'); return }
     const data: Record<string, string> = {}
     fields.forEach((f) => {
       const k = fieldKey(f.label)
@@ -250,11 +264,12 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
         ? fd.getAll(k).map(String).join(', ').slice(0, 1000)
         : String(fd.get(k) ?? (f.type === 'hidden' ? f.options ?? '' : '')).trim().slice(0, 1000)
     })
-    Object.assign(data, utmData())
+    Object.assign(data, utmData(), guard.stamp())
     if (ctx.variant) data._ab = ctx.variant
     setState('sending')
     try {
       await ctx.onSubmitLead?.(data)
+      guard.reset()
       form.reset()
       const after = s(p.afterSubmit)
       if (after === 'wa') {
@@ -264,7 +279,7 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
       }
       if (after === 'redirect' && s(p.redirect)) { location.href = s(p.redirect); return }
       setState('done')
-    } catch (x) { setErr((x as Error).message); setState('error') }
+    } catch (x) { guard.reset(); setErr((x as Error).message); setState('error') }
   }
 
   if (state === 'done')
@@ -320,6 +335,7 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
           <input type="checkbox" required className="mt-0.5 accent-[var(--p)]" />{s(p.consent)}
         </label>
       )}
+      <GuardBox guard={guard} className="col-span-2" />
       {state === 'error' && <p className="col-span-2 text-sm text-red-500">{err}</p>}
       <button disabled={state === 'sending'} className={`${btnClass(ctx, 'primary', true)} col-span-2 disabled:opacity-60`}>
         {state === 'sending' ? 'Mengirim…' : s(p.button) || 'Kirim'}
@@ -1054,10 +1070,11 @@ function WishesBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }
   const base = editing || !ctx.wishes ? SAMPLE_WISHES : ctx.wishes.list
   const list = [...local, ...base].slice(0, Number(s(p.limit)) || 20)
   const input = 'w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-sm text-[var(--fg)] outline-none focus:border-[var(--p)]'
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const n = name.trim(), m = msg.trim()
     if (!n || !m) return
+    if (new FormData(e.currentTarget).get('website')) return // honeypot anti-spam
     setState('sending'); setErr('')
     try {
       if (!editing) await ctx.wishes?.submit(n, m)
@@ -1071,6 +1088,7 @@ function WishesBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }
       <div className="mx-auto max-w-2xl space-y-6 text-left">
         {s(p.showForm) !== 'no' && (
           <form onSubmit={submit} className="space-y-3 rounded-[var(--r2)] lk-card p-5">
+            <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Nama Anda" className={input} required />
             <textarea value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={400} rows={3} placeholder="Tulis ucapan & doa…" className={input} required />
             {state === 'error' && <p className="text-sm text-red-500">{err}</p>}
@@ -1825,18 +1843,20 @@ function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
   const methods = (c.methods || 'Transfer bank, QRIS, COD').split(',').map((x) => x.trim()).filter(Boolean)
   const [state, setState] = useState<'idle' | 'sending' | 'error'>('idle')
   const [err, setErr] = useState('')
+  const guard = useFormGuard(!ctx.preview && !ctx.onEdit)
   const input = 'w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-sm text-[var(--fg)] outline-none focus:border-[var(--p)]'
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!list.length) return
     const fd = new FormData(e.currentTarget)
     if (fd.get('website')) return
+    if (guard.pending) { setErr('Tunggu sebentar, verifikasi anti-spam belum selesai.'); setState('error'); return }
     const g = (k: string) => String(fd.get(k) ?? '').trim().slice(0, 500)
     const lines = list.map((it) => `${it.qty}× ${it.name} @ ${it.price} = ${rp(parsePrice(it.price) * it.qty)}`)
     const ship = c.shipping === 'flat' ? (fee ? rp(fee) : 'Gratis') : c.shipping === 'free' ? 'Gratis' : c.shipping === 'none' ? '-' : 'Dihitung via WhatsApp'
     const data: Record<string, string> = {
       _type: 'order', nama: g('nama'), whatsapp: g('whatsapp'), ...(c.askAddress !== 'no' ? { alamat: g('alamat') } : {}),
-      catatan: g('catatan'), metode_bayar: g('metode'), pesanan: lines.join('\n'), subtotal: rp(sub), ongkir: ship, total: rp(total), ...utmData(),
+      catatan: g('catatan'), metode_bayar: g('metode'), pesanan: lines.join('\n'), subtotal: rp(sub), ongkir: ship, total: rp(total), ...utmData(), ...guard.stamp(),
     }
     if (ctx.variant) data._ab = ctx.variant
     setState('sending'); setErr('')
@@ -1846,7 +1866,7 @@ function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
       onDone()
       const link = waLink(ctx, text)
       if (link && !ctx.preview) location.href = link
-    } catch (x) { setErr((x as Error).message); setState('error') }
+    } catch (x) { guard.reset(); setErr((x as Error).message); setState('error') }
   }
   return (
     <div className="pointer-events-auto fixed inset-0 z-[70] flex justify-end bg-black/40" onClick={onClose}>
@@ -1891,6 +1911,7 @@ function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
             <div className="flex justify-between"><span className="text-[var(--muted)]">Subtotal</span><span>{rp(sub)}</span></div>
             <div className="flex justify-between"><span className="text-[var(--muted)]">Ongkir</span><span>{c.shipping === 'flat' ? (fee ? rp(fee) : 'Gratis') : c.shipping === 'free' ? 'Gratis' : c.shipping === 'none' ? '-' : 'via WhatsApp'}</span></div>
             <div className="flex justify-between text-base font-bold"><span>Total</span><span>{rp(total)}</span></div>
+            <GuardBox guard={guard} className="pt-2" />
             {state === 'error' && <p className="text-xs text-red-500">{err}</p>}
             <button disabled={state === 'sending'} className={`${btnClass(ctx, 'primary', true)} mt-3 disabled:opacity-60`}>{state === 'sending' ? 'Memproses…' : 'Pesan via WhatsApp'}</button>
           </div>

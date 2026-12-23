@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { api } from '../lib/api'
+import { TURNSTILE_SITE_KEY } from '../lib/antispam'
 import { useAuth } from '../lib/auth'
 import { rupiah } from '../config'
 import { usePlans } from '../lib/plans'
@@ -25,6 +26,7 @@ export default function Admin() {
   const [trialDays, setTrialDays] = useState(14)
   const [trialPlan, setTrialPlan] = useState('pro')
   const [trialSaved, setTrialSaved] = useState(false)
+  const [captcha, setCaptcha] = useState(false)
   const [saved, setSaved] = useState(false)
   const [tab, setTab] = useState<Tab>('invoices')
   const [q, setQ] = useState('')
@@ -35,7 +37,7 @@ export default function Admin() {
     api.adminListPages().then(setPages)
     api.adminListInvoices().then(setInvoices)
     api.adminListAudit().then(setAudit)
-    api.getSettings().then((s) => { setAnnouncement(s.announcement); setTrialDays(s.trial_days ?? 0); setTrialPlan(s.trial_plan ?? 'pro') })
+    api.getSettings().then((s) => { setAnnouncement(s.announcement); setTrialDays(s.trial_days ?? 0); setTrialPlan(s.trial_plan ?? 'pro'); setCaptcha(!!s.turnstile_required) })
     api.adminListReports().then(setReports).catch(() => {})
   }
   useEffect(() => { if (profile?.is_admin) load() }, [profile?.is_admin])
@@ -172,6 +174,20 @@ export default function Admin() {
 
       {tab === 'settings' && (
         <div className="space-y-4">
+        <div className="card max-w-xl space-y-3 p-5">
+          <label className="label">Anti-spam formulir</label>
+          <p className="text-sm text-neutral-600">Kolom jebakan bot, waktu isi minimum, dan batas kiriman per jaringan selalu aktif.</p>
+          <label className={`flex items-start gap-2 text-sm ${TURNSTILE_SITE_KEY ? '' : 'opacity-60'}`}>
+            <input type="checkbox" className="mt-0.5" checked={captcha} disabled={!TURNSTILE_SITE_KEY}
+              onChange={(e) => { const v = e.target.checked; run(async () => { await api.adminSaveSettings({ turnstile_required: v }); setCaptcha(v) }) }} />
+            <span>Wajibkan verifikasi Cloudflare Turnstile di semua formulir dan keranjang</span>
+          </label>
+          <p className="text-xs text-neutral-500">
+            {TURNSTILE_SITE_KEY
+              ? 'Nyalakan hanya setelah Edge Function lead-submit dipasang dengan secret TURNSTILE_SECRET. Bila belum, semua formulir akan menolak kiriman.'
+              : 'Belum aktif: isi VITE_TURNSTILE_SITE_KEY di Vercel, pasang Edge Function lead-submit + secret TURNSTILE_SECRET, lalu redeploy. Panduan: docs/RILIS-V9.md.'}
+          </p>
+        </div>
         <div className="card max-w-xl space-y-3 p-5">
           <label className="label">Masa coba untuk pengguna baru</label>
           <div className="flex flex-wrap items-center gap-2">

@@ -21,7 +21,7 @@ interface DemoDB {
   media: MediaItem[]
   collections: Collection[]
   entries: Entry[]
-  settings: { announcement: string; trial_days?: number; trial_plan?: string }
+  settings: { announcement: string; trial_days?: number; trial_plan?: string; turnstile_required?: boolean }
   session: string | null
   userTemplates?: UserTemplate[]
   reports?: AbuseReport[]
@@ -454,6 +454,8 @@ export function demoApi(): Api {
     async submitLead(pageId, data, source) {
       await delay(); const db = load(); const p = db.pages.find((x) => x.id === pageId && x.published)
       if (!p) throw new Error('Halaman tidak ditemukan')
+      if (data._hp) return // jebakan bot, sama seperti server
+      data = Object.fromEntries(Object.entries(data).filter(([k]) => !['_hp', '_t', '_ts'].includes(k)))
       const t = now()
       db.leads.unshift({ id: uuid(), page_id: pageId, owner_id: p.owner_id, data, status: 'baru', notes: '', source: source || 'langsung', created_at: t })
       db.events.push({ id: uuid(), page_id: pageId, type: 'lead', source: source || 'langsung', label: '', created_at: t })
