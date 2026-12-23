@@ -15,7 +15,7 @@ export const inviteTemplates: Template[] = [
       }),
       seo: { title: 'The Wedding of Rina & Andi', description: 'Dengan penuh syukur, kami mengundang Anda untuk hadir di hari bahagia kami.', whatsapp: '' },
       blocks: [
-        b('cover', { eyebrow: 'The Wedding of', title: 'Rina & Andi', subtitle: 'Sabtu, 20 Juni 2027', guestLabel: 'Kepada Yth. Bapak/Ibu/Saudara/i', guest: '{{tamu}}', note: 'Mohon maaf apabila ada kesalahan penulisan nama atau gelar.', button: 'Buka Undangan', image: img('1519741497674-611481863552'), overlay: '45', tone: 'dark' }),
+        b('cover', { eyebrow: 'The Wedding of', title: 'Rina & Andi', subtitle: 'Sabtu, 20 Juni 2027', guestLabel: 'Kepada Yth. Bapak/Ibu/Saudara/i', guest: '{{tamu}}', note: 'Mohon maaf apabila ada kesalahan penulisan nama atau gelar.', button: 'Buka Undangan', image: img('1519741497674-611481863552'), overlay: '45', tone: 'light' }),
         b('music', { url: '', title: 'Musik latar', autoplay: 'yes', position: 'right' }),
         styled(b('hero', { badge: 'Kami menikah', title: 'Rina & Andi', subtitle: '“Dan di antara tanda-tanda kekuasaan-Nya ialah Dia menciptakan untukmu pasangan dari jenismu sendiri, agar kamu cenderung dan merasa tenteram kepadanya.” — QS. Ar-Rum: 21', cta: 'Lihat detail acara', ctaLink: '#acara', cta2: '', layout: 'center', minHeight: 'screen', titleSize: 'xl' }),
           { bg: 'image', bgImage: img('1465495976277-4387d4b0b4c6'), overlay: '55', text: 'light' }),
@@ -63,7 +63,7 @@ export const inviteTemplates: Template[] = [
       }),
       seo: { title: 'Tasyakuran Khitanan Muhammad Fatih', description: 'Kami mengundang Anda untuk hadir dan mendoakan putra kami.', whatsapp: '' },
       blocks: [
-        b('cover', { eyebrow: 'Undangan Tasyakuran Khitanan', title: 'Muhammad Fatih', subtitle: 'Ahad, 14 Februari 2027', guestLabel: 'Kepada Yth.', guest: '{{tamu}}', note: '', button: 'Buka Undangan', image: img('1542037104857-ffbb0b9155fb'), overlay: '45', tone: 'dark' }),
+        b('cover', { eyebrow: 'Undangan Tasyakuran Khitanan', title: 'Muhammad Fatih', subtitle: 'Ahad, 14 Februari 2027', guestLabel: 'Kepada Yth.', guest: '{{tamu}}', note: '', button: 'Buka Undangan', image: img('1542037104857-ffbb0b9155fb'), overlay: '45', tone: 'light' }),
         b('music', { url: '', title: 'Musik latar', autoplay: 'yes', position: 'right' }),
         styled(b('hero', { badge: 'Bismillahirrahmanirrahim', title: 'Tasyakuran Khitanan', subtitle: 'Dengan memohon rahmat Allah SWT, kami bermaksud menyelenggarakan tasyakuran khitanan putra kami. Semoga menjadi anak yang saleh, sehat, dan berbakti.', cta: 'Lihat waktu & tempat', ctaLink: '#acara', cta2: '', layout: 'center', minHeight: 'tall', titleSize: 'lg' }),
           { bg: 'image', bgImage: img('1529180979161-06b8b6d6f2be'), overlay: '55', text: 'light' }),
@@ -96,7 +96,7 @@ export const inviteTemplates: Template[] = [
       }),
       seo: { title: 'Pesta Ulang Tahun Alya ke-7', description: 'Ayo datang ke pesta ulang tahun Alya!', whatsapp: '' },
       blocks: [
-        b('cover', { eyebrow: 'You’re invited!', title: 'Alya’s 7th Birthday', subtitle: 'Sabtu, 6 Maret 2027', guestLabel: 'Untuk', guest: '{{tamu}}', note: '', button: 'Buka Undangan', image: img('1530103862676-de8c9debad1d'), overlay: '35', tone: 'dark' }),
+        b('cover', { eyebrow: 'You’re invited!', title: 'Alya’s 7th Birthday', subtitle: 'Sabtu, 6 Maret 2027', guestLabel: 'Untuk', guest: '{{tamu}}', note: '', button: 'Buka Undangan', image: img('1530103862676-de8c9debad1d'), overlay: '35', tone: 'light' }),
         b('hero', { badge: '🎈 Pesta ulang tahun', title: 'Alya genap\n7 tahun!', subtitle: 'Ayo rayakan bersama dengan permainan, kue, dan banyak keseruan. Kehadiranmu bikin pestanya makin seru!', cta: 'Konfirmasi hadir', ctaLink: '#form', cta2: 'Lihat lokasi', cta2Link: '#acara', layout: 'split', image: img('1741969494307-55394e3e4071', 1200), imageRatio: '4/3', imageStyle: 'tilt', titleSize: 'lg' }),
         b('features', { title: 'Yang seru di pesta', subtitle: '', columns: '3', mobileColumns: '1', iconStyle: 'soft', align: 'center', items: [
           { icon: 'gift', title: 'Tiup lilin & kue', text: 'Kue ulang tahun spesial dan doa bersama.' },

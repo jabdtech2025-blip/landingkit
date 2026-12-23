@@ -58,7 +58,7 @@ export const lembagaTemplates: Template[] = [
       blocks: [
         nav('Darul Ilmi', [{ label: 'Program', link: '#fitur' }, { label: 'Jenjang', link: '#info' }, { label: 'Biaya', link: '#harga' }, { label: 'Alur', link: '#langkah' }, { label: 'FAQ', link: '#faq' }], 'Daftar sekarang', '#form',
           { announce: 'Pendaftaran gelombang 1 dibuka — kuota terbatas', announceStyle: 'accent', announceLink: '#form' }),
-        b('hero', { badge: 'Penerimaan Santri Baru', title: 'Mencetak generasi\nQur’ani yang berilmu', subtitle: 'Pendidikan berasrama yang memadukan tahfidz Al-Qur’an, bahasa Arab, dan kurikulum nasional dalam lingkungan yang aman dan terarah.', cta: 'Daftar online', ctaLink: '#form', cta2: 'Unduh brosur', cta2Link: 'wa', layout: 'split', image: img('1509062522246-3755977927d7', 1400), imageRatio: '4/3', imageStyle: 'shadow', titleSize: 'lg', trust: 'Terakreditasi · [isi status akreditasi]' }),
+        b('hero', { badge: 'Penerimaan Santri Baru', title: 'Mencetak generasi\nQur’ani yang berilmu', subtitle: 'Pendidikan berasrama yang memadukan tahfidz Al-Qur’an, bahasa Arab, dan kurikulum nasional dalam lingkungan yang aman dan terarah.', cta: 'Daftar online', ctaLink: '#form', cta2: 'Unduh brosur', cta2Link: 'wa', layout: 'split', image: img('1542816417-0983c9c9ad53', 1400), imageRatio: '4/3', imageStyle: 'shadow', titleSize: 'lg', trust: 'Terakreditasi · [isi status akreditasi]' }),
         sample(styled(b('stats', { title: '', subtitle: '', look: 'band', columns: '4', valueSize: 'lg', items: [
           { value: '—', label: 'santri aktif (isi angka asli)' }, { value: '—', label: 'hafiz 30 juz (isi data asli)' }, { value: '—', label: 'tahun berdiri' }, { value: '—', label: 'pengajar' },
         ] }), { bg: 'primary' })),
@@ -73,11 +73,11 @@ export const lembagaTemplates: Template[] = [
         styled(b('tabs', { title: 'Jenjang pendidikan', subtitle: '', tabStyle: 'pills', items: [
           { label: 'SMP / MTs', title: 'Jenjang SMP (3 tahun)', text: 'Untuk lulusan SD/MI. Target hafalan 10 juz, dasar bahasa Arab, dan kurikulum nasional.', image: img('1580582932707-520aed937b7b', 1200), cta: 'Daftar SMP', link: '#form' },
           { label: 'SMA / MA', title: 'Jenjang SMA (3 tahun)', text: 'Untuk lulusan SMP/MTs. Target hafalan 20 juz, penjurusan IPA/IPS, dan bimbingan masuk perguruan tinggi.', image: img('1427504494785-3a9ca7044f45', 1200), cta: 'Daftar SMA', link: '#form' },
-          { label: 'Takhassus Tahfidz', title: 'Program khusus tahfidz (1 tahun)', text: 'Program intensif menghafal Al-Qur’an untuk lulusan SMP/SMA.', image: img('1542816417-0983c9c9ad53', 1200), cta: 'Daftar program', link: '#form' },
+          { label: 'Takhassus Tahfidz', title: 'Program khusus tahfidz (1 tahun)', text: 'Program intensif menghafal Al-Qur’an untuk lulusan SMP/SMA.', image: img('1587617425953-9075d28b8c46', 1200), cta: 'Daftar program', link: '#form' },
         ] }), { bg: 'muted', anchor: 'info' }),
         b('pricing', { title: 'Biaya pendidikan', subtitle: 'Rincian lengkap tersedia di brosur. Tersedia beasiswa untuk santri berprestasi dan kurang mampu.', badge: '', note: '[Sesuaikan dengan rincian biaya lembaga Anda]', items: [
           { name: 'Biaya pendaftaran', price: 'Rp300.000', period: '', features: 'Tes masuk & wawancara\nSekali bayar', cta: 'Daftar', link: '#form', highlight: 'no' },
-          { name: 'Uang pangkal', price: 'Rp8.500.000', period: '', features: 'Seragam & kitab\nPerlengkapan asrama\nBisa diangsur', cta: 'Tanya rincian', link: 'wa', highlight: 'yes' },
+          { name: 'Uang pangkal', price: 'Rp8.500.000', period: '', features: 'Seragam & kitab\nPerlengkapan asrama\nBisa diangsur', cta: 'Tanya rincian', link: 'wa', highlight: 'no' },
           { name: 'SPP & asrama', price: 'Rp1.500.000', period: '/bulan', features: 'Makan 3x sehari\nLaundry\nKegiatan harian', cta: 'Tanya rincian', link: 'wa', highlight: 'no' },
         ] }),
         styled(b('steps', { title: 'Alur pendaftaran', subtitle: '', layout: 'horizontal', marker: 'number', items: [
