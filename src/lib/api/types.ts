@@ -1,7 +1,7 @@
 import type {
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
   AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage, Wish,
-  AbuseReport, TeamMember, UserTemplate, Workspace,
+  AbuseReport, TeamMember, UserSection, UserTemplate, Workspace,
 } from '../../types'
 
 /** Tugas penulis AI */
@@ -45,6 +45,10 @@ export interface Api {
   listMyTemplates(): Promise<UserTemplate[]>
   saveMyTemplate(name: string, content: PageContent): Promise<UserTemplate>
   deleteMyTemplate(id: string): Promise<void>
+  /** Bagian saya: bagian yang disimpan untuk dipakai ulang */
+  listMySections(): Promise<UserSection[]>
+  saveMySection(name: string, block: Block): Promise<UserSection>
+  deleteMySection(id: string): Promise<void>
   // tim & ruang kerja
   listWorkspaces(): Promise<Workspace[]>
   /** owner_id ruang kerja aktif */

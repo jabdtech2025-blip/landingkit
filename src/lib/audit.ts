@@ -77,6 +77,20 @@ export async function auditContent(c: PageContent): Promise<AuditIssue[]> {
     }
     if (b.type === 'form' && formFieldsOf(b.props).length === 0) issues.push({ level: 'error', message: 'Formulir tidak punya kolom.', blockId: b.id })
     if (b.style?.bg === 'image' && !b.style.bgImage) issues.push({ level: 'warn', message: `${name}: latar gambar dipilih tetapi gambarnya kosong.`, blockId: b.id })
+    if (b.style?.bg === 'image' && b.style.bgVideo && !/^https:\/\/\S+\.(mp4|webm)(\?\S*)?$/i.test(b.style.bgVideo.trim()))
+      issues.push({ level: 'warn', message: `${name}: tautan video latar harus berkas .mp4/.webm (https), bukan tautan YouTube.`, blockId: b.id })
+    // judul hero yang sangat panjang memenuhi layar HP dan mendorong tombol keluar dari layar pertama
+    if (b.type === 'hero') {
+      const t = String(b.props.title ?? '').replace(/\s+/g, ' ').trim()
+      const size = String(b.props.titleSize ?? 'md')
+      const limit = size === 'xl' ? 45 : size === 'lg' ? 60 : 80
+      if (t.length > limit && b.style?.titleScaleMobile !== 'sm')
+        issues.push({ level: 'warn', message: `Hero: judul ${t.length} karakter — terlalu panjang untuk layar HP. Persingkat, atau di Gaya → Khusus tampilan HP pilih ukuran judul Kecil.`, blockId: b.id })
+    }
+    if (b.type === 'beforeafter' && (!b.props.before || !b.props.after))
+      issues.push({ level: 'warn', message: 'Sebelum–sesudah: kedua foto perlu diisi.', blockId: b.id })
+    if (b.type === 'compare' && (!Array.isArray(b.props.items) || b.props.items.length === 0))
+      issues.push({ level: 'warn', message: 'Tabel perbandingan belum punya baris.', blockId: b.id })
   }
   if (!hasContact) issues.push({ level: 'warn', message: 'Belum ada cara pengunjung menghubungi Anda (formulir, kontak, atau tombol WhatsApp).' })
   if (c.blocks.length === 0) issues.push({ level: 'error', message: 'Halaman masih kosong.' })

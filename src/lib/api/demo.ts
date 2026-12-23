@@ -1,5 +1,5 @@
 import type { Api } from './types'
-import type { AbuseReport, TeamMember, UserTemplate } from '../../types'
+import type { AbuseReport, TeamMember, UserSection, UserTemplate } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage, Wish } from '../../types'
 import { makeBlock } from '../../blocks/schema'
 import { DEFAULT_PLANS, normalPriceFor, priceFor } from '../../config'
@@ -24,6 +24,7 @@ interface DemoDB {
   settings: { announcement: string; trial_days?: number; trial_plan?: string; turnstile_required?: boolean }
   session: string | null
   userTemplates?: UserTemplate[]
+  userSections?: UserSection[]
   reports?: AbuseReport[]
   team?: TeamMember[]
 }
@@ -255,6 +256,13 @@ export function demoApi(): Api {
       db.userTemplates = [t, ...(db.userTemplates ?? [])]; save(db); return t
     },
     async deleteMyTemplate(id) { const db = load(); db.userTemplates = (db.userTemplates ?? []).filter((t) => t.id !== id); save(db) },
+    async listMySections() { const db = load(); return (db.userSections ?? []).filter((t) => t.owner_id === db.session) },
+    async saveMySection(name, block) {
+      await delay(); const db = load(); if (!db.session) throw new Error('Silakan masuk dulu')
+      const sec: UserSection = { id: uuid(), owner_id: db.session, name: name.slice(0, 80), block: structuredClone({ ...block, globalId: undefined }), created_at: now() }
+      db.userSections = [sec, ...(db.userSections ?? [])]; save(db); return sec
+    },
+    async deleteMySection(id) { const db = load(); db.userSections = (db.userSections ?? []).filter((t) => t.id !== id); save(db) },
     async listWorkspaces() { const u = mustMe(load()); return [{ owner_id: u.id, name: u.full_name || 'Ruang kerja saya', email: u.email, role: 'owner' as const }] },
     currentWorkspace() { return null },
     setWorkspace() { /* demo: satu ruang kerja */ },

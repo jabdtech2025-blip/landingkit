@@ -27,12 +27,17 @@ export type BlockType =
   | 'gift'
   | 'eventinfo'
   | 'wishes'
+  | 'compare'
+  | 'tabs'
+  | 'beforeafter'
 
 export type Item = Record<string, string>
 
 export interface BlockStyle {
   bg?: 'default' | 'muted' | 'primary' | 'dark' | 'image' | 'custom' | 'gradient'
   bgImage?: string
+  /** video latar (mp4/webm, https) — diputar tanpa suara di atas gambar latar */
+  bgVideo?: string
   overlay?: string // 0–90 (%)
   bgColor?: string
   gradFrom?: string
@@ -53,6 +58,10 @@ export interface BlockStyle {
   /** warna tombol utama khusus bagian ini (hex) */
   btnColor?: string
   /** ukuran judul khusus bagian ini */
+  /** ukuran judul khusus HP */
+  titleScaleMobile?: 'auto' | 'sm' | 'md' | 'lg'
+  /** perataan khusus HP */
+  alignMobile?: 'auto' | 'left' | 'center'
   titleScale?: 'auto' | 'sm' | 'md' | 'lg' | 'xl'
   /** jarak atas-bawah khusus HP */
   paddingMobile?: 'auto' | 'none' | 'sm' | 'md' | 'lg'
@@ -177,6 +186,8 @@ export interface PageContent {
   seo: Seo
   tracking?: Tracking
   customCss?: string
+  /** kode tambahan di <head> (meta verifikasi, live chat). Hanya aktif di domain sendiri yang terverifikasi */
+  headCode?: string
   widgets?: Widgets
   abtest?: AbTest
   cart?: CartSettings
@@ -336,6 +347,14 @@ export interface AbuseReport {
   detail: string
   contact: string
   status: 'open' | 'resolved'
+  created_at: string
+}
+
+export interface UserSection {
+  id: string
+  owner_id: string
+  name: string
+  block: Block
   created_at: string
 }
 

@@ -38,12 +38,21 @@ body { @apply bg-neutral-50 text-neutral-900 antialiased font-sans; }
 
 /* tipografi & kartu landing page pelanggan (dikendalikan variabel tema) */
 [data-lk-root] :is(h1, h2, h3, .lk-h1, .lk-h2, .lk-h3) { font-family: var(--font-h); font-weight: var(--hw); letter-spacing: var(--ht); text-transform: var(--htt); }
-[data-lk-root] .lk-h1 { font-size: calc(2.25rem * var(--hs)); line-height: 1.1; }
-[data-lk-root] .lk-h2 { font-size: calc(1.875rem * var(--hs)); line-height: 1.2; }
-[data-lk-root] .lk-h3 { font-size: calc(1.5rem * var(--hs)); line-height: 1.25; }
-[data-lk-root] [data-size='sm'] .lk-h1 { font-size: calc(1.75rem * var(--hs)); }
-[data-lk-root] [data-size='lg'] .lk-h1 { font-size: calc(2.75rem * var(--hs)); }
-[data-lk-root] [data-size='xl'] .lk-h1 { font-size: calc(3.25rem * var(--hs)); }
+/* --hsm: skala judul khusus HP (hanya diisi di bawah 48rem, lihat lk-tsm-*) */
+[data-lk-root] .lk-h1 { font-size: calc(2.25rem * var(--hs) * var(--hsm, 1)); line-height: 1.1; }
+[data-lk-root] .lk-h2 { font-size: calc(1.875rem * var(--hs) * var(--hsm, 1)); line-height: 1.2; }
+[data-lk-root] .lk-h3 { font-size: calc(1.5rem * var(--hs) * var(--hsm, 1)); line-height: 1.25; }
+[data-lk-root] [data-size='sm'] .lk-h1 { font-size: calc(1.75rem * var(--hs) * var(--hsm, 1)); }
+[data-lk-root] [data-size='lg'] .lk-h1 { font-size: calc(2.75rem * var(--hs) * var(--hsm, 1)); }
+[data-lk-root] [data-size='xl'] .lk-h1 { font-size: calc(3.25rem * var(--hs) * var(--hsm, 1)); }
+/* pengaturan khusus HP per bagian */
+@container (max-width: 47.99rem) {
+  [data-lk-root] .lk-tsm-sm { --hsm: 0.8; }
+  [data-lk-root] .lk-tsm-md { --hsm: 0.9; }
+  [data-lk-root] .lk-tsm-lg { --hsm: 1.12; }
+  [data-lk-root] .lk-am-left { --align: left !important; --mx: 0 !important; }
+  [data-lk-root] .lk-am-center { --align: center !important; --mx: auto !important; }
+}
 @container (min-width: 48rem) {
   [data-lk-root] [data-size='sm'] .lk-h1 { font-size: calc(2.75rem * var(--hs)); }
   [data-lk-root] [data-size='lg'] .lk-h1 { font-size: calc(4.5rem * var(--hs)); }

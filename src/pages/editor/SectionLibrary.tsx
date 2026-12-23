@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ClipboardPaste, Search, X } from 'lucide-react'
+import { ClipboardPaste, Search, Trash2, X } from 'lucide-react'
+import { api } from '../../lib/api'
 import Renderer from '../../blocks/Renderer'
 import { BLOCKS, makeBlock } from '../../blocks/schema'
 import { SECTION_PRESETS } from '../../blocks/sections'
-import type { Block, BlockType, GlobalSection, PageContent } from '../../types'
+import type { Block, BlockType, GlobalSection, PageContent, UserSection } from '../../types'
 import { Globe2 } from 'lucide-react'
 
 const CATEGORIES: { name: string; types: BlockType[] }[] = [
   { name: 'Struktur', types: ['navbar', 'hero', 'footer'] },
-  { name: 'Konten', types: ['text', 'features', 'steps', 'about', 'stats', 'team', 'gallery', 'video'] },
-  { name: 'Jualan', types: ['products', 'collection', 'pricing', 'countdown', 'cta'] },
-  { name: 'Kepercayaan', types: ['logos', 'testimonials', 'faq'] },
+  { name: 'Konten', types: ['text', 'features', 'steps', 'tabs', 'about', 'stats', 'team', 'gallery', 'video'] },
+  { name: 'Jualan', types: ['products', 'collection', 'pricing', 'compare', 'countdown', 'cta'] },
+  { name: 'Kepercayaan', types: ['logos', 'testimonials', 'beforeafter', 'faq'] },
   { name: 'Kontak', types: ['form', 'contact'] },
   { name: 'Undangan & acara', types: ['cover', 'music', 'eventinfo', 'gift', 'wishes'] },
   { name: 'Lanjutan', types: ['embed', 'spacer'] },
@@ -57,7 +58,10 @@ export default function SectionLibrary({ theme, globals, onAdd, onAddGlobal, onC
   onAddGlobal: (g: GlobalSection) => void
   onClose: () => void
 }) {
-  const [tab, setTab] = useState<'designs' | 'blocks' | 'globals'>('designs')
+  const [tab, setTab] = useState<'designs' | 'blocks' | 'mine' | 'globals'>('designs')
+  const [mine, setMine] = useState<UserSection[] | null>(null)
+  const [mineErr, setMineErr] = useState('')
+  useEffect(() => { api.listMySections().then(setMine).catch((e) => { setMine([]); setMineErr((e as Error).message) }) }, [])
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<BlockType | 'all'>('all')
   const clip = useMemo(readClipboard, [])
@@ -71,7 +75,7 @@ export default function SectionLibrary({ theme, globals, onAdd, onAddGlobal, onC
       <div className="flex h-[88vh] w-full max-w-5xl flex-col rounded-t-2xl bg-white sm:h-[82vh] sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex flex-wrap items-center gap-2 border-b border-neutral-200 p-3">
           <div className="flex rounded-lg bg-neutral-100 p-0.5 text-sm font-semibold">
-            {([['designs', 'Desain siap pakai'], ['blocks', 'Blok kosong'], ['globals', `Bagian global (${globals.length})`]] as const).map(([k, l]) => (
+            {([['designs', 'Desain siap pakai'], ['blocks', 'Blok kosong'], ['mine', `Bagian saya${mine ? ` (${mine.length})` : ''}`], ['globals', `Bagian global (${globals.length})`]] as const).map(([k, l]) => (
               <button key={k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 ${tab === k ? 'bg-white shadow-sm' : 'text-neutral-500'}`}>{l}</button>
             ))}
           </div>
@@ -135,6 +139,31 @@ export default function SectionLibrary({ theme, globals, onAdd, onAddGlobal, onC
                 </div>
               )
             })}
+          </div>
+        )}
+
+        {tab === 'mine' && (
+          <div className="flex-1 overflow-y-auto p-3">
+            {mineErr && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{mineErr}</p>}
+            {mine === null ? <p className="p-6 text-center text-sm text-neutral-500">Memuat…</p> : mine.length === 0 ? (
+              <p className="p-6 text-center text-sm text-neutral-500">Belum ada. Pilih sebuah bagian di editor yang sudah Anda desain, lalu klik <b>Simpan ke Bagian saya</b>. Bagian itu bisa dipakai lagi di halaman mana pun, dan tetap bisa diubah di tiap halaman.</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {mine.filter((m) => !ql || `${m.name} ${BLOCKS[m.block.type]?.name ?? ''}`.toLowerCase().includes(ql)).filter((m) => BLOCKS[m.block.type]).map((m) => (
+                  <div key={m.id} className="group relative overflow-hidden rounded-xl border border-neutral-200 hover:border-neutral-900">
+                    <button onClick={() => onAdd({ ...makeBlock(m.block.type, m.block.props), style: m.block.style })} className="block w-full text-left">
+                      <BlockThumb block={m.block} theme={theme} />
+                      <div className="border-t border-neutral-100 px-3 py-2">
+                        <div className="text-sm font-semibold">{m.name}</div>
+                        <div className="text-[11px] text-neutral-500">{BLOCKS[m.block.type].name}</div>
+                      </div>
+                    </button>
+                    <button title="Hapus dari Bagian saya" onClick={async () => { await api.deleteMySection(m.id); setMine((l) => (l ?? []).filter((x) => x.id !== m.id)) }}
+                      className="absolute right-2 top-2 rounded-md bg-white/90 p-1.5 text-red-600 opacity-0 shadow group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

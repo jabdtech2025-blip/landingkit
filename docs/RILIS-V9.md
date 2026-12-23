@@ -7,6 +7,7 @@ sampai kuncinya dipasang, jadi aplikasi tetap aman walau langkah pemasangan belu
 | Tahap | Isi | SQL yang perlu dijalankan |
 |---|---|---|
 | 1 · Fondasi | Anti-spam formulir, Sentry, CI | `supabase/migrations/v9_01_fondasi.sql` |
+| 3 · Editor I | Toolbar kanvas, sisip bagian, blok baru, ikon, HP, Bagian saya, kode head | `supabase/migrations/v9_02_editor.sql` |
 
 Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` dst. Semua aman dijalankan ulang.
 
@@ -55,3 +56,46 @@ Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` ds
 - `npm run test:ui`: 33 uji antarmuka tetap lulus.
 - Uji tambahan dengan Site Key uji Cloudflare: widget tampil di formulir halaman publik, kiriman ditahan
   sampai token diterima, lalu terkirim.
+
+---
+
+## Tahap 2 · Riset editor
+Hasilnya (perbandingan dengan Wix, Framer, Webflow, Canva Sites, Hostinger dan daftar kerja Tahap 3) ada di dokumen
+rencana, bagian "Tahap 2 · Hasil riset editor". Keputusan utama: tetap editor berbasis bagian, bukan kanvas bebas.
+
+---
+
+## Tahap 3 · Editor I
+
+### Yang berubah
+- **Toolbar melayang di kanvas** pada blok yang dipilih: naikkan, turunkan, gandakan, sembunyikan, buka Gaya, hapus.
+  Ukurannya tetap walau kanvas diperkecil.
+- **Tombol "+ Tambah bagian" di batas setiap blok** (muncul saat kursor di atas blok): pustaka section terbuka dan
+  bagian baru disisipkan tepat di posisi itu, tidak lagi selalu sebelum footer.
+- **Blok baru:** Tabel perbandingan (tulis "ya"/"tidak" untuk ✓/✗, kolom bisa ditonjolkan), Tab (kapsul atau garis
+  bawah, dengan gambar & tombol per tab), Sebelum–sesudah (slider foto). Masing-masing punya desain siap pakai di pustaka.
+- **Video latar** untuk bagian berlatar gambar (Gaya → Latar → Gambar → Video latar). Otomatis tidak diputar untuk
+  pengunjung yang memakai mode hemat data / koneksi 2G; gambar latar tetap tampil.
+- **Pustaka ikon** 130+ ikon dengan nama & kata kunci Indonesia dan kotak pencarian (blok Fitur & Langkah).
+  Ikon lama tetap sama.
+- **Khusus tampilan HP** di tab Gaya: ukuran judul di HP, perataan di HP, jarak atas-bawah di HP, tampil di HP/desktop saja.
+- **Bagian saya:** tombol "Simpan ke Bagian saya" di panel blok; bagian tersimpan muncul di tab baru "Bagian saya" pada
+  pustaka section dan bisa dipakai di halaman mana pun (salinan bebas diubah, beda dengan Bagian global yang tersinkron).
+- **Pemeriksaan sebelum terbit** bertambah: judul hero terlalu panjang untuk HP, tautan video latar yang bukan berkas
+  video, foto sebelum–sesudah kosong, tabel perbandingan tanpa baris.
+- **Kode tambahan di `<head>`** (Atur → paling bawah, paket Pro): untuk tag verifikasi Google/Facebook, live chat, dll.
+  Hanya tag meta/link/script/noscript/style. **Hanya dijalankan di domain sendiri yang terverifikasi**, tidak di alamat
+  LandingKit, subdomain, maupun pratinjau, sehingga skrip tidak bisa menyentuh sesi login pengguna LandingKit.
+
+### Ditunda ke tahap berikutnya
+- **Teks kaya** (tebal, miring, tautan saat mengetik) — butuh perubahan cara teks disimpan & ditampilkan di semua blok,
+  jadi dikerjakan tersendiri agar halaman lama tidak terganggu.
+
+### Pemasangan
+- Jalankan `supabase/migrations/v9_02_editor.sql` agar "Bagian saya" aktif. Sebelum dijalankan, tab "Bagian saya"
+  kosong dan tombol simpan menampilkan pesan bahwa fitur belum aktif; fitur lain tetap berjalan.
+
+### Diuji
+- `npm run test:sql` lulus (termasuk migrasi v9_02 dijalankan 2×).
+- `npm run test:ui`: semua uji lama + 8 uji baru (toolbar kanvas, naikkan dari kanvas, sisip setelah hero, tabel
+  perbandingan, tombol Gaya, pengaturan HP, Bagian saya, sebelum–sesudah).

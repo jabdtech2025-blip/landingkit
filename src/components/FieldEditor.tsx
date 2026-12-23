@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { STOCK, STOCK_CATEGORIES, UNSPLASH_KEY, searchUnsplash, stockUrl } from '../lib/stock'
 import type { Collection, MediaItem } from '../types'
 import type { Field } from '../blocks/schema'
+import { ICONS, searchIcons } from '../blocks/icons'
 import type { Item } from '../types'
 
 /** Konteks editor: daftar bagian (anchor) halaman & penulis AI */
@@ -73,6 +74,37 @@ function AiButton({ label, value, onChange }: { label: string; value: string; on
   )
 }
 
+/** Pilih ikon: tombol menampilkan ikon terpilih, panel berisi pencarian + kisi ikon */
+function IconPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const Cur = ICONS[value]
+  const list = searchIcons(q)
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen(!open)} className="input flex items-center gap-2 text-left">
+        {Cur ? <Cur className="h-4 w-4 shrink-0" /> : <span className="h-4 w-4 shrink-0 rounded border border-dashed border-neutral-300" />}
+        <span className="flex-1 truncate">{value ? (list.find((i) => i.key === value) ?? searchIcons('').find((i) => i.key === value))?.label ?? value : 'Pilih ikon'}</span>
+        <Search className="h-3.5 w-3.5 text-neutral-400" />
+      </button>
+      {open && (
+        <div className="mt-1.5 rounded-lg border border-neutral-200 bg-white p-2 shadow-sm">
+          <input autoFocus className="input mb-2 py-1.5 text-sm" placeholder="Cari: kopi, kirim, aman, masjid…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="grid max-h-56 grid-cols-6 gap-1 overflow-y-auto">
+            {list.map(({ key, label, Icon }) => (
+              <button key={key} type="button" title={label} onClick={() => { onChange(key); setOpen(false); setQ('') }}
+                className={`flex aspect-square items-center justify-center rounded-md hover:bg-neutral-100 ${key === value ? 'bg-neutral-900 text-white hover:bg-neutral-800' : 'text-neutral-700'}`}>
+                <Icon className="h-4 w-4" />
+              </button>
+            ))}
+          </div>
+          {list.length === 0 && <p className="py-3 text-center text-xs text-neutral-500">Tidak ketemu. Coba kata lain.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Single({ field, value, onChange, collections }: { field: Field; value: string; onChange: (v: string) => void; collections?: Collection[] }) {
   switch (field.type) {
     case 'collection':
@@ -100,6 +132,8 @@ function Single({ field, value, onChange, collections }: { field: Field; value: 
           {field.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       )
+    case 'icon':
+      return <IconPicker value={value} onChange={onChange} />
     case 'image':
       return <ImageInput value={value} onChange={onChange} />
     case 'datetime':

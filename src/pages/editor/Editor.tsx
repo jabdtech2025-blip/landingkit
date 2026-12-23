@@ -97,6 +97,8 @@ export default function Editor() {
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit')
   const [guestOpen, setGuestOpen] = useState(false)
   const [adding, setAdding] = useState(false)
+  /** posisi sisip dari tombol "+ Tambah bagian" di kanvas (null = otomatis sebelum footer) */
+  const [insertAt, setInsertAt] = useState<number | null>(null)
   const [drag, setDrag] = useState<{ from: number; at: number | null } | null>(null)
   const [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved')
   const [error, setError] = useState('')
@@ -194,12 +196,18 @@ export default function Editor() {
     const c = { ...makeBlock(src.type, src.props), style: structuredClone(src.style) }
     const n = [...blocks]; n.splice(i + 1, 0, c); setBlocks(n); select(c.id)
   }
-  const insert = (b: Block) => {
+  const insert = (b: Block, at: number | null = insertAt) => {
     const footerIdx = blocks.findIndex((x) => x.type === 'footer')
     const n = [...blocks]
     if (b.type === 'navbar') n.unshift(b)
-    else if (b.type !== 'footer' && footerIdx >= 0) n.splice(footerIdx, 0, b); else n.push(b)
-    setBlocks(n); select(b.id); setAdding(false)
+    else if (b.type === 'footer') n.push(b)
+    else if (at != null && at >= 0) {
+      // jangan sisipkan sebelum navigasi atau setelah footer
+      const navEnd = n[0]?.type === 'navbar' ? 1 : 0
+      n.splice(Math.min(Math.max(at, navEnd), footerIdx >= 0 ? footerIdx : n.length), 0, b)
+    }
+    else if (footerIdx >= 0) n.splice(footerIdx, 0, b); else n.push(b)
+    setBlocks(n); select(b.id); setAdding(false); setInsertAt(null)
   }
   const insertGlobal = (g: GlobalSection) => insert({ ...makeBlock(g.block.type, g.block.props), style: g.block.style, globalId: g.id })
 
@@ -353,6 +361,28 @@ export default function Editor() {
   )
 
   const localSel = selIdx >= 0 ? blocks[selIdx] : null
+  /** Toolbar melayang di blok terpilih (dibalik zoom kanvas agar ukurannya tetap) */
+  const canvasTools = (b: Block, i: number) => {
+    const btn = 'rounded-md p-1.5 hover:bg-white/15 disabled:opacity-30'
+    const local = blocks[i]
+    return (
+      <div style={{ zoom: 1 / fit }} className="flex items-center gap-0.5 rounded-lg bg-neutral-900/95 p-1 text-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <span className="max-w-[9rem] truncate px-2 text-xs font-semibold">{BLOCKS[b.type].name}</span>
+        <button type="button" className={btn} onClick={() => moveTo(i, i - 1)} disabled={i === 0} title="Naikkan (Alt+↑)"><ArrowUp className="h-4 w-4" /></button>
+        <button type="button" className={btn} onClick={() => moveTo(i, i + 1)} disabled={i === blocks.length - 1} title="Turunkan (Alt+↓)"><ArrowDown className="h-4 w-4" /></button>
+        <button type="button" className={btn} onClick={() => duplicate(i)} title="Gandakan (Ctrl+D)"><Copy className="h-4 w-4" /></button>
+        <button type="button" className={btn} onClick={() => toggleHide(b.id)} title={local?.hidden ? 'Tampilkan' : 'Sembunyikan'}>{local?.hidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+        <button type="button" className={btn} onClick={() => { setPropTab('style'); setTab('blocks') }} title="Atur gaya bagian"><Palette className="h-4 w-4" /></button>
+        <button type="button" className={`${btn} text-red-300`} onClick={() => remove(b.id)} title="Hapus (Delete)"><Trash2 className="h-4 w-4" /></button>
+      </div>
+    )
+  }
+  const canvasInserter = (at: number) => (
+    <button type="button" style={{ zoom: 1 / fit }} onClick={(e) => { e.stopPropagation(); setInsertAt(at); setAdding(true) }}
+      className="flex items-center gap-1 whitespace-nowrap rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold text-white shadow-lg ring-2 ring-white hover:bg-indigo-700" title="Sisipkan bagian baru di sini">
+      <Plus className="h-3.5 w-3.5" />Tambah bagian
+    </button>
+  )
   const propsPanel = sel && localSel ? (
     <div className="p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -373,8 +403,12 @@ export default function Editor() {
           <button onClick={() => detachGlobal(localSel)} className="mt-2 inline-flex items-center gap-1 font-semibold underline"><Link2Off className="h-3.5 w-3.5" />Lepas, jadikan lokal</button>
         </div>
       ) : (
-        <button onClick={() => makeGlobal(localSel)} className="btn-outline mb-4 w-full py-1.5 text-xs"><Link2 className="h-3.5 w-3.5" />Jadikan bagian global (pakai ulang)</button>
+        <button onClick={() => makeGlobal(localSel)} className="btn-outline mb-2 w-full py-1.5 text-xs"><Link2 className="h-3.5 w-3.5" />Jadikan bagian global (tersinkron di semua halaman)</button>
       )}
+      <button onClick={async () => {
+        try { await api.saveMySection(`${BLOCKS[sel.type].name} — ${title}`.slice(0, 80), sel); flash('Disimpan ke "Bagian saya" — pakai lewat Tambah bagian di halaman mana pun') }
+        catch (e) { flash((e as Error).message) }
+      }} className="btn-outline mb-4 w-full py-1.5 text-xs"><BookmarkPlus className="h-3.5 w-3.5" />Simpan ke Bagian saya (salinan bebas diubah)</button>
       <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-neutral-100 p-1">
         {([['content', 'Konten'], ['style', 'Gaya']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setPropTab(k)} className={`rounded-md py-1.5 text-sm font-semibold ${propTab === k ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500'}`}>{l}</button>
@@ -493,7 +527,7 @@ export default function Editor() {
               <div className="p-10 text-center text-sm text-red-700">Pratinjau gagal ditampilkan: {e.message}<br /><button onClick={retry} className="btn-outline mt-3">Coba lagi</button> <button onClick={h.undo} className="btn-outline mt-3">Urungkan perubahan terakhir</button></div>
             )}>
               <Renderer content={content} globals={globalBlocks} collections={collectionData} preview selectedId={selected}
-                onSelect={(bid) => { select(bid, true); setTab('blocks') }} onEdit={onInlineEdit} />
+                onSelect={(bid) => { select(bid, true); setTab('blocks') }} onEdit={onInlineEdit} tools={canvasTools} inserter={canvasInserter} />
             </ErrorBoundary>
           </div>
         </main>
@@ -513,7 +547,7 @@ export default function Editor() {
         </div>
       )}
       {adding && (
-        <SectionLibrary theme={content.theme} globals={globalList} onClose={() => setAdding(false)}
+        <SectionLibrary theme={content.theme} globals={globalList} onClose={() => { setAdding(false); setInsertAt(null) }}
           onAdd={(b) => insert(b)} onAddGlobal={(g) => insertGlobal(g)} />
       )}
       {issues && <PublishCheck issues={issues} onFix={fixIssue} onPublish={doPublish} onClose={() => setIssues(null)} />}

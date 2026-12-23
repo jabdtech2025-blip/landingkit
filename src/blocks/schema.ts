@@ -1,6 +1,6 @@
 import type { Block, BlockType, Item } from '../types'
 
-export type FieldType = 'text' | 'textarea' | 'image' | 'url' | 'select' | 'items' | 'datetime' | 'collection' | 'heading' | 'color'
+export type FieldType = 'text' | 'textarea' | 'image' | 'url' | 'select' | 'items' | 'datetime' | 'collection' | 'heading' | 'color' | 'icon'
 
 export interface Field {
   key: string
@@ -32,10 +32,6 @@ export function parseLinks(text: unknown): { label: string; link: string }[] {
     return i < 0 ? { label: l, link: '#' } : { label: l.slice(0, i).trim(), link: l.slice(i + 1).trim() || '#' }
   }).filter((x) => x.label)
 }
-
-const icons = [
-  'zap', 'shield', 'heart', 'star', 'rocket', 'clock', 'smile', 'check', 'globe', 'phone', 'gift', 'truck', 'award', 'users', 'trending',
-].map((v) => ({ value: v, label: v }))
 
 export const BLOCKS: Record<BlockType, BlockDef> = {
   navbar: {
@@ -140,7 +136,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
       { key: 'title', label: 'Judul', type: 'text' },
       { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
       { key: 'items', label: 'Daftar', type: 'items', itemLabel: 'Fitur', itemFields: [
-        { key: 'icon', label: 'Ikon', type: 'select', options: icons },
+        { key: 'icon', label: 'Ikon', type: 'icon' },
         { key: 'title', label: 'Judul', type: 'text' },
         { key: 'text', label: 'Deskripsi', type: 'textarea' },
       ] },
@@ -458,7 +454,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
       { key: 'title', label: 'Judul', type: 'text' },
       { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
       { key: 'items', label: 'Langkah', type: 'items', itemLabel: 'Langkah', itemFields: [
-        { key: 'icon', label: 'Ikon (dipakai bila penanda = ikon)', type: 'select', options: icons },
+        { key: 'icon', label: 'Ikon (dipakai bila penanda = ikon)', type: 'icon' },
         { key: 'title', label: 'Judul', type: 'text' },
         { key: 'text', label: 'Deskripsi', type: 'textarea' },
       ] },
@@ -471,6 +467,65 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
       { icon: 'rocket', title: 'Pengerjaan', text: 'Kami kerjakan sesuai kesepakatan.' },
       { icon: 'smile', title: 'Selesai', text: 'Anda terima hasil dan dukungan purnajual.' },
     ] },
+  },
+  compare: {
+    type: 'compare', name: 'Tabel perbandingan', description: 'Bandingkan paket, produk, atau Anda vs pilihan lain',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      H('Kolom'),
+      { key: 'col1', label: 'Nama kolom 1', type: 'text' },
+      { key: 'col2', label: 'Nama kolom 2', type: 'text' },
+      { key: 'col3', label: 'Nama kolom 3 (kosongkan bila 2 kolom)', type: 'text' },
+      { key: 'highlight', label: 'Kolom yang ditonjolkan', type: 'select', options: [{ value: '1', label: 'Kolom 1' }, { value: '2', label: 'Kolom 2' }, { value: '3', label: 'Kolom 3' }, { value: 'none', label: 'Tidak ada' }] },
+      { key: 'items', label: 'Baris', type: 'items', itemLabel: 'Baris', itemFields: [
+        { key: 'label', label: 'Yang dibandingkan', type: 'text' },
+        { key: 'v1', label: 'Isi kolom 1', type: 'text', hint: 'Tulis "ya" atau "tidak" untuk tanda ✓ / ✗, atau teks bebas' },
+        { key: 'v2', label: 'Isi kolom 2', type: 'text' },
+        { key: 'v3', label: 'Isi kolom 3', type: 'text' },
+      ] },
+      { key: 'note', label: 'Catatan kecil di bawah tabel', type: 'text' },
+    ],
+    defaults: { title: 'Kenapa memilih kami?', subtitle: 'Perbandingan jujur dengan pilihan lain.', col1: 'Kami', col2: 'Pilihan lain', col3: '', highlight: '1', items: [
+      { label: 'Bahan baku pilihan', v1: 'ya', v2: 'tidak', v3: '' },
+      { label: 'Gratis ongkir dalam kota', v1: 'ya', v2: 'tidak', v3: '' },
+      { label: 'Garansi', v1: '30 hari', v2: '7 hari', v3: '' },
+    ], note: '' },
+  },
+  tabs: {
+    type: 'tabs', name: 'Tab', description: 'Isi berlapis dalam tab: layanan, menu per kategori, jadwal per hari',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'items', label: 'Tab', type: 'items', itemLabel: 'Tab', itemFields: [
+        { key: 'label', label: 'Nama tab', type: 'text' },
+        { key: 'title', label: 'Judul isi', type: 'text' },
+        { key: 'text', label: 'Isi', type: 'textarea' },
+        { key: 'image', label: 'Gambar (opsional)', type: 'image' },
+        { key: 'cta', label: 'Teks tombol (opsional)', type: 'text' },
+        { key: 'link', label: 'Link tombol', type: 'url' },
+      ] },
+      { key: 'tabStyle', label: 'Gaya tab', type: 'select', options: [{ value: 'pills', label: 'Kapsul' }, { value: 'underline', label: 'Garis bawah' }] },
+    ],
+    defaults: { title: 'Layanan kami', subtitle: '', tabStyle: 'pills', items: [
+      { label: 'Harian', title: 'Paket harian', text: 'Jelaskan isi paket harian di sini.', image: '', cta: '', link: '' },
+      { label: 'Mingguan', title: 'Paket mingguan', text: 'Jelaskan isi paket mingguan di sini.', image: '', cta: '', link: '' },
+      { label: 'Bulanan', title: 'Paket bulanan', text: 'Jelaskan isi paket bulanan di sini.', image: '', cta: '', link: '' },
+    ] },
+  },
+  beforeafter: {
+    type: 'beforeafter', name: 'Sebelum–sesudah', description: 'Geser untuk membandingkan dua foto (renovasi, salon, servis)',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'before', label: 'Foto sebelum', type: 'image' },
+      { key: 'after', label: 'Foto sesudah', type: 'image' },
+      { key: 'beforeLabel', label: 'Label sebelum', type: 'text' },
+      { key: 'afterLabel', label: 'Label sesudah', type: 'text' },
+      { key: 'ratio', label: 'Rasio foto', type: 'select', options: [{ value: '16/9', label: 'Lebar 16:9' }, { value: '4/3', label: '4:3' }, { value: '1/1', label: 'Persegi' }, { value: '3/4', label: 'Potret 3:4' }] },
+      { key: 'caption', label: 'Keterangan', type: 'text' },
+    ],
+    defaults: { title: 'Hasil kerja kami', subtitle: 'Geser garis di tengah foto untuk membandingkan.', before: '', after: '', beforeLabel: 'Sebelum', afterLabel: 'Sesudah', ratio: '4/3', caption: '' },
   },
   logos: {
     type: 'logos', name: 'Logo klien', description: 'Barisan logo klien / media / mitra',
@@ -666,7 +721,7 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
   },
 }
 
-export const BLOCK_ORDER: BlockType[] = ['cover', 'music', 'navbar', 'hero', 'logos', 'features', 'steps', 'text', 'about', 'stats', 'team', 'products', 'collection', 'gallery', 'video', 'embed', 'countdown', 'pricing', 'testimonials', 'faq', 'cta', 'form', 'contact', 'eventinfo', 'gift', 'wishes', 'spacer', 'footer']
+export const BLOCK_ORDER: BlockType[] = ['cover', 'music', 'navbar', 'hero', 'logos', 'features', 'steps', 'text', 'about', 'stats', 'team', 'products', 'collection', 'gallery', 'video', 'embed', 'countdown', 'pricing', 'compare', 'tabs', 'beforeafter', 'testimonials', 'faq', 'cta', 'form', 'contact', 'eventinfo', 'gift', 'wishes', 'spacer', 'footer']
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
 

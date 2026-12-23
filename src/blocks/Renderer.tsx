@@ -1,8 +1,7 @@
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowRight, ArrowUp, Award, CalendarPlus, Check, ChevronDown, Clock, Copy, Gift, Globe, Heart, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Rocket,
-  Minus, Plus, Send, Shield, ShoppingBag, ShoppingCart, Smile, Star, TrendingUp, Truck, Users, X, Zap, type LucideIcon,
+  ArrowRight, ArrowUp, CalendarPlus, Check, ChevronDown, Clock, Copy, Globe, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Minus, Plus, Send, ShoppingBag, ShoppingCart, Star, X,
 } from 'lucide-react'
 import ErrorBoundary from '../components/ErrorBoundary'
 import { normalizeContent } from '../lib/content'
@@ -12,15 +11,13 @@ import { fieldKey, formFieldsOf, parseLinks } from './schema'
 import { Markdown, stripMarkdown } from '../lib/markdown'
 import { ensureFonts, fontStack, luminance, readableOn, resolvePalette } from '../lib/theme'
 import { useFormGuard } from '../lib/antispam'
+import { ICONS } from './icons'
 
-const ICONS: Record<string, LucideIcon> = {
-  zap: Zap, shield: Shield, heart: Heart, star: Star, rocket: Rocket, clock: Clock, smile: Smile, check: Check,
-  globe: Globe, phone: Phone, gift: Gift, truck: Truck, award: Award, users: Users, trending: TrendingUp,
-}
 
 export const ANCHORS: Partial<Record<Block['type'], string>> = {
   features: 'fitur', products: 'produk', collection: 'koleksi', gallery: 'galeri', contact: 'kontak', pricing: 'harga',
   faq: 'faq', form: 'form', about: 'tentang', testimonials: 'testimoni', steps: 'langkah', team: 'tim', logos: 'klien', embed: 'sematkan', eventinfo: 'acara', gift: 'kado', wishes: 'ucapan',
+  compare: 'perbandingan', tabs: 'info', beforeafter: 'hasil',
 }
 
 export interface Ctx {
@@ -1113,9 +1110,118 @@ function WishesBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }
   )
 }
 
+// ---------- tabel perbandingan, tab, sebelum–sesudah ----------
+function CompareCell({ v }: { v: string }) {
+  const t = v.trim().toLowerCase()
+  if (['ya', 'yes', 'ada', '✓', 'v'].includes(t)) return <Check className="mx-auto h-5 w-5 text-[var(--p)]" aria-label="ya" />
+  if (['tidak', 'no', 'tidak ada', '✗', 'x', '-'].includes(t)) return <X className="mx-auto h-5 w-5 opacity-35" aria-label="tidak" />
+  return <span>{v}</span>
+}
+
+function CompareBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const cols = [s(p.col1), s(p.col2), s(p.col3)].map((c, i) => ({ c, i })).filter((x) => x.c || x.i < 2)
+  const hl = Number(s(p.highlight) || '1') - 1
+  const rows = items(p.items)
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      <div className="mx-auto max-w-3xl overflow-x-auto">
+        <table className="w-full min-w-[28rem] border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr>
+              <th className="p-3" />
+              {cols.map(({ i }) => (
+                <th key={i} className={`p-3 text-center text-base font-bold ${i === hl ? 'rounded-t-[var(--r)] bg-[var(--p)] text-[var(--on-p)]' : ''}`}>
+                  <T ctx={ctx} b={b} path={`col${i + 1}`} as="span" />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, ri) => (
+              <tr key={ri}>
+                <td className="border-t border-[var(--border)] p-3 font-medium"><T ctx={ctx} b={b} path={`items.${ri}.label`} as="span" /></td>
+                {cols.map(({ i }) => (
+                  <td key={i} className={`border-t border-[var(--border)] p-3 text-center ${i === hl ? 'bg-[color-mix(in_srgb,var(--p)_8%,transparent)] font-semibold' : 'text-[var(--muted)]'} ${i === hl && ri === rows.length - 1 ? 'rounded-b-[var(--r)]' : ''}`}>
+                    {ctx.onEdit ? <T ctx={ctx} b={b} path={`items.${ri}.v${i + 1}`} as="span" /> : <CompareCell v={s(r[`v${i + 1}`])} />}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {s(p.note) && <p className="mt-3 text-center text-xs text-[var(--muted)]"><T ctx={ctx} b={b} path="note" as="span" /></p>}
+      </div>
+    </Section>
+  )
+}
+
+function TabsBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const list = items(p.items)
+  const [cur, setCur] = useState(0)
+  const i = Math.min(cur, Math.max(list.length - 1, 0))
+  const it = list[i]
+  const underline = s(p.tabStyle) === 'underline'
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      <div role="tablist" className={`mb-8 flex gap-2 overflow-x-auto [justify-content:var(--align)] ${underline ? 'border-b border-[var(--border)]' : ''}`}>
+        {list.map((t, k) => (
+          <button key={k} type="button" role="tab" aria-selected={k === i} onClick={() => setCur(k)}
+            className={underline
+              ? `-mb-px whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold ${k === i ? 'border-[var(--p)] text-[var(--fg)]' : 'border-transparent text-[var(--muted)]'}`
+              : `whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold ${k === i ? 'bg-[var(--p)] text-[var(--on-p)]' : 'bg-[var(--card)] text-[var(--muted)]'}`}>
+            {s(t.label) || `Tab ${k + 1}`}
+          </button>
+        ))}
+      </div>
+      {it && (
+        <div role="tabpanel" className={`grid items-center gap-8 ${s(it.image) ? '@3xl:grid-cols-2' : 'mx-auto max-w-2xl'}`}>
+          <div>
+            <T ctx={ctx} b={b} path={`items.${i}.title`} as="h3" className="lk-h3 block" />
+            <T ctx={ctx} b={b} path={`items.${i}.text`} as="p" multiline className="mt-3 block whitespace-pre-line text-[var(--muted)]" />
+            {s(it.cta) && <div className="mt-6"><Btn link={s(it.link)} ctx={ctx}>{s(it.cta)}</Btn></div>}
+          </div>
+          {s(it.image) && <Img src={s(it.image)} alt={s(it.title) || s(it.label)} className="aspect-[4/3] w-full rounded-[var(--r2)]" />}
+        </div>
+      )}
+    </Section>
+  )
+}
+
+function BeforeAfterBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const [pos, setPos] = useState(50)
+  const ratio = (s(p.ratio) || '4/3').replace('/', ' / ')
+  const before = s(p.before), after = s(p.after)
+  const ph = (label: string) => <div className="flex h-full w-full items-center justify-center bg-[var(--card)] text-sm text-[var(--muted)]">{label}: pilih foto di panel kanan</div>
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      <div className="relative mx-auto max-w-3xl select-none overflow-hidden rounded-[var(--r2)]" style={{ aspectRatio: ratio }}>
+        <div className="absolute inset-0">{after ? <Img src={after} alt={s(p.afterLabel) || 'Sesudah'} className="h-full w-full" /> : ph('Sesudah')}</div>
+        <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>{before ? <Img src={before} alt={s(p.beforeLabel) || 'Sebelum'} className="h-full w-full" /> : ph('Sebelum')}</div>
+        <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-white shadow-[0_0_8px_rgba(0,0,0,.4)]" style={{ left: `${pos}%` }}>
+          <span className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-neutral-900 shadow-lg">⇆</span>
+        </div>
+        {s(p.beforeLabel) && <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">{s(p.beforeLabel)}</span>}
+        {s(p.afterLabel) && <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">{s(p.afterLabel)}</span>}
+        <input type="range" min={0} max={100} value={pos} onChange={(e) => setPos(Number(e.target.value))} aria-label="Geser untuk membandingkan sebelum dan sesudah"
+          className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0" />
+      </div>
+      {s(p.caption) && <p className="mt-3 text-center text-sm text-[var(--muted)]"><T ctx={ctx} b={b} path="caption" as="span" /></p>}
+    </Section>
+  )
+}
+
 function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
   const p = b.props
   switch (b.type) {
+    case 'compare': return <CompareBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'tabs': return <TabsBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'beforeafter': return <BeforeAfterBlock b={b} ctx={ctx} anchor={anchor} />
     case 'navbar':
       return <Navbar b={b} ctx={ctx} />
     case 'hero':
@@ -1690,6 +1796,8 @@ function sectionStyle(st: BlockStyle | undefined, content: PageContent): { style
   if (st?.align === 'left') Object.assign(style, { '--align': 'left', '--mx': '0' })
   if (st?.divider === 'top' || st?.divider === 'both') cls += ' border-t border-[var(--border)]'
   if (st?.divider === 'bottom' || st?.divider === 'both') cls += ' border-b border-[var(--border)]'
+  if (st?.titleScaleMobile && st.titleScaleMobile !== 'auto') cls += ` lk-tsm-${st.titleScaleMobile}`
+  if (st?.alignMobile && st.alignMobile !== 'auto') cls += ` lk-am-${st.alignMobile}`
   if (st?.show === 'desktop') cls += ' hidden @3xl:block'
   if (st?.show === 'mobile') cls += ' @3xl:hidden'
   return { style: style as CSSProperties, cls }
@@ -1747,6 +1855,10 @@ interface Props {
   widgets?: boolean
   /** Tautan "Laporkan halaman" (halaman publik) */
   onReport?: () => void
+  /** Editor: toolbar melayang untuk blok terpilih (indeks = posisi di content.blocks) */
+  tools?: (b: Block, index: number) => ReactNode
+  /** Editor: tombol "+ Tambah bagian" di batas bawah blok; index = posisi sisip */
+  inserter?: (index: number) => ReactNode
 }
 
 // ---------- widget konversi ----------
@@ -1921,6 +2033,24 @@ function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
   )
 }
 
+/** Video latar bagian: hanya tautan https langsung ke berkas video */
+function bgVideoOf(st?: BlockStyle) {
+  const v = st?.bg === 'image' ? (st.bgVideo ?? '').trim() : ''
+  return /^https:\/\/\S+$/i.test(v) ? v : ''
+}
+function BgVideo({ src, poster, overlay }: { src: string; poster?: string; overlay?: string }) {
+  const o = Math.min(90, Math.max(0, Number(overlay ?? 55))) / 100
+  // hemat data: pengunjung dengan mode hemat data / koneksi lambat hanya melihat gambar latar
+  const save = typeof navigator !== 'undefined' && ((navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection?.saveData
+    || /2g/.test((navigator as Navigator & { connection?: { effectiveType?: string } }).connection?.effectiveType ?? ''))
+  return (
+    <>
+      {!save && <video className="absolute inset-0 -z-10 h-full w-full object-cover" src={src} poster={poster || undefined} autoPlay muted loop playsInline preload="metadata" aria-hidden />}
+      <div className="absolute inset-0 -z-10" style={{ background: save ? 'transparent' : `rgba(2,6,23,${o})` }} aria-hidden />
+    </>
+  )
+}
+
 /** Satu blok rusak tidak boleh membuat seluruh halaman putih */
 function BlockGuard({ b, editing, children }: { b: Block; editing: boolean; children: ReactNode }) {
   return (
@@ -1932,7 +2062,7 @@ function BlockGuard({ b, editing, children }: { b: Block; editing: boolean; chil
   )
 }
 
-export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes, variant, widgets: showWidgets = true, onReport }: Props) {
+export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes, variant, widgets: showWidgets = true, onReport, tools, inserter }: Props) {
   const content = useMemo(() => normalizeContent(rawContent), [rawContent])
   const cartOn = !!content.cart?.enabled && !filter
   const [cart, setCart] = useState<CartItem[]>([])
@@ -1951,7 +2081,7 @@ export default function Renderer({ content: rawContent, globals, collections, pr
   if (!onEdit) { const guest = getGuest(); blocks = blocks.map((x) => personalizeBlock(x, guest)) }
   const slotAt = slot ? Math.max(0, blocks.map((b) => b.type).lastIndexOf('navbar') + 1) : -1
 
-  const nodes = blocks.map((b) => {
+  const nodes = blocks.map((b, idx) => {
     if (b.hidden && !onSelect) return null
     let anchor = b.style?.anchor?.trim().replace(/[^a-z0-9-]/gi, '') || ANCHORS[b.type]
     if (anchor && used.has(anchor)) anchor = undefined
@@ -1959,19 +2089,25 @@ export default function Renderer({ content: rawContent, globals, collections, pr
     const { style, cls } = sectionStyle(b.style, content)
     const inner = <BlockGuard b={b} editing={!!onEdit}><Reveal anim={b.style?.anim ?? content.theme.anim} disabled={!!onSelect}>{renderBlock(b, ctx, anchor)}</Reveal></BlockGuard>
     const isNav = b.type === 'navbar' && b.props.sticky !== 'no'
-    const node = <div style={style} className={`${cls} ${isNav ? 'sticky top-0 z-40' : ''}`} data-lk-sticky={isNav || undefined}>{inner}</div>
+    const bgv = bgVideoOf(b.style)
+    const media = bgv ? <BgVideo src={bgv} poster={b.style?.bgImage} overlay={b.style?.overlay} /> : null
+    const node = <div style={style} className={`${cls} ${isNav ? 'sticky top-0 z-40' : ''} ${media ? 'relative isolate overflow-hidden' : ''}`} data-lk-sticky={isNav || undefined}>{media}{inner}</div>
     if (!onSelect) return <div key={b.id} className={isNav ? 'contents' : undefined}>{node}</div>
     const badges = [b.hidden && 'DISEMBUNYIKAN', b.globalId && 'GLOBAL', b.style?.show === 'desktop' && 'DESKTOP SAJA', b.style?.show === 'mobile' && 'HP SAJA'].filter(Boolean)
     return (
-      <div key={b.id} data-block-id={b.id} onClickCapture={() => onSelect(b.id)}
-        className={`relative cursor-pointer outline-offset-[-2px] ${b.hidden ? 'opacity-35' : ''} ${selectedId === b.id ? 'outline outline-2 outline-indigo-500' : 'hover:outline hover:outline-1 hover:outline-indigo-300'}`}>
+      <div key={b.id} data-block-id={b.id} onClickCapture={(e) => { if (!(e.target as HTMLElement).closest('[data-lk-tool]')) onSelect(b.id) }}
+        className={`group/blk relative cursor-pointer outline-offset-[-2px] ${b.hidden ? 'opacity-35' : ''} ${selectedId === b.id ? 'z-[1] outline outline-2 outline-indigo-500' : 'hover:outline hover:outline-1 hover:outline-indigo-300'}`}>
+        {selectedId === b.id && tools && <div data-lk-tool className="absolute right-2 top-2 z-[60]">{tools(b, idx)}</div>}
+        {inserter && b.type !== 'footer' && (
+          <div data-lk-tool className={`absolute bottom-0 left-1/2 z-[60] -translate-x-1/2 translate-y-1/2 transition-opacity ${selectedId === b.id ? 'opacity-100' : 'opacity-0 group-hover/blk:opacity-100'}`}>{inserter(idx + 1)}</div>
+        )}
         {badges.length > 0 && (
           <div className="pointer-events-none absolute left-2 top-2 z-50 flex gap-1">
             {badges.map((t) => <span key={String(t)} className={`rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${t === 'GLOBAL' ? 'bg-violet-600' : 'bg-slate-900'}`}>{t}</span>)}
           </div>
         )}
         {/* di editor, "hanya desktop/HP" tetap terlihat agar bisa diedit */}
-        <div style={style} className={cls.replace(/hidden @3xl:block|@3xl:hidden/g, '')}>{inner}</div>
+        <div style={style} className={`${cls.replace(/hidden @3xl:block|@3xl:hidden/g, '')} ${media ? 'relative isolate overflow-hidden' : ''}`}>{media}{inner}</div>
       </div>
     )
   })

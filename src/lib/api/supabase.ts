@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api, AiTask } from './types'
-import type { AbuseReport, PlatformSettings, TeamMember, UserTemplate, Workspace } from '../../types'
+import type { AbuseReport, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage, Wish } from '../../types'
 import { compressImage } from './util'
 import { PAYMENT_GATEWAY } from '../../config'
@@ -67,6 +67,17 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async listMyTemplates() { return must<UserTemplate[]>(await sb.from('user_templates').select('*').eq('owner_id', await ws()).order('created_at', { ascending: false })) },
     async saveMyTemplate(name, content) { return must<UserTemplate>(await sb.from('user_templates').insert({ owner_id: await ws(), name: name.slice(0, 80), content }).select().single()) },
     async deleteMyTemplate(id) { must(await sb.from('user_templates').delete().eq('id', id)) },
+    async listMySections() {
+      const r = await sb.from('user_sections').select('*').eq('owner_id', await ws()).order('created_at', { ascending: false })
+      if (r.error && /user_sections|schema cache|does not exist/i.test(r.error.message)) return [] // migrasi v9_02 belum dijalankan
+      return must<UserSection[]>(r)
+    },
+    async saveMySection(name, block) {
+      const r = await sb.from('user_sections').insert({ owner_id: await ws(), name: name.slice(0, 80), block: { ...block, globalId: undefined } }).select().single()
+      if (r.error && /user_sections|schema cache|does not exist/i.test(r.error.message)) throw new Error('Fitur "Bagian saya" belum aktif. Admin perlu menjalankan migrasi v9_02_editor.sql.')
+      return must<UserSection>(r)
+    },
+    async deleteMySection(id) { must(await sb.from('user_sections').delete().eq('id', id)) },
 
     async listWorkspaces() {
       const mine = await me()

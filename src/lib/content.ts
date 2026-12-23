@@ -37,6 +37,8 @@ const STYLE_ENUMS: Partial<Record<keyof BlockStyle, readonly string[]>> = {
   rounded: ['none', 'md', 'xl'],
   parallax: ['yes', 'no'],
   titleScale: ['auto', 'sm', 'md', 'lg', 'xl'],
+  titleScaleMobile: ['auto', 'sm', 'md', 'lg'],
+  alignMobile: ['auto', 'left', 'center'],
 }
 
 const HEX = /^#[0-9a-f]{3,8}$/i
@@ -77,7 +79,7 @@ export function normalizeTheme(raw: unknown): Theme {
 function normalizeStyle(raw: unknown): BlockStyle | undefined {
   if (!isObj(raw)) return undefined
   const st = pickEnums<BlockStyle>(raw, STYLE_ENUMS) as BlockStyle & Record<string, unknown>
-  for (const k of ['bgImage', 'overlay', 'bgColor', 'gradFrom', 'gradTo', 'gradAngle', 'anchor', 'textColor', 'headingColor', 'btnColor'] as const) {
+  for (const k of ['bgImage', 'bgVideo', 'overlay', 'bgColor', 'gradFrom', 'gradTo', 'gradAngle', 'anchor', 'textColor', 'headingColor', 'btnColor'] as const) {
     if (st[k] !== undefined && typeof st[k] !== 'string') delete st[k]
   }
   return st
@@ -124,6 +126,7 @@ export function normalizeContent(raw: unknown): PageContent {
     blocks,
   }
   if (out.customCss !== undefined && typeof out.customCss !== 'string') delete out.customCss
+  if (out.headCode !== undefined && typeof out.headCode !== 'string') delete out.headCode
   return out
 }
 

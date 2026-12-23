@@ -108,7 +108,32 @@ function PreviewBar() {
   )
 }
 
-export function PublicView({ data: raw, base }: { data: PP; base: string }) {
+/**
+ * Pasang kode <head> pemilik halaman (meta verifikasi, live chat). Hanya dipanggil di domain sendiri yang
+ * terverifikasi — origin terpisah dari aplikasi LandingKit, sehingga skrip tidak bisa menyentuh sesi pengguna.
+ */
+function installHeadCode(html: string): () => void {
+  const added: Element[] = []
+  try {
+    const doc = new DOMParser().parseFromString(`<head>${html}</head>`, 'text/html')
+    for (const el of Array.from(doc.head.children)) {
+      const tag = el.tagName.toLowerCase()
+      if (!['meta', 'link', 'script', 'noscript', 'style'].includes(tag)) continue
+      // skrip hasil DOMParser tidak dijalankan browser: buat ulang elemennya
+      const node = tag === 'script' ? document.createElement('script') : el.cloneNode(true) as Element
+      if (tag === 'script') {
+        for (const a of Array.from(el.attributes)) node.setAttribute(a.name, a.value)
+        node.textContent = el.textContent
+      }
+      node.setAttribute('data-lk-head', '')
+      document.head.appendChild(node)
+      added.push(node)
+    }
+  } catch { /* kode rusak diabaikan */ }
+  return () => added.forEach((n) => n.remove())
+}
+
+export function PublicView({ data: raw, base, allowHeadCode = false }: { data: PP; base: string; allowHeadCode?: boolean }) {
   const data = useMemo(() => ({ ...raw, page: { ...raw.page, content: normalizeContent(raw.page.content) } }), [raw])
   const { page } = data
   const variant = useVariant(page.id, !!page.content.abtest?.enabled && !data.preview)
@@ -120,6 +145,8 @@ export function PublicView({ data: raw, base }: { data: PP; base: string }) {
     api.listPublicWishes(page.id).then(setWishes).catch(() => {})
   }, [hasWishes, page.id, data.preview])
   const source = useMemo(() => trafficSource(), [])
+  const headCode = allowHeadCode && !data.preview ? page.content.headCode?.trim() ?? '' : ''
+  useEffect(() => (headCode ? installHeadCode(headCode) : undefined), [headCode])
   useEffect(() => {
     const seo = page.content.seo
     applySeo(seo.title || page.title, seo.description, seo.ogImage, { favicon: seo.favicon, noindex: seo.noindex || data.preview })
@@ -191,7 +218,7 @@ export default function PublicPage({ slug: forcedSlug, domain }: { slug?: string
 
   if (data === undefined) return <Loading />
   if (data === null) return <NotFound />
-  return <PublicView data={data} base={siteBase(data.page.slug, onHost)} />
+  return <PublicView data={data} base={siteBase(data.page.slug, onHost)} allowHeadCode={!!domain} />
 }
 
 /** Halaman detail entri koleksi (artikel, produk, dll.) */

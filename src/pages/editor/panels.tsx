@@ -63,6 +63,11 @@ export function StyleEditor({ style, onChange, primary, clipboard, onCopy, onPas
         <div className="space-y-3 rounded-lg border border-neutral-200 p-3">
           <div><label className="label">Gambar latar</label><ImageInput value={style.bgImage ?? ''} onChange={(v) => set({ bgImage: v })} /></div>
           <div>
+            <label className="label">Video latar (opsional)</label>
+            <input className="input" placeholder="https://…/video.mp4" value={style.bgVideo ?? ''} onChange={(e) => set({ bgVideo: e.target.value.trim() || undefined })} />
+            <p className="mt-1 text-xs text-neutral-500">Tautan langsung berkas .mp4/.webm (bukan YouTube), idealnya di bawah 5 MB. Diputar tanpa suara dan berulang; gambar latar tampil selama video dimuat dan di HP yang menghemat data.</p>
+          </div>
+          <div>
             <label className="label">Gelapkan gambar: {style.overlay ?? '55'}%</label>
             <input type="range" min={0} max={90} step={5} value={Number(style.overlay ?? 55)} onChange={(e) => set({ overlay: e.target.value })} className="w-full accent-neutral-900" />
           </div>
@@ -77,7 +82,6 @@ export function StyleEditor({ style, onChange, primary, clipboard, onCopy, onPas
         <div><label className="label">Warna tombol</label><ColorInput value={style.btnColor ?? ''} placeholder={primary} onChange={(v) => set({ btnColor: v })} onReset={() => set({ btnColor: undefined })} /></div>
       </div>
       <div><label className="label">Jarak atas-bawah (desktop)</label><Seg value={style.padding ?? 'md'} options={[['none', '0'], ['sm', 'S'], ['md', 'M'], ['lg', 'L'], ['xl', 'XL']]} onChange={(v) => set({ padding: v })} /></div>
-      <div><label className="label">Jarak atas-bawah (HP)</label><Seg value={style.paddingMobile ?? 'auto'} options={[['auto', 'Ikuti'], ['none', '0'], ['sm', 'S'], ['md', 'M'], ['lg', 'L']]} onChange={(v) => set({ paddingMobile: v === 'auto' ? undefined : v })} /></div>
       <div><label className="label">Lebar konten</label><Seg value={style.width ?? 'auto'} options={[['auto', 'Tema'], ['narrow', 'Sempit'], ['normal', 'Normal'], ['wide', 'Lebar'], ['full', 'Penuh']]} onChange={(v) => set({ width: v })} /></div>
       <div><label className="label">Perataan judul</label><Seg value={style.align ?? 'auto'} options={[['auto', 'Tengah'], ['left', 'Kiri']]} onChange={(v) => set({ align: v })} /></div>
       <div><label className="label">Tinggi minimum bagian</label><Seg value={style.minH ?? 'auto'} options={[['auto', 'Isi'], ['sm', '40%'], ['md', '60%'], ['lg', '80%'], ['screen', 'Layar']]} onChange={(v) => set({ minH: v })} /></div>
@@ -85,7 +89,14 @@ export function StyleEditor({ style, onChange, primary, clipboard, onCopy, onPas
       {bg === 'image' && <div><label className="label">Gambar latar tetap saat scroll (parallax)</label><Seg value={style.parallax ?? 'no'} options={[['no', 'Tidak'], ['yes', 'Ya']]} onChange={(v) => set({ parallax: v })} /></div>}
       <div><label className="label">Garis pemisah</label><Seg value={style.divider ?? 'none'} options={[['none', 'Tidak'], ['top', 'Atas'], ['bottom', 'Bawah'], ['both', 'Dua']]} onChange={(v) => set({ divider: v })} /></div>
       <div><label className="label">Animasi saat muncul</label><Seg value={style.anim ?? 'theme'} options={[['theme', 'Tema'], ['none', 'Tidak'], ['fade', 'Pudar'], ['up', 'Naik'], ['zoom', 'Zoom']]} onChange={(v) => set({ anim: v === 'theme' ? undefined : (v as BlockStyle['anim']) })} /></div>
-      <div><label className="label">Tampil di</label><Seg value={style.show ?? 'all'} options={[['all', 'Semua'], ['desktop', 'Desktop'], ['mobile', 'HP']]} onChange={(v) => set({ show: v })} /></div>
+      <div className="space-y-3 rounded-lg border border-neutral-200 p-3">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Khusus tampilan HP</div>
+        <div><label className="label">Ukuran judul di HP</label><Seg value={style.titleScaleMobile ?? 'auto'} options={[['auto', 'Ikuti'], ['sm', 'Kecil'], ['md', 'Sedang'], ['lg', 'Besar']]} onChange={(v) => set({ titleScaleMobile: v === 'auto' ? undefined : (v as BlockStyle['titleScaleMobile']) })} /></div>
+        <div><label className="label">Perataan di HP</label><Seg value={style.alignMobile ?? 'auto'} options={[['auto', 'Ikuti'], ['left', 'Kiri'], ['center', 'Tengah']]} onChange={(v) => set({ alignMobile: v === 'auto' ? undefined : (v as BlockStyle['alignMobile']) })} /></div>
+        <div><label className="label">Jarak atas-bawah di HP</label><Seg value={style.paddingMobile ?? 'auto'} options={[['auto', 'Ikuti'], ['none', '0'], ['sm', 'S'], ['md', 'M'], ['lg', 'L']]} onChange={(v) => set({ paddingMobile: v === 'auto' ? undefined : v })} /></div>
+        <div><label className="label">Tampil di</label><Seg value={style.show ?? 'all'} options={[['all', 'Semua'], ['desktop', 'Desktop saja'], ['mobile', 'HP saja']]} onChange={(v) => set({ show: v })} /></div>
+        <p className="text-xs text-neutral-500">Lihat hasilnya dengan tombol HP di bagian atas editor.</p>
+      </div>
       <div>
         <label className="label">Anchor / ID bagian</label>
         <input className="input" placeholder="mis. promo" value={style.anchor ?? ''} onChange={(e) => set({ anchor: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} />
@@ -181,6 +192,20 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
             <p className="mt-1 text-xs text-neutral-500">Diterapkan di halaman terbit & pratinjau. Gunakan ID bagian (tab Gaya → Anchor) sebagai selektor.</p>
           </>
         ) : <Locked text="CSS kustom tersedia di paket Pro." />}
+      </div>
+      <div>
+        <label className="label">Kode tambahan di &lt;head&gt;</label>
+        {plan.custom_domain ? (
+          <>
+            <textarea className="input font-mono text-xs" rows={5} spellCheck={false}
+              placeholder={'<meta name="google-site-verification" content="…">\n<script src="https://embed.tawk.to/…" async></script>'}
+              value={content.headCode ?? ''} onChange={(e) => setContent({ ...content, headCode: e.target.value.slice(0, 10000) })} />
+            <p className="mt-1 text-xs text-neutral-500">
+              Untuk tag verifikasi (Google Search Console, Facebook), live chat (Tawk.to, Crisp), atau pelacak lain. Hanya tag &lt;meta&gt;, &lt;link&gt;, &lt;script&gt;, &lt;noscript&gt;, dan &lt;style&gt; yang dipakai.
+              <b> Demi keamanan, kode ini hanya berjalan saat halaman dibuka lewat domain sendiri yang sudah terverifikasi</b>, tidak di alamat LandingKit maupun pratinjau.
+            </p>
+          </>
+        ) : <Locked text="Kode tambahan tersedia di paket Pro (bersama domain sendiri)." />}
       </div>
     </div>
   )

@@ -44,6 +44,18 @@ export const SECTION_PRESETS: SectionPreset[] = [
   // ---------- HARGA ----------
   { id: 'pricing-default', type: 'pricing', name: 'Paket harga', make: mk('pricing', {}) },
   { id: 'pricing-muted', type: 'pricing', name: 'Paket harga — latar lembut', make: mk('pricing', {}, { bg: 'muted' }) },
+  // ---------- PERBANDINGAN, TAB, SEBELUM–SESUDAH ----------
+  { id: 'compare-us', type: 'compare', name: 'Perbandingan — kami vs lainnya', make: mk('compare', {}) },
+  { id: 'compare-plans', type: 'compare', name: 'Perbandingan — 3 paket', make: mk('compare', { title: 'Bandingkan paket', subtitle: 'Pilih yang paling sesuai kebutuhan Anda.', col1: 'Hemat', col2: 'Populer', col3: 'Lengkap', highlight: '2', items: [
+    { label: 'Jumlah porsi', v1: '10', v2: '25', v3: '50' }, { label: 'Gratis ongkir', v1: 'tidak', v2: 'ya', v3: 'ya' }, { label: 'Kemasan premium', v1: 'tidak', v2: 'tidak', v3: 'ya' },
+  ] }, { bg: 'muted' }) },
+  { id: 'tabs-pills', type: 'tabs', name: 'Tab — kapsul dengan gambar', make: mk('tabs', { items: [
+    { label: 'Pagi', title: 'Menu sarapan', text: 'Ceritakan menu andalan pagi hari.', image: stockOf('Makanan', 0), cta: 'Pesan', link: 'wa' },
+    { label: 'Siang', title: 'Menu makan siang', text: 'Ceritakan menu andalan siang hari.', image: stockOf('Makanan', 1), cta: 'Pesan', link: 'wa' },
+    { label: 'Malam', title: 'Menu makan malam', text: 'Ceritakan menu andalan malam hari.', image: stockOf('Makanan', 2), cta: 'Pesan', link: 'wa' },
+  ] }) },
+  { id: 'tabs-underline', type: 'tabs', name: 'Tab — garis bawah, tanpa gambar', make: mk('tabs', { tabStyle: 'underline' }, { bg: 'muted' }) },
+  { id: 'beforeafter-default', type: 'beforeafter', name: 'Sebelum–sesudah', make: mk('beforeafter', { before: stockOf('Properti & interior', 0), after: stockOf('Properti & interior', 1) }) },
   // ---------- CTA ----------
   { id: 'cta-primary', type: 'cta', name: 'Ajakan — warna utama', make: mk('cta', { tone: 'primary' }) },
   { id: 'cta-dark', type: 'cta', name: 'Ajakan — gelap, tinggi', make: mk('cta', { tone: 'dark', size: 'lg' }) },
