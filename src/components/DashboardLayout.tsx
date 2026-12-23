@@ -1,7 +1,7 @@
 import { LangSwitch } from '../i18n/AppTranslator'
 import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { BarChart3, CreditCard, Database, FileText, Heart, Images, Inbox, LogOut, Megaphone, ShieldCheck, UserCog, Users } from 'lucide-react'
+import { LifeBuoy, BarChart3, CreditCard, Database, FileText, Heart, Images, Inbox, LogOut, Megaphone, ShieldCheck, UserCog, Users } from 'lucide-react'
 import type { Workspace } from '../types'
 import ErrorBoundary from './ErrorBoundary'
 import { useAuth } from '../lib/auth'
@@ -69,6 +69,7 @@ export default function DashboardLayout() {
             <div className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Akun</div>
             <NavLink to="/dashboard/paket" className={link}><CreditCard className="h-4 w-4" />Paket & tagihan</NavLink>
             <NavLink to="/dashboard/akun" className={link}><UserCog className="h-4 w-4" />Merek, notifikasi & tim</NavLink>
+            <NavLink to="/bantuan" className={link}><LifeBuoy className="h-4 w-4" />Pusat bantuan</NavLink>
             {profile.is_admin && <NavLink to="/admin" className={link}><ShieldCheck className="h-4 w-4" />Superadmin</NavLink>}
           </nav>
           {spaces.length > 1 && (

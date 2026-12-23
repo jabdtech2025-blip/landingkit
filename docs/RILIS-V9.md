@@ -12,6 +12,7 @@ sampai kuncinya dipasang, jadi aplikasi tetap aman walau langkah pemasangan belu
 | 5 · Foto & media | Cloudflare R2, WebP, pencarian Unsplash lewat server, 494 foto kurasi | `supabase/migrations/v9_04_media.sql` |
 | 6 · Situs & SEO | Subhalaman, halaman blog, sitemap/robots, TikTok Pixel, GTM, event belanja | `supabase/migrations/v9_05_situs.sql` |
 | 7 · Bahasa Inggris | Antarmuka English, bahasa per halaman publik, 3 template English | — (tanpa SQL) |
+| 8 · Bisnis | Invoice & kuitansi, ringkasan admin, langkah awal, pusat bantuan | `supabase/migrations/v9_06_bisnis.sql` |
 
 Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` dst. Semua aman dijalankan ulang.
 
@@ -285,3 +286,41 @@ utama tetap bekerja.
 ### Diuji
 - `npm run test:ui`: +10 uji (ganti ke English dan kembali, judul & menu dasbor, kategori & template English, tab
   editor, isi kanvas tidak diterjemahkan, halaman publik `lang="en"`, tombol keranjang & halaman blog berbahasa Inggris).
+
+---
+
+## Tahap 8 · Bisnis
+
+### Yang berubah
+- **Invoice & kuitansi langganan.** Paket & tagihan → Riwayat tagihan → **Invoice** (belum dibayar) atau **Kuitansi**
+  (lunas, nomor `KW-…`). Halaman `/tagihan/NOMOR` siap cetak / simpan PDF: identitas penagih, pelanggan (nama usaha &
+  alamat dari identitas merek), paket & periode, potongan voucher, kode unik, total, metode & tanggal bayar. Admin bisa
+  membuka dokumen pelanggan mana pun dari tab Tagihan. *Faktur pajak belum diterbitkan* (ditunda sesuai keputusan).
+- **Identitas penagih.** Superadmin → Pengaturan → *Identitas di invoice & kuitansi*: nama usaha/PT, alamat, email,
+  telepon, NPWP, catatan kaki dokumen.
+- **Dasbor admin: tab Ringkasan** (tab pertama): MRR perkiraan, pendapatan bulan ini vs bulan lalu, pelanggan berbayar &
+  konversi, masa coba aktif, pengguna baru 7/30 hari, halaman terbit, kunjungan & leads 30 hari, berhenti berlangganan
+  30 hari, grafik pendapatan 12 bulan & pendaftar 12 minggu, sebaran paket aktif, dan pintasan ke tagihan menunggu /
+  laporan penyalahgunaan terbuka.
+- **Langkah awal (onboarding)** di dasbor pengguna: 6 langkah (buat halaman → identitas merek → SEO & WhatsApp → terbitkan
+  → kunjungan pertama → lead pertama) dengan progres dan tombol aksi untuk langkah berikutnya. Hilang sendiri setelah
+  selesai, atau bisa disembunyikan.
+- **Pusat bantuan** `/bantuan` (terbuka tanpa login): 18 artikel dalam 6 kategori, pencarian, artikel terkait, tombol
+  WhatsApp tim. Tautan di menu kiri dasbor dan kaki beranda. Artikel ada di `src/help.ts`.
+
+### Pemasangan
+1. Jalankan `supabase/migrations/v9_06_bisnis.sql`.
+2. Superadmin → Pengaturan → isi *Identitas di invoice & kuitansi*.
+
+Sebelum SQL dijalankan: invoice/kuitansi tetap bisa dicetak (penagih tampil sebagai "LandingKit"), tab Ringkasan
+menampilkan pesan untuk menjalankan migrasi.
+
+### Catatan
+- MRR = jumlah tagihan lunas yang masih berjalan dibagi jumlah bulannya — perkiraan, bukan laporan akuntansi.
+- Artikel bantuan saat ini berbahasa Indonesia.
+
+### Diuji
+- `npm run test:sql`: +5 uji (ringkasan khusus admin, isi ringkasan, MRR & pendapatan, identitas penagih tersimpan tanpa
+  mengubah pengaturan lain, hanya admin yang boleh mengubah).
+- `npm run test:ui`: +9 uji (langkah awal & menyembunyikan, tautan invoice, invoice belum dibayar + kode unik, kuitansi
+  lunas, pencarian pusat bantuan, ringkasan admin, simpan identitas penagih).

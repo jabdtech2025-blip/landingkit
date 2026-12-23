@@ -340,8 +340,45 @@ with sync_playwright() as p:
     pub.evaluate("""() => { const k = 'landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k)); const p = db.pages.find(x => x.title === 'Kedai Uji Maraton');
       delete p.published_content.lang; localStorage.setItem(k, JSON.stringify(db)) }""")
 
+    print('[Bisnis: langkah awal, invoice & kuitansi, bantuan, ringkasan admin (v9 tahap 8)]')
+    page.goto(f'{BASE}/dashboard'); page.wait_for_timeout(1200)
+    ob = page.locator('[aria-label="Langkah awal"]')
+    ok(ob.count() == 1 and page.get_by_text(re.compile(r'\d dari 6 selesai')).count() == 1, 'kartu langkah awal tampil dengan progres')
+    page.get_by_role('button', name='Sembunyikan langkah awal').click(); page.wait_for_timeout(300)
+    page.reload(); page.wait_for_timeout(1200)
+    ok(page.locator('[aria-label="Langkah awal"]').count() == 0, 'langkah awal bisa disembunyikan')
+    num = page.evaluate("""() => { const k = 'landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k));
+      const t = new Date().toISOString(); const n = 'INV-UJI-0001';
+      db.invoices.push({ id: crypto.randomUUID(), number: n, user_id: db.session, email: 'rina@tokokue.id', plan: 'pro', months: 1, amount: 49123, subtotal: 49000, discount: 0, status: 'unpaid', gateway: 'manual', created_at: t, paid_at: null });
+      localStorage.setItem(k, JSON.stringify(db)); return n }""")
+    page.goto(f'{BASE}/dashboard/paket'); page.wait_for_timeout(1200)
+    ok(page.get_by_role('link', name='Invoice').count() >= 1, 'riwayat tagihan punya tautan invoice')
+    page.goto(f'{BASE}/tagihan/{num}'); page.wait_for_timeout(1200)
+    ok(page.get_by_text('INVOICE', exact=True).count() == 1 and page.get_by_text('BELUM DIBAYAR').count() == 1, 'invoice belum dibayar')
+    ok(page.get_by_text('Kode unik pembayaran').count() == 1 and page.get_by_text('Rp49.123').count() >= 1, 'rincian kode unik & total')
+    page.evaluate("""() => { const k = 'landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k)); const i = db.invoices.find(x => x.number === 'INV-UJI-0001');
+      i.status = 'paid'; i.paid_at = new Date().toISOString(); localStorage.setItem(k, JSON.stringify(db)) }""")
+    page.reload(); page.wait_for_timeout(1200)
+    ok(page.get_by_text('KUITANSI', exact=True).count() == 1 and page.get_by_text('KW-INV-UJI-0001').count() == 1 and page.get_by_text('LUNAS').count() == 1, 'kuitansi lunas')
+    page.screenshot(path=f'{OUT}/12-kuitansi.png')
+    page.goto(f'{BASE}/bantuan'); page.wait_for_timeout(1000)
+    page.get_by_label('Cari bantuan').fill('domain'); page.wait_for_timeout(300)
+    page.get_by_role('link', name=re.compile('domain sendiri', re.I)).first.click(); page.wait_for_timeout(800)
+    ok(page.get_by_role('heading', name=re.compile('domain sendiri', re.I)).count() == 1 and page.get_by_text('cname.vercel-dns.com').count() >= 1, 'pusat bantuan: cari & buka artikel')
+    adm_ctx = br.new_context(viewport={'width': 1440, 'height': 900})
+    adm = adm_ctx.new_page(); adm.on('pageerror', lambda e: errors.append('ADMIN: ' + str(e)))
+    adm.goto(f'{BASE}/masuk'); adm.fill('input[type=email]', 'demo@landingkit.id'); adm.fill('input[type=password]', 'demo123')
+    adm.get_by_role('button', name=re.compile('Masuk')).last.click(); adm.wait_for_timeout(1500)
+    adm.goto(f'{BASE}/admin'); adm.wait_for_timeout(1500)
+    ok(adm.get_by_text('MRR (perkiraan)').count() == 1 and adm.get_by_text('Pendapatan 12 bulan').count() == 1, 'ringkasan admin tampil sebagai tab pertama')
+    adm.get_by_role('button', name='Pengaturan').click(); adm.wait_for_timeout(500)
+    adm.get_by_placeholder('PT LandingKit Digital Indonesia').fill('PT Uji Tagihan'); adm.get_by_role('button', name='Simpan identitas').click(); adm.wait_for_timeout(500)
+    ok(adm.get_by_text('Tersimpan.').count() == 1, 'identitas penagih tersimpan')
+    adm_ctx.close()
+
     print('[Data rusak tidak bikin layar putih]')
     pid = pid0
+    page.goto(f'{BASE}/editor/{pid}'); page.wait_for_timeout(1000)
     page.evaluate("""(pid) => { const k='landingkit-demo-v5'; const db = JSON.parse(localStorage.getItem(k)); const p = db.pages.find(x => x.id === pid);
       p.content.theme.spacing = 'relaxed'; p.content.theme.radius = 'gede'; p.content.blocks.push({ id: 'x', type: 'blok-aneh', props: {} }); p.content.blocks.push({ id: p.content.blocks[1].id, type: 'cta', props: { title: 123 } });
       localStorage.setItem(k, JSON.stringify(db)) }""", pid)

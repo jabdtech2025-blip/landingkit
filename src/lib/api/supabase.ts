@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api, AiTask } from './types'
-import type { AbuseReport, PageComment, PublicCollection, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
+import type { AbuseReport, AdminOverview, PageComment, PublicCollection, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage, Wish } from '../../types'
 import { compressImage, imageExt } from './util'
 import { subpageSlug } from '../site'
@@ -328,6 +328,14 @@ export function supabaseApi(sb: SupabaseClient): Api {
       return must<Invoice>(await sb.rpc('create_invoice', { p_plan, p_months, p_gateway, p_voucher: voucher?.trim() || null }))
     },
     async checkVoucher(p_code, p_plan, p_months) { return must<VoucherQuote>(await sb.rpc('check_voucher', { p_code, p_plan, p_months })) },
+    async getInvoice(number) {
+      return must<Invoice | null>(await sb.from('invoices').select('*').eq('number', number).maybeSingle())
+    },
+    async adminOverview() {
+      const r = await sb.rpc('admin_overview')
+      if (r.error && /admin_overview/.test(r.error.message)) return null
+      return must<AdminOverview>(r)
+    },
     async listMyInvoices() {
       return must<Invoice[]>(await sb.from('invoices').select('*').eq('user_id', await me()).order('created_at', { ascending: false }))
     },

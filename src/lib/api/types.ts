@@ -1,5 +1,5 @@
 import type { StockResult } from '../stock'
-import type { PublicCollection,
+import type { AdminOverview, PublicCollection,
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
   AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage, Wish,
   AbuseReport, PageComment, TeamMember, UserSection, UserTemplate, Workspace,
@@ -130,6 +130,9 @@ export interface Api {
   createInvoice(plan: PlanId, months: 1 | 12, gateway?: 'manual' | 'midtrans', voucher?: string): Promise<Invoice>
   checkVoucher(code: string, plan: PlanId, months: 1 | 12): Promise<VoucherQuote>
   listMyInvoices(): Promise<Invoice[]>
+  /** Invoice/kuitansi untuk dicetak (milik sendiri; admin: semua) */
+  getInvoice(number: string): Promise<Invoice | null>
+  adminOverview(): Promise<AdminOverview | null>
   cancelInvoice(id: string): Promise<void>
   /** Buat transaksi payment gateway, kembalikan URL halaman bayar */
   startGatewayPayment(plan: PlanId, months: 1 | 12, voucher?: string): Promise<{ redirect_url?: string; number: string; paid?: boolean }>

@@ -33,6 +33,11 @@ export const APP_PATTERNS: Pattern[] = [
   [/^Alamat "\/(.+)" tidak tersedia\.$/, (_, a) => `The address "/${a}" is not available.`],
   [/^Alamat \/(.+) tidak tersedia\.$/, (_, a) => `The address /${a} is not available.`],
   [/^Paket (.+)$/, (_, a) => `${plan(a)} plan`],
+  [/^(\d+) dari (\d+) selesai · $/, (_, a, b) => `${a} of ${b} done · `],
+  [/^Tanggal: (.+)$/, (_, a) => `Date: ${a}`],
+  [/^Dibayar (.+)$/, (_, a) => `Paid ${a}`],
+  [/^Periode (.+)$/, (_, a) => `Period ${a.replace(' bulan', ' month(s)').replace(' hari (sekali bayar)', ' days (one-time)')}`],
+  [/^Langganan (.+) — paket (.+)$/, (_, a, b) => `${a} subscription — ${plan(b)} plan`],
   [/^Coba paket (.+) gratis (\d+) hari$/, (_, a, b) => `Try the ${plan(a)} plan free for ${b} days`],
   [/^(.+) \(pengguna gratis\)$/, (_, a) => `${a} (free user)`],
 ]

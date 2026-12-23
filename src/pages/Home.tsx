@@ -561,7 +561,7 @@ export default function Home() {
             <ul className="space-y-2 text-sm text-neutral-400">
               <li>{STUDIO_NAME}</li>
               <li><a href={`https://wa.me/${ADMIN_WA}`} target="_blank" rel="noreferrer" className="hover:text-white">Hubungi kami</a></li>
-              <li><a href="#faq" onClick={(e) => go(e, '#faq')} className="hover:text-white">Bantuan</a></li>
+              <li><Link to="/bantuan" className="hover:text-white">Pusat bantuan</Link></li>
             </ul>
           </div>
           <div>

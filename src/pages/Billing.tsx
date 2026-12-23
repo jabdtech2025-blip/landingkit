@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Check, CheckCircle2, Copy, CreditCard, ExternalLink, Landmark, Loader2, QrCode, ShieldCheck, Ticket, Wallet, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -266,6 +266,7 @@ export default function Billing() {
                 <div className="flex items-center gap-3">
                   <span className="tabular-nums">{rupiah(i.amount)}</span>
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS[i.status][1]}`}>{STATUS[i.status][0]}</span>
+                  {i.status !== 'cancelled' && <Link to={`/tagihan/${i.number}`} className="text-xs font-semibold text-indigo-600 hover:underline">{i.status === 'paid' ? 'Kuitansi' : 'Invoice'}</Link>}
                 </div>
               </div>
             ))}

@@ -471,6 +471,23 @@ export interface PlatformSettings {
   trial_plan?: string
   /** formulir publik hanya diterima lewat verifikasi Cloudflare Turnstile */
   turnstile_required?: boolean
+  /** identitas penagih di invoice & kuitansi (v9) */
+  billing_name?: string
+  billing_address?: string
+  billing_email?: string
+  billing_phone?: string
+  billing_tax_id?: string
+  billing_note?: string
+}
+
+/** Ringkasan bisnis untuk dasbor admin (v9) */
+export interface AdminOverview {
+  users_total: number; users_new_30d: number; users_new_7d: number; paying: number; trials: number
+  by_plan: { plan: string; n: number }[]
+  revenue_this_month: number; revenue_last_month: number; mrr: number
+  revenue_12m: { month: string; amount: number }[]; signups_12w: { week: string; n: number }[]
+  invoices_unpaid: number; invoices_unpaid_amount: number; pages_total: number; pages_published: number
+  leads_30d: number; views_30d: number; reports_open: number; churn_30d: number
 }
 
 export interface GlobalSection {

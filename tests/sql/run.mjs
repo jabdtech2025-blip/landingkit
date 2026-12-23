@@ -285,5 +285,16 @@ ok(!(await as(null, () => q(`select public.platform_sitemap() r`)))[0].r.some((x
 await db.exec(`update public.pages set published_content = published_content - 'seo' where id = '${page.id}'`)
 ok((await as(null, () => q(`select public.platform_sitemap() r`)))[0].r.some((x) => x.slug === 'kopi-enak'), 'sitemap utama memuat halaman publik')
 
+
+console.log('\n[Tahap 8 · bisnis]')
+ok(!!(await err(as(A, () => q(`select public.admin_overview()`)))), 'ringkasan bisnis khusus admin')
+const ov = (await as(ADM, () => q(`select public.admin_overview() r`)))[0].r
+ok(ov.users_total >= 3 && ov.revenue_12m.length === 12 && ov.signups_12w.length === 12, `ringkasan: ${ov.users_total} pengguna, 12 bulan pendapatan, 12 minggu pendaftaran`)
+ok(typeof ov.mrr === 'number' && ov.paying >= 1 && ov.revenue_this_month > 0, `MRR ${ov.mrr}, ${ov.paying} pelanggan berbayar, pendapatan bulan ini ${ov.revenue_this_month}`)
+await as(ADM, () => q(`select public.admin_save_settings('{"billing_name":"PT LandingKit Digital","billing_tax_id":"01.234.567.8-901.000"}')`))
+const bs = (await q(`select billing_name, billing_tax_id, trial_days from public.platform_settings`))[0]
+ok(bs.billing_name === 'PT LandingKit Digital' && bs.billing_tax_id.startsWith('01.') && bs.trial_days >= 0, 'identitas penagih tersimpan tanpa mengubah pengaturan lain')
+ok(!!(await err(as(A, () => q(`select public.admin_save_settings('{"billing_name":"x"}')`)))), 'hanya admin yang mengubah identitas penagih')
+
 console.log(fails ? `\n✗ ${fails} uji gagal` : '\n✓ Semua uji lulus')
 process.exit(fails ? 1 : 0)

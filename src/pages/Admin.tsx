@@ -9,10 +9,12 @@ import { usePlans } from '../lib/plans'
 import PlansManager from './admin/PlansManager'
 import VouchersManager from './admin/VouchersManager'
 import StorageCard from './admin/StorageCard'
+import Overview from './admin/Overview'
+import BillingIdentityCard from './admin/BillingIdentityCard'
 import { publicUrl } from '../lib/urls'
 import type { AbuseReport, AuditLog, Invoice, Page, PlanId, Profile } from '../types'
 
-type Tab = 'invoices' | 'plans' | 'vouchers' | 'users' | 'pages' | 'reports' | 'settings' | 'audit'
+type Tab = 'overview' | 'invoices' | 'plans' | 'vouchers' | 'users' | 'pages' | 'reports' | 'settings' | 'audit'
 const dt = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
 export default function Admin() {
@@ -29,7 +31,7 @@ export default function Admin() {
   const [trialSaved, setTrialSaved] = useState(false)
   const [captcha, setCaptcha] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [tab, setTab] = useState<Tab>('invoices')
+  const [tab, setTab] = useState<Tab>('overview')
   const [q, setQ] = useState('')
   const [err, setErr] = useState('')
 
@@ -59,7 +61,7 @@ export default function Admin() {
   const revenueMonth = invoices.filter((i) => i.status === 'paid' && i.paid_at?.startsWith(month)).reduce((a, i) => a + i.amount, 0)
   const ql = q.toLowerCase()
 
-  const TABS: [Tab, string][] = [['invoices', `Tagihan (${pending.length})`], ['plans', `Paket (${allPlans.length})`], ['vouchers', 'Voucher'], ['users', `Pengguna (${users.length})`], ['pages', `Halaman (${pages.length})`], ['reports', `Laporan (${reports.filter((r) => r.status === 'open').length})`], ['settings', 'Pengaturan'], ['audit', 'Log aktivitas']]
+  const TABS: [Tab, string][] = [['overview', 'Ringkasan'], ['invoices', `Tagihan (${pending.length})`], ['plans', `Paket (${allPlans.length})`], ['vouchers', 'Voucher'], ['users', `Pengguna (${users.length})`], ['pages', `Halaman (${pages.length})`], ['reports', `Laporan (${reports.filter((r) => r.status === 'open').length})`], ['settings', 'Pengaturan'], ['audit', 'Log aktivitas']]
 
   return (
     <div>
@@ -88,7 +90,7 @@ export default function Admin() {
           {invoices.filter((i) => !q || `${i.number} ${i.email}`.toLowerCase().includes(ql)).map((i) => (
             <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
               <div>
-                <div className="font-semibold">{i.number} · <span className="tabular-nums">{rupiah(i.amount)}</span> <span className="ml-1 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600">{i.gateway === 'midtrans' ? `Midtrans${i.gateway_status ? ' · ' + i.gateway_status : ''}` : 'Manual'}</span></div>
+                <div className="font-semibold"><a href={`/tagihan/${i.number}`} target="_blank" rel="noreferrer" className="hover:underline">{i.number}</a> · <span className="tabular-nums">{rupiah(i.amount)}</span> <span className="ml-1 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600">{i.gateway === 'midtrans' ? `Midtrans${i.gateway_status ? ' · ' + i.gateway_status : ''}` : 'Manual'}</span></div>
                 <div className="text-xs text-neutral-500">{i.email} · {getPlan(i.plan).name} {i.months} bln{i.voucher_code ? ` · voucher ${i.voucher_code} (−${rupiah(i.discount ?? 0)})` : ''} · {dt(i.created_at)}</div>
               </div>
               {i.status === 'unpaid' ? (
@@ -173,6 +175,8 @@ export default function Admin() {
         </div>
       )}
 
+      {tab === 'overview' && <Overview onGo={setTab} />}
+
       {tab === 'settings' && (
         <div className="space-y-4">
         <div className="card max-w-xl space-y-3 p-5">
@@ -189,6 +193,7 @@ export default function Admin() {
               : 'Belum aktif: isi VITE_TURNSTILE_SITE_KEY di Vercel, pasang Edge Function lead-submit + secret TURNSTILE_SECRET, lalu redeploy. Panduan: docs/RILIS-V9.md.'}
           </p>
         </div>
+        <BillingIdentityCard />
         <StorageCard />
         <div className="card max-w-xl space-y-3 p-5">
           <label className="label">Masa coba untuk pengguna baru</label>

@@ -623,6 +623,40 @@ export function demoApi(): Api {
       save(db); emit(); return structuredClone(inv)
     },
     async checkVoucher(code, plan, months) { const db = load(); return quote(db, code, plan, months, db.session) },
+    async getInvoice(number) {
+      const db = load(); const u = mustMe(db)
+      const i = db.invoices.find((x) => x.number === number)
+      return i && (i.user_id === u.id || u.is_admin) ? structuredClone(i) : null
+    },
+    async adminOverview() {
+      const db = load(); requireAdmin(db)
+      const t = Date.now(), day = 864e5
+      const paid = db.invoices.filter((i) => i.status === 'paid' && i.paid_at)
+      const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      const nowD = new Date(); const thisM = monthKey(nowD); const lastM = monthKey(new Date(nowD.getFullYear(), nowD.getMonth() - 1, 1))
+      const active = db.users.filter((u) => u.plan !== 'free' && u.plan_until && new Date(u.plan_until).getTime() > t)
+      const payers = new Set(paid.map((i) => i.user_id))
+      const sum = (xs: Invoice[]) => xs.reduce((a, i) => a + i.amount, 0)
+      return {
+        users_total: db.users.length,
+        users_new_30d: db.users.filter((u) => t - new Date(u.created_at).getTime() < 30 * day).length,
+        users_new_7d: db.users.filter((u) => t - new Date(u.created_at).getTime() < 7 * day).length,
+        paying: active.filter((u) => payers.has(u.id)).length, trials: active.filter((u) => !payers.has(u.id)).length,
+        by_plan: Object.entries(active.reduce<Record<string, number>>((a, u) => ({ ...a, [u.plan]: (a[u.plan] ?? 0) + 1 }), {})).map(([plan, n]) => ({ plan, n })),
+        revenue_this_month: sum(paid.filter((i) => monthKey(new Date(i.paid_at!)) === thisM)),
+        revenue_last_month: sum(paid.filter((i) => monthKey(new Date(i.paid_at!)) === lastM)),
+        mrr: Math.round(paid.filter((i) => active.some((u) => u.id === i.user_id) && t - new Date(i.paid_at!).getTime() < i.months * 30 * day).reduce((a, i) => a + i.amount / i.months, 0)),
+        revenue_12m: Array.from({ length: 12 }, (_, k) => { const d = new Date(nowD.getFullYear(), nowD.getMonth() - 11 + k, 1); const m = monthKey(d); return { month: m, amount: sum(paid.filter((i) => monthKey(new Date(i.paid_at!)) === m)) } }),
+        signups_12w: Array.from({ length: 12 }, (_, k) => { const end = t - (11 - k) * 7 * day; return { week: new Date(end - 7 * day).toISOString().slice(0, 10), n: db.users.filter((u) => { const c = new Date(u.created_at).getTime(); return c > end - 7 * day && c <= end }).length } }),
+        invoices_unpaid: db.invoices.filter((i) => i.status === 'unpaid').length,
+        invoices_unpaid_amount: sum(db.invoices.filter((i) => i.status === 'unpaid')),
+        pages_total: db.pages.length, pages_published: db.pages.filter((p) => p.published).length,
+        leads_30d: db.leads.filter((l) => t - new Date(l.created_at).getTime() < 30 * day).length,
+        views_30d: db.events.filter((e) => e.type === 'view' && t - new Date(e.created_at).getTime() < 30 * day).length,
+        reports_open: (db.reports ?? []).filter((r) => r.status === 'open').length,
+        churn_30d: db.users.filter((u) => payers.has(u.id) && u.plan_until && new Date(u.plan_until).getTime() < t && t - new Date(u.plan_until).getTime() < 30 * day).length,
+      }
+    },
     async listMyInvoices() { const db = load(); return db.invoices.filter((i) => i.user_id === db.session) },
     async startGatewayPayment(plan, months, voucher) {
       const db = load(); const u = mustMe(db)

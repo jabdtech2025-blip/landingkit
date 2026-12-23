@@ -1,3 +1,4 @@
+import Onboarding from '../components/Onboarding'
 import { RESERVED_SUB, SUB_PATH_RE, groupSites, subpageContent, toSubPath } from '../lib/site'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -324,6 +325,7 @@ export default function Dashboard() {
 
       {err && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{err}</p>}
       <TrialCard />
+      {pages !== null && <Onboarding profile={profile} pages={pages} views={totalViews} leads={leadCount} onNewPage={() => setModal(true)} />}
       <div className="mb-6 grid grid-cols-3 gap-3">
         {[['Halaman', roots], ['Kunjungan', totalViews], ['Leads', leadCount]].map(([k, v]) => (
           <div key={k} className="card p-4"><div className="text-xs text-neutral-500">{k}</div><div className="text-2xl font-extrabold">{Number(v).toLocaleString('id-ID')}</div></div>

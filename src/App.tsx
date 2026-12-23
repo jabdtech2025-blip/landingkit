@@ -20,6 +20,8 @@ const Admin = lazy(() => import('./pages/Admin'))
 const Analytics = lazy(() => import('./pages/Analytics'))
 const PublicPage = lazy(() => import('./pages/PublicPage'))
 const EntryPage = lazy(() => import('./pages/PublicPage').then((m) => ({ default: m.EntryPage })))
+const InvoiceDoc = lazy(() => import('./pages/InvoiceDoc'))
+const HelpCenter = lazy(() => import('./pages/HelpCenter'))
 const SitePage = lazy(() => import('./pages/PublicPage').then((m) => ({ default: m.SitePage })))
 const Library = lazy(() => import('./pages/Library'))
 const CollectionsList = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionsList })))
@@ -91,6 +93,9 @@ export default function App() {
           <Route path="/p/:slug/:sub" element={<SitePage />} />
           <Route path="/p/:slug/:col/:entry" element={<EntryPage />} />
           <Route path="/editor/:id" element={<Editor />} />
+          <Route path="/tagihan/:number" element={<InvoiceDoc />} />
+          <Route path="/bantuan" element={<HelpCenter />} />
+          <Route path="/bantuan/:article" element={<HelpCenter />} />
           <Route element={<DashboardLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/dashboard/analitik" element={<Analytics />} />
