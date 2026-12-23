@@ -88,6 +88,8 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/masuk" element={<AuthPage mode="login" />} />
           <Route path="/daftar" element={<AuthPage mode="register" />} />
+          <Route path="/lupa-sandi" element={<AuthPage mode="forgot" />} />
+          <Route path="/atur-sandi" element={<AuthPage mode="reset" />} />
           <Route path="/simulasi-bayar/:number" element={<PaymentSimulation />} />
           <Route path="/syarat" element={<Legal kind="terms" />} />
           <Route path="/privasi" element={<Legal kind="privacy" />} />

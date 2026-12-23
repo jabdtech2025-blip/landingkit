@@ -36,7 +36,7 @@ with sync_playwright() as p:
     thumbs = page.locator('form [data-lk-root]').count()
     ok(thumbs >= 6, f'pratinjau template bergambar dirender ({thumbs})')
     page.screenshot(path=f'{OUT}/01-new-page.png')
-    page.get_by_text('Restoran / Kafe').first.click()
+    page.get_by_text('Kafe & Restoran').first.click()
     page.get_by_placeholder('mis. Toko Kue Rina').fill('Kedai Uji Maraton')
     page.get_by_placeholder('6281…').fill('6281399990000')
     page.get_by_placeholder('Kue rumahan tanpa pengawet').fill('Kopi & roti bakar')
@@ -150,6 +150,11 @@ with sync_playwright() as p:
     ok(page.locator('[data-lk-root] a[aria-label="Chat WhatsApp"]').count() == 1, 'tombol WA melayang tampil di kanvas')
     ok(page.get_by_role('button', name=re.compile('Tambah ke keranjang')).count() >= 1, 'tombol katalog berubah jadi "Tambah ke keranjang"')
     page.screenshot(path=f'{OUT}/04-conversion.png')
+
+    print('[Contoh disembunyikan bawaan]')
+    row = page.locator('aside [draggable=true]').filter(has_text='Testimoni').first
+    ok(row.locator('span.line-through').count() == 1, 'testimoni contoh dari template tersembunyi secara bawaan')
+    row.get_by_title('Tampilkan').click(); page.wait_for_timeout(400)  # sengaja ditampilkan untuk menguji pemeriksaan
 
     print('[Terbit + pemeriksaan]')
     page.get_by_role('button', name=re.compile('^Terbitkan')).first.click()

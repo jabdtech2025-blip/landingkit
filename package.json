@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test:sql": "node tests/sql/run.mjs .",
     "test:edge": "node --experimental-strip-types --no-warnings tests/edge/r2.test.ts",
-    "test:ui": "python3 tests/ui/ui_test.py"
+    "test:ui": "python3 tests/ui/ui_test.py",
+    "test:templates": "node tests/templates/run.mjs"
   },
   "dependencies": {
     "@sentry/browser": "^11.29.0",

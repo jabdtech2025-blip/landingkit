@@ -65,6 +65,17 @@ export function supabaseApi(sb: SupabaseClient): Api {
     },
     async signUp(email, password, full_name) { must(await sb.auth.signUp({ email, password, options: { data: { full_name } } })) },
     async signIn(email, password) { must(await sb.auth.signInWithPassword({ email, password })) },
+    async requestPasswordReset(email, redirectTo) { must(await sb.auth.resetPasswordForEmail(email, { redirectTo })) },
+    async updatePassword(password) { must(await sb.auth.updateUser({ password })) },
+    async signInWithGoogle(redirectTo) { must(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } })) },
+    async authProviders() {
+      try {
+        const url = import.meta.env.VITE_SUPABASE_URL as string, key = import.meta.env.VITE_SUPABASE_ANON_KEY as string
+        const r = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } })
+        const j = await r.json() as { external?: Record<string, boolean> }
+        return { google: !!j.external?.google }
+      } catch { return { google: false } }
+    },
     async signOut() { await sb.auth.signOut() },
     async getProfile() {
       const id = await uid(); if (!id) return null

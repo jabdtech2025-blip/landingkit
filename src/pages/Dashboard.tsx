@@ -2,17 +2,19 @@ import Onboarding from '../components/Onboarding'
 import { RESERVED_SUB, SUB_PATH_RE, groupSites, subpageContent, toSubPath } from '../lib/site'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { BarChart3, Copy, CopyPlus, ExternalLink, Eye, Loader2, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { BarChart3, Copy, CopyPlus, ExternalLink, Eye, Loader2, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 import { api, slugify, validateSlug } from '../lib/api'
 import { usePlans } from '../lib/plans'
 import { useAuth } from '../lib/auth'
 import { publicUrl } from '../lib/urls'
 import { templates, TEMPLATE_CATEGORIES } from '../templates'
+import { subpageTemplates } from '../templatesSub'
 import { makeBlock } from '../blocks/schema'
 import type { CommunityTemplate, Page, PageContent, UserTemplate } from '../types'
 import { normalizeContent, sameContent } from '../lib/content'
 import { applyBrandToContent, clearTemplateSamples, brandHasStyle } from '../lib/brand'
 import { BlockThumb } from './editor/SectionLibrary'
+import TemplatePreview from '../components/TemplatePreview'
 
 /** Ganti teks halaman dengan hasil AI (hanya kolom teks yang sudah ada) */
 function mergeAiText(content: PageContent, json: string): PageContent {
@@ -84,6 +86,8 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
   const [mineId, setMineId] = useState('')
   const [mine, setMine] = useState<UserTemplate[] | null>(null)
   const [cat, setCat] = useState<string>('all')
+  const [q, setQ] = useState('')
+  const [preview, setPreview] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [slug, setSlug] = useState('')
   const [touched, setTouched] = useState(false)
@@ -134,7 +138,11 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
     } catch (x) { setErr((x as Error).message) } finally { setBusy('') }
   }
 
-  const list = templates.filter((t) => cat === 'all' || t.category === cat)
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const catLabel = (id: string) => TEMPLATE_CATEGORIES.find((c) => c.id === id)?.label ?? ''
+  const list = templates.filter((t) => (cat === 'all' || t.category === cat)
+    && words.every((w) => `${t.name} ${t.description} ${catLabel(t.category)} ${t.keywords ?? ''}`.toLowerCase().includes(w)))
+  const previewTpl = preview ? templates.find((t) => t.id === preview) : undefined
   const firstVisual = (c: PageContent) => c.blocks.find((b) => !['navbar', 'music'].includes(b.type)) ?? c.blocks[0]
 
   return (
@@ -154,24 +162,38 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {tab === 'templates' ? (
             <>
+              <div className="relative mb-3">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+                <input className="input pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari template: kafe, pesantren, undangan, bengkel…" aria-label="Cari template" />
+              </div>
               <div className="mb-3 flex gap-1.5 overflow-x-auto" data-testid="tpl-cats">
                 {TEMPLATE_CATEGORIES.map((c) => (
                   <button type="button" key={c.id} onClick={() => setCat(c.id)}
                     className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold ${cat === c.id ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-200 text-neutral-600 hover:border-neutral-400'}`}>{c.label}</button>
                 ))}
               </div>
+              {list.length === 0 && <p className="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500">Tidak ada template yang cocok dengan “{q}”. Coba kata lain, atau mulai dari <button type="button" className="font-semibold underline" onClick={() => { setQ(''); setCat('all'); setTpl('kosong') }}>halaman kosong</button>.</p>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {list.map((t) => (
-                  <button type="button" key={t.id} onClick={() => setTpl(t.id)}
-                    className={`overflow-hidden rounded-xl border text-left transition ${tpl === t.id ? 'border-neutral-900 ring-2 ring-neutral-300' : 'border-neutral-200 hover:border-neutral-400'}`}>
-                    {t.content.blocks.length ? <BlockThumb block={firstVisual(t.content)} theme={t.content.theme} height={130} /> : <div className="flex h-[130px] items-center justify-center bg-neutral-50 text-xs text-neutral-400">Mulai dari kosong</div>}
-                    <div className="border-t border-neutral-100 p-3">
-                      <div className="text-sm font-semibold">{t.name}</div>
-                      <div className="line-clamp-2 text-xs text-neutral-500">{t.description}</div>
-                    </div>
-                  </button>
+                  <div key={t.id} className={`group relative overflow-hidden rounded-xl border text-left transition ${tpl === t.id ? 'border-neutral-900 ring-2 ring-neutral-300' : 'border-neutral-200 hover:border-neutral-400'}`}>
+                    <button type="button" onClick={() => setTpl(t.id)} className="block w-full text-left" aria-pressed={tpl === t.id}>
+                      {t.content.blocks.length > 2 ? <BlockThumb block={firstVisual(t.content)} theme={t.content.theme} height={150} /> : <div className="flex h-[150px] items-center justify-center bg-neutral-50 text-xs text-neutral-400">Mulai dari kosong</div>}
+                      <div className="border-t border-neutral-100 p-3">
+                        <div className="text-sm font-semibold">{t.name}</div>
+                        <div className="line-clamp-2 text-xs text-neutral-500">{t.description}</div>
+                      </div>
+                    </button>
+                    {t.content.blocks.length > 2 && (
+                      <button type="button" onClick={() => setPreview(t.id)}
+                        className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-neutral-800 shadow-md ring-1 ring-black/5 transition hover:bg-white sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100">
+                        <Eye className="h-3.5 w-3.5" />Pratinjau
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
+              {previewTpl && <TemplatePreview name={previewTpl.name} description={previewTpl.description} content={previewTpl.content}
+                onClose={() => setPreview(null)} onUse={() => { setTpl(previewTpl.id); setPreview(null) }} />}
             </>
           ) : tab === 'community' ? (
             <>
@@ -313,6 +335,13 @@ function NewSubpageModal({ root, taken, onClose }: { root: Page; taken: string[]
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [kind, setKind] = useState('')
+  const [preview, setPreview] = useState<string | null>(null)
+  const pick = (id: string) => {
+    setKind(id)
+    const t = subpageTemplates.find((x) => x.id === id)
+    if (t && (!title.trim() || subpageTemplates.some((x) => x.title === title.trim()))) { setTitle(t.title); setTouched(false) }
+  }
   const auto = toSubPath(title)
   const value = touched ? path : auto
   const problem = !value ? '' : !SUB_PATH_RE.test(value) ? 'Gunakan huruf kecil, angka, dan tanda hubung.'
@@ -322,16 +351,31 @@ function NewSubpageModal({ root, taken, onClose }: { root: Page; taken: string[]
     if (!title.trim() || !value || problem) return
     setBusy(true); setErr('')
     try {
-      const p = await api.createSubpage(root, title.trim(), value, subpageContent(normalizeContent(root.content), title.trim(), root.title))
+      const tpl = subpageTemplates.find((x) => x.id === kind)
+      const p = await api.createSubpage(root, title.trim(), value, subpageContent(normalizeContent(root.content), title.trim(), root.title, tpl?.content.blocks))
       nav(`/editor/${p.id}`)
     } catch (x) { setErr((x as Error).message); setBusy(false) }
   }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 p-4" onClick={onClose}>
-      <form onSubmit={create} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5">
+      <form onSubmit={create} onClick={(e) => e.stopPropagation()} className="max-h-[94vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl bg-white p-5">
         <div>
           <h3 className="text-lg font-bold">Subhalaman baru</h3>
           <p className="text-sm text-neutral-500">Di situs <b>{root.title}</b>. Tema, menu, dan kaki halaman disalin dari halaman utama.</p>
+        </div>
+        <div>
+          <label className="label">Jenis halaman</label>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Jenis halaman">
+            {[{ id: '', name: 'Kosong', description: 'Judul + teks bebas' }, ...subpageTemplates].map((t) => (
+              <div key={t.id} className={`relative rounded-xl border p-3 text-left transition ${kind === t.id ? 'border-neutral-900 ring-2 ring-neutral-200' : 'border-neutral-200 hover:border-neutral-400'}`}>
+                <button type="button" role="radio" aria-checked={kind === t.id} onClick={() => pick(t.id)} className="block w-full text-left">
+                  <div className="text-sm font-semibold">{t.name}</div>
+                  <div className="mt-0.5 line-clamp-2 text-xs text-neutral-500">{t.description}</div>
+                </button>
+                {t.id && <button type="button" onClick={() => setPreview(t.id)} className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-neutral-600 hover:text-neutral-950"><Eye className="h-3.5 w-3.5" />Pratinjau</button>}
+              </div>
+            ))}
+          </div>
         </div>
         <div>
           <label className="label">Judul halaman</label>
@@ -346,6 +390,12 @@ function NewSubpageModal({ root, taken, onClose }: { root: Page; taken: string[]
           {problem && <p className="mt-1 text-xs text-red-600">{problem}</p>}
         </div>
         {err && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-600">{err}</p>}
+        {preview && (() => {
+          const t = subpageTemplates.find((x) => x.id === preview)!
+          return <TemplatePreview name={t.name} description={`Ditampilkan dengan tema ${root.title}`} useLabel="Pakai jenis ini"
+            content={subpageContent(normalizeContent(root.content), t.title, root.title, t.content.blocks)}
+            onClose={() => setPreview(null)} onUse={() => { pick(t.id); setPreview(null) }} />
+        })()}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="btn-ghost">Batal</button>
           <button className="btn-primary" disabled={busy || !title.trim() || !value || !!problem}>{busy ? 'Membuat…' : 'Buat & edit'}</button>

@@ -233,7 +233,7 @@ export function demoApi(): Api {
     async signUp(email, password, full_name) {
       await delay(); const db = load()
       if (db.users.some((u) => u.email === email.toLowerCase())) throw new Error('Email sudah terdaftar.')
-      if (password.length < 6) throw new Error('Kata sandi minimal 6 karakter.')
+      if (password.length < 8) throw new Error('Kata sandi minimal 8 karakter.')
       const u = { id: uuid(), email: email.toLowerCase(), password, full_name, plan: 'free' as PlanId, plan_until: null, is_admin: false, suspended: false, created_at: now() }
       db.users.push(u); db.session = u.id; save(db); emit()
     },
@@ -243,6 +243,16 @@ export function demoApi(): Api {
       if (!u) throw new Error('Email atau kata sandi salah.')
       db.session = u.id; save(db); emit()
     },
+    async requestPasswordReset(email) {
+      await delay(); if (!load().users.some((u) => u.email === email.toLowerCase())) return
+      // mode demo tidak mengirim email
+    },
+    async updatePassword(password) {
+      await delay(); if (password.length < 8) throw new Error('Kata sandi minimal 8 karakter.')
+      const db = load(); mustMe(db).password = password; save(db)
+    },
+    async signInWithGoogle() { throw new Error('Masuk dengan Google tidak tersedia di mode demo.') },
+    async authProviders() { return { google: false } },
     async signOut() { const db = load(); db.session = null; save(db); emit() },
     async getProfile() { const u = me(load()); return u ? strip(u) : null },
     async updateProfile(patch) { const db = load(); Object.assign(mustMe(db), patch); save(db) },

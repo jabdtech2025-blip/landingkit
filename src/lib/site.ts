@@ -1,5 +1,5 @@
 import { makeBlock } from '../blocks/schema'
-import type { Page, PageContent } from '../types'
+import type { Block, Page, PageContent } from '../types'
 
 /** Ubah judul menjadi alamat subhalaman: "Tentang Kami" → "tentang-kami" */
 export const toSubPath = (s: string) =>
@@ -18,16 +18,27 @@ export function subpageSlug(rootSlug: string, path: string) {
  * Isi awal subhalaman: tema, SEO ikon, navigasi & kaki halaman disalin dari halaman utama
  * (bila memakai bagian global, otomatis tetap tersambung), ditambah judul halaman.
  */
-export function subpageContent(root: PageContent, title: string, rootTitle = ''): PageContent {
+/**
+ * Isi awal subhalaman: navbar, footer, dan tema dari halaman utama.
+ * `middle` = bagian dari template subhalaman (bila dipilih); tanpa itu, hero + teks bebas.
+ */
+export function subpageContent(root: PageContent, title: string, rootTitle = '', middle?: Block[]): PageContent {
   const keep = root.blocks.filter((b) => b.type === 'navbar' || b.type === 'footer')
   const nav = keep.filter((b) => b.type === 'navbar').map((b) => ({ ...structuredClone(b), id: crypto.randomUUID() }))
   const foot = keep.filter((b) => b.type === 'footer').map((b) => ({ ...structuredClone(b), id: crypto.randomUUID() }))
-  const hero = makeBlock('hero', { title, subtitle: '', image: '' })
-  const text = makeBlock('text')
+  const body = middle?.length
+    ? middle.filter((b) => b.type !== 'navbar' && b.type !== 'footer').map((b) => ({ ...makeBlock(b.type, structuredClone(b.props)), hidden: b.hidden, style: b.style ? structuredClone(b.style) : undefined }))
+    : [makeBlock('hero', { title, subtitle: '', image: '' }), makeBlock('text')]
+  // judul hero mengikuti judul subhalaman yang diketik
+  const hero = body.find((b) => b.type === 'hero'); if (hero && middle?.length) hero.props = { ...hero.props, title }
+  // judul SEO: "Judul — Nama situs", dipotong di batas kata (maks. 70 karakter)
+  const site = rootTitle || root.seo?.title || ''
+  let seoTitle = site ? `${title} — ${site}` : title
+  if (seoTitle.length > 70) seoTitle = seoTitle.slice(0, 70).replace(/\s+\S*$/, '').replace(/[\s—–-]+$/, '')
   return {
     ...structuredClone(root),
-    blocks: [...nav, hero, text, ...foot],
-    seo: { ...root.seo, title: `${title} — ${root.seo?.title || rootTitle}`.replace(/ — $/, '').slice(0, 70), ogImage: root.seo?.ogImage },
+    blocks: [...nav, ...body, ...foot],
+    seo: { ...root.seo, title: seoTitle, ogImage: root.seo?.ogImage },
     abtest: undefined,
   }
 }

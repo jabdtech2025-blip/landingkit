@@ -24,6 +24,14 @@ export interface Api {
   onAuthChange(cb: () => void): () => void
   signUp(email: string, password: string, fullName: string): Promise<void>
   signIn(email: string, password: string): Promise<void>
+  /** Kirim email tautan atur ulang kata sandi; redirectTo = halaman "Atur sandi baru" */
+  requestPasswordReset(email: string, redirectTo: string): Promise<void>
+  /** Ganti kata sandi pengguna yang sedang masuk (termasuk sesi pemulihan dari email) */
+  updatePassword(password: string): Promise<void>
+  /** Masuk lewat Google (OAuth); halaman akan dialihkan */
+  signInWithGoogle(redirectTo: string): Promise<void>
+  /** Penyedia login luar yang aktif di server (tombol Google hanya tampil bila aktif) */
+  authProviders(): Promise<{ google: boolean }>
   signOut(): Promise<void>
   getProfile(): Promise<Profile | null>
   updateProfile(patch: Partial<Pick<Profile, 'full_name' | 'brand' | 'notify' | 'require_review'>>): Promise<void>

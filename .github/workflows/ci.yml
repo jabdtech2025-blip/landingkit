@@ -31,6 +31,8 @@ jobs:
         run: npm run test:sql
       - name: Uji tanda tangan R2 (Edge Function)
         run: npm run test:edge
+      - name: Uji kualitas template
+        run: npm run test:templates
 
   ui:
     name: Uji antarmuka (mode demo)

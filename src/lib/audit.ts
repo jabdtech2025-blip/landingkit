@@ -15,6 +15,11 @@ export interface AuditIssue {
 const PLACEHOLDERS = [
   /tulis ulasan nyata/i, /^nama pelanggan$/i, /ceritakan siapa anda/i, /jelaskan keunggulan/i, /^brand anda$/i, /^nama penulis$/i,
   /alamat atau slogan singkat/i, /lorem ipsum/i, /^kota$/i, /0812[-\s]?3456[-\s]?7890/, /jl\.? merdeka no/i, /^judul (halaman|bagian)$/i,
+  // penanda isian dari template bawaan
+  /\[(isi|ganti|sesuaikan)\b[^\]]*\]/i, /^tuliskan\b/i, /jl\.? contoh/i, /\bkota anda\b/i, /^0{6,}$/, /\bnama (dokter|pengajar|pengurus|pembicara|orang tua|mempelai|penerima)\b/i,
+  /isi angka asli|isi data asli|ganti dengan ulasan asli/i, /^alamat penerima kado$/i,
+  /^rp\s*…$/i, /^isi fitur/i, /^nama (anda|usaha|klien|anggota tim|produk anda)$/i, /^speaker name$/i, /^(layanan|fitur) (pertama|kedua|ketiga|keempat)$/i,
+  /^nama proyek\b/i, /^keterangan karya$/i, /^poin hasil/i, /add real data|add a short/i,
 ]
 /**
  * Isian bawaan yang memang contoh (wajib diganti). Judul bagian umum seperti "Pertanyaan umum"
@@ -64,7 +69,7 @@ export async function auditContent(c: PageContent): Promise<AuditIssue[]> {
     const defs = BLOCKS[b.type]?.defaults ?? {}
     let placeholder = (PLACEHOLDER_FIELDS[b.type] ?? []).some((k) => typeof defs[k] === 'string' && b.props[k] === defs[k])
     for (const t of placeholder ? [] : texts(b)) {
-      if (!t.value) continue
+      if (!t.value || typeof t.value !== 'string') continue
       if (PLACEHOLDERS.some((r) => r.test(t.value.trim()))) { placeholder = true; break }
     }
     if (placeholder) issues.push({ level: 'warn', message: `${name}: masih ada teks contoh yang belum diganti.`, blockId: b.id })
