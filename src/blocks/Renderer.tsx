@@ -86,6 +86,15 @@ export function waLink(ctx: Pick<Ctx, 'content'>, text?: string) {
   return n ? `https://wa.me/${n}${text ? `?text=${encodeURIComponent(text)}` : ''}` : ''
 }
 
+/** Tampilkan nomor Indonesia yang ditulis polos (62812…/0812…) sebagai 0812-3456-7890; format lain dibiarkan apa adanya */
+function fmtPhone(v: string) {
+  const t = v.trim()
+  if (!/^\+?\d{9,15}$/.test(t)) return t
+  const d = t.replace(/^\+/, '').replace(/^62(?=8)/, '0')
+  if (!/^08\d{7,12}$/.test(d)) return t
+  return [d.slice(0, 4), d.slice(4, 8), d.slice(8)].filter(Boolean).join('-')
+}
+
 /** Scroll ke bagian halaman tanpa mengubah URL (aman untuk router berbasis hash) */
 export function scrollToAnchor(e: React.MouseEvent, h: string) {
   if (!h.startsWith('#') || h.length < 2) return false
@@ -669,7 +678,7 @@ function FooterBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }
   const contact = (
     <div className={`space-y-1.5 text-[var(--muted)] ${centered ? 'flex flex-wrap justify-center gap-x-5' : ''}`}>
       {s(p.address) && <div className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /><span className="whitespace-pre-line">{s(p.address)}</span></div>}
-      {s(p.phone) && <a href={`tel:${s(p.phone).replace(/[^\d+]/g, '')}`} className="flex items-center gap-2 hover:text-[var(--p)]"><Phone className="h-4 w-4 shrink-0" />{s(p.phone)}</a>}
+      {s(p.phone) && <a href={`tel:${s(p.phone).replace(/[^\d+]/g, '')}`} className="flex items-center gap-2 hover:text-[var(--p)]"><Phone className="h-4 w-4 shrink-0" />{fmtPhone(s(p.phone))}</a>}
       {s(p.email) && <a href={`mailto:${s(p.email)}`} className="flex items-center gap-2 hover:text-[var(--p)]"><Mail className="h-4 w-4 shrink-0" />{s(p.email)}</a>}
     </div>
   )
@@ -1436,7 +1445,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
             {items(p.items).map((it, i) => (
               <figure key={i} className="group relative overflow-hidden rounded-[var(--r)]">
                 <Img src={it.image} alt={it.caption} style={{ aspectRatio: (s(p.ratio) || '4/3').replace('/', ' / ') }} className={`w-full transition duration-500 ${s(p.zoom) === 'no' ? '' : 'group-hover:scale-105'}`} />
-                {it.caption && <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-xs font-semibold text-white @md:text-sm">{it.caption}</figcaption>}
+                {it.caption && <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/45 to-transparent p-3 pt-10 text-xs font-semibold text-white @md:text-sm">{it.caption}</figcaption>}
               </figure>
             ))}
           </div>
@@ -1474,7 +1483,7 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       const info = (
         <div className="space-y-5 rounded-[var(--r2)] lk-card p-6 text-sm">
           {(s(p.address) || ctx.onEdit) && <div className="flex gap-3"><MapPin className="h-5 w-5 shrink-0 text-[var(--p)]" /><T ctx={ctx} b={b} path="address" as="p" multiline className="flex-1 whitespace-pre-line" /></div>}
-          {s(p.phone) && <div className="flex gap-3"><Phone className="h-5 w-5 shrink-0 text-[var(--p)]" /><a href={`tel:${s(p.phone).replace(/[^\d+]/g, '')}`}>{s(p.phone)}</a></div>}
+          {s(p.phone) && <div className="flex gap-3"><Phone className="h-5 w-5 shrink-0 text-[var(--p)]" /><a href={`tel:${s(p.phone).replace(/[^\d+]/g, '')}`}>{fmtPhone(s(p.phone))}</a></div>}
           {s(p.email) && <div className="flex gap-3"><Mail className="h-5 w-5 shrink-0 text-[var(--p)]" /><a href={`mailto:${s(p.email)}`}>{s(p.email)}</a></div>}
           {(s(p.hours) || ctx.onEdit) && <div className="flex gap-3"><Clock className="h-5 w-5 shrink-0 text-[var(--p)]" /><T ctx={ctx} b={b} path="hours" as="p" multiline className="flex-1 whitespace-pre-line" /></div>}
           {s(p.cta) && <div className="pt-1"><Btn link={s(p.ctaLink)} ctx={ctx}>{s(p.cta)}</Btn></div>}
