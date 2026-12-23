@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { reportError } from '../lib/monitor'
+import { isChunkError, reloadOnce } from '../lib/chunkReload'
 
 interface Props {
   children: ReactNode
@@ -22,6 +23,8 @@ export default class ErrorBoundary extends Component<Props, { error: Error | nul
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    // versi lama di tab setelah rilis baru: muat ulang sekali, tanpa melaporkan sebagai galat
+    if (isChunkError(error) && reloadOnce()) return
     console.error('[LandingKit] Error tertangkap:', error, info.componentStack)
     reportError(error, { componentStack: info.componentStack })
     this.props.onError?.(error)
