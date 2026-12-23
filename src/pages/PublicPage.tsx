@@ -152,6 +152,18 @@ export function PublicView({ data: raw, base, allowHeadCode = false }: { data: P
     try { first = !sessionStorage.getItem(k); sessionStorage.setItem(k, '1') } catch { /* abaikan */ }
     if (first) api.track(page.id, 'view', source, variant ? `ab:${variant}` : '')
   }, [page, source, data.preview, variant])
+  // datang dari halaman lain dengan #bagian (mis. menu "Harga" di subhalaman → /#harga): gulir setelah isi tampil
+  useEffect(() => {
+    const h = decodeURIComponent(location.hash.split('#').pop() ?? '')
+    if (!h || h.startsWith('/') || !/^[\w-]+$/.test(h)) return
+    const t = setTimeout(() => {
+      const el = document.getElementById(h); if (!el) return
+      let offset = 0
+      document.querySelectorAll<HTMLElement>('[data-lk-sticky]').forEach((x) => { offset = Math.max(offset, x.offsetHeight) })
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - offset - 8 })
+    }, 150)
+    return () => clearTimeout(t)
+  }, [page.id])
 
   return (
     <>
@@ -248,7 +260,8 @@ export function SitePage({ slug: forcedSlug, domain }: { slug?: string; domain?:
   }, [slug, domain, sub, pageNo, q])
   if (data === undefined) return <Loading />
   if (data === null) return <NotFound />
-  const base = siteBase(data.d.page.slug, onHost)
+  // basis tautan situs = alamat halaman utama (slug di URL), bukan slug internal subhalaman
+  const base = siteBase(slug ?? data.d.page.slug, onHost)
   if (data.kind === 'page') return <PublicView data={data.d} base={base} allowHeadCode={!!domain} />
   return <CollectionIndex data={data.d} base={base} q={q} onQuery={(v) => setSearch(v ? { cari: v } : {})} pageHref={(n) => `?${new URLSearchParams({ ...(q ? { cari: q } : {}), ...(n > 1 ? { hal: String(n) } : {}) })}`} />
 }
@@ -432,7 +445,7 @@ export function EntryPage({ slug: forcedSlug, domain }: { slug?: string; domain?
 
   if (data === undefined) return <Loading />
   if (data === null || !v) return <NotFound />
-  const base = siteBase(data.page.slug, onHost)
+  const base = siteBase(slug ?? data.page.slug, onHost)
   const { collection: col, entry } = data
   const longs = col.fields.filter((x) => x.type === 'longtext')
   const metaKey = col.fields.find((y) => y.type === 'price' && entry.data[y.key])?.key ?? col.fields.find((y) => y.type === 'date' && entry.data[y.key])?.key
