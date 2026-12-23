@@ -7,6 +7,8 @@ const root = process.argv[2]
 const db = new PGlite({ extensions: { pgcrypto } })
 const stub = `
 create role anon; create role authenticated; create role service_role;
+-- seperti Supabase: pgcrypto di skema extensions, bukan public (menangkap bug search_path)
+create schema extensions; create extension pgcrypto schema extensions;
 create schema auth;
 create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -20,6 +22,8 @@ create table net.calls (url text, body jsonb, headers jsonb);
 create function net.http_post(url text, body jsonb, headers jsonb) returns bigint language plpgsql as $$ begin insert into net.calls values (url, body, headers); return 1; end $$;
 `
 await db.exec(stub)
+await db.exec(`alter database postgres set search_path = public, extensions`).catch(() => {})
+await db.exec(`set search_path = public, extensions`)
 let schema = readFileSync(`${root}/supabase/schema.sql`, 'utf8').replace(/create extension if not exists "pg_net";/, '')
 await db.exec(schema)
 // semua migrasi berurutan (v8_maraton, v9_01_…, v9_02_…), dua kali: harus aman dijalankan ulang

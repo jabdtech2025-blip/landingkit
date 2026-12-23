@@ -52,7 +52,7 @@ drop trigger if exists page_site_rules on public.pages;
 create trigger page_site_rules before insert or update on public.pages for each row execute function public.page_site_rules();
 
 create or replace function public.check_page_rules()
-returns trigger language plpgsql security definer set search_path = public as $$
+returns trigger language plpgsql security definer set search_path = public, extensions as $$
 declare
   plan text := public.effective_plan(new.owner_id);
   cnt int;

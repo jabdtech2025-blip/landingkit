@@ -328,7 +328,7 @@ do $$ begin
 end $$;
 
 create or replace function public.check_page_rules()
-returns trigger language plpgsql security definer set search_path = public as $$
+returns trigger language plpgsql security definer set search_path = public, extensions as $$
 declare
   plan text := public.effective_plan(new.owner_id);
   cnt int;
