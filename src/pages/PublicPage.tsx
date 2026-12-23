@@ -90,7 +90,7 @@ function PreviewBar() {
 
 /**
  * Pasang kode <head> pemilik halaman (meta verifikasi, live chat). Hanya dipanggil di domain sendiri yang
- * terverifikasi — origin terpisah dari aplikasi LandingKit, sehingga skrip tidak bisa menyentuh sesi pengguna.
+ * terverifikasi — origin terpisah dari aplikasi Lamanin, sehingga skrip tidak bisa menyentuh sesi pengguna.
  */
 function installHeadCode(html: string): () => void {
   const added: Element[] = []

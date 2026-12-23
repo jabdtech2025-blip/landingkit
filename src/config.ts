@@ -1,8 +1,8 @@
 import type { LeadStatus, Plan } from './types'
 
-export const APP_NAME = 'LandingKit'
+export const APP_NAME = 'Lamanin'
 export const STUDIO_NAME = 'SyababHacks Studio'
-export const ROOT_DOMAIN = (import.meta.env.VITE_ROOT_DOMAIN as string) || 'landingkit.id'
+export const ROOT_DOMAIN = (import.meta.env.VITE_ROOT_DOMAIN as string) || 'lamanin.web.id'
 /** Payment gateway aktif: 'midtrans' atau kosong (hanya transfer manual) */
 export const PAYMENT_GATEWAY = ((import.meta.env.VITE_PAYMENT_GATEWAY as string) || '').toLowerCase()
 export const ADMIN_WA = (import.meta.env.VITE_ADMIN_WA as string) || '6281234567890'
@@ -21,7 +21,7 @@ export const DEFAULT_PLANS: Plan[] = [
     id: 'free', name: 'Gratis', tagline: 'Untuk mencoba & usaha baru', price: 0, yearly_months: 10, sort: 0, highlight: false, active: true,
     pages: 1, subpages: 0, collections: 1, entries: 20, versions: 3, team_seats: 0, billing: 'monthly',
     badge: true, custom_domain: false, csv: false, sources: false, integrations: false, custom_css: false, schedule: false,
-    features: ['1 landing page', 'Subdomain gratis', 'Form leads + CRM', 'Analitik dasar', '1 koleksi konten (20 entri)', 'Riwayat 3 versi', 'Badge "Dibuat dengan LandingKit"'],
+    features: ['1 landing page', 'Subdomain gratis', 'Form leads + CRM', 'Analitik dasar', '1 koleksi konten (20 entri)', 'Riwayat 3 versi', 'Badge "Dibuat dengan Lamanin"'],
     promo_price: null, promo_label: '', promo_until: null,
   },
   {
@@ -75,7 +75,7 @@ export const PLAN_FLAGS: { key: keyof Plan; label: string; hint: string }[] = [
   { key: 'csv', label: 'Ekspor CSV', hint: 'Unduh leads ke spreadsheet' },
   { key: 'schedule', label: 'Jadwal terbit', hint: 'Halaman berganti otomatis pada waktu tertentu' },
   { key: 'custom_css', label: 'CSS kustom', hint: 'Tambahan gaya bebas per halaman' },
-  { key: 'badge', label: 'Tampilkan badge LandingKit', hint: 'Badge kecil "Dibuat dengan LandingKit" di halaman' },
+  { key: 'badge', label: 'Tampilkan badge Lamanin', hint: 'Badge kecil "Dibuat dengan Lamanin" di halaman' },
   { key: 'agency', label: 'Fitur agensi', hint: 'Kunci bagian agar anggota tim/klien tidak bisa mengubah desain' },
 ]
 
@@ -101,7 +101,7 @@ export const RESERVED_SLUGS = [
   'billing', 'tagihan', 'pembayaran', 'payment', 'pay', 'checkout', 'invoice', 'support', 'bantuan', 'help', 'cs', 'status', 'blog', 'docs', 'dokumentasi',
   'cdn', 'static', 'assets', 'media', 'img', 'images', 'files', 'download', 'ftp', 'smtp', 'imap', 'pop', 'webmail', 'email', 'ns1', 'ns2', 'dns',
   'secure', 'security', 'verify', 'verifikasi', 'verification', 'update', 'reset', 'password', 'sandi', 'signin', 'signup', 'register', 'portal',
-  'official', 'resmi', 'landingkit', 'syababhacks', 'root', 'system', 'sistem', 'test', 'staging', 'dev', 'demo', 'beta', 'internal',
+  'official', 'resmi', 'landingkit', 'lamanin', 'syababhacks', 'root', 'system', 'sistem', 'test', 'staging', 'dev', 'demo', 'beta', 'internal',
   'bank', 'bca', 'bri', 'bni', 'mandiri', 'bsi', 'btn', 'cimb', 'danamon', 'permata', 'ocbc', 'jenius', 'dana', 'ovo', 'gopay', 'shopeepay', 'linkaja',
   'paypal', 'google', 'facebook', 'instagram', 'whatsapp', 'tiktok', 'apple', 'microsoft', 'shopee', 'tokopedia', 'lazada', 'bukalapak', 'gojek', 'grab',
   'pajak', 'djp', 'bpjs', 'kemenkes', 'polri', 'kominfo', 'komdigi', 'pemerintah', 'gov',

@@ -74,7 +74,7 @@ function seed(): DemoDB {
   }
   const db: DemoDB = {
     users: [
-      { id: adminId, email: 'demo@landingkit.id', password: 'demo123', full_name: 'Admin Demo', plan: 'bisnis',
+      { id: adminId, email: 'demo@lamanin.web.id', password: 'demo123', full_name: 'Admin Demo', plan: 'bisnis',
         plan_until: new Date(Date.now() + 365 * day).toISOString(), is_admin: true, suspended: false, created_at: page.created_at },
       { id: userId, email: 'rina@tokokue.id', password: 'demo123', full_name: 'Rina (pengguna gratis)', plan: 'free',
         plan_until: null, is_admin: false, suspended: false, created_at: new Date(Date.now() - 5 * day).toISOString() },

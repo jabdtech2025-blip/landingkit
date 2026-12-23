@@ -1,4 +1,4 @@
-# Checklist siap produksi LandingKit
+# Checklist siap produksi Lamanin
 
 Kerjakan berurutan. Bila satu langkah terlewat, gejalanya tertulis di kolom kanan.
 

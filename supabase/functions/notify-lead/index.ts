@@ -2,7 +2,7 @@
 // Dipanggil oleh fungsi database submit_lead() lewat pg_net — bukan oleh browser.
 // Deploy: supabase functions deploy notify-lead --no-verify-jwt
 // Env wajib : NOTIFY_SECRET (sama dengan platform_secrets.notify_secret)
-// Env email : RESEND_API_KEY, NOTIFY_FROM (mis. "LandingKit <notifikasi@domainanda.com>")
+// Env email : RESEND_API_KEY, NOTIFY_FROM (mis. "Lamanin <notifikasi@domainanda.com>")
 // Env WA    : FONNTE_TOKEN (layanan WA gateway Fonnte; bisa diganti penyedia lain di fungsi sendWa)
 // Env lain  : APP_URL (untuk tautan ke dashboard)
 import { createClient } from 'npm:@supabase/supabase-js@2'

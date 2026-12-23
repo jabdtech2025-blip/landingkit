@@ -1,14 +1,14 @@
 // Bersama untuk fungsi Vercel (sitemap, robots, og): mengenali situs pelanggan dari host & path.
 export const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? process.env.SUPABASE_URL ?? ''
 export const ANON = process.env.VITE_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY ?? ''
-export const ROOT = (process.env.VITE_ROOT_DOMAIN ?? 'landingkit.id').toLowerCase()
+export const ROOT = (process.env.VITE_ROOT_DOMAIN ?? 'lamanin.web.id').toLowerCase()
 
 export function hostOf(request: Request) {
   const url = new URL(request.url)
   return (request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? url.host).toLowerCase().split(':')[0]
 }
 
-/** Host milik aplikasi LandingKit sendiri (bukan situs pelanggan) */
+/** Host milik aplikasi Lamanin sendiri (bukan situs pelanggan) */
 export const isAppHost = (host: string) => host === ROOT || host === `www.${ROOT}` || host.endsWith('.vercel.app') || host === 'localhost' || host === '127.0.0.1'
 
 /** Situs pelanggan yang dilayani di host ini: subdomain slug.ROOT atau domain sendiri */

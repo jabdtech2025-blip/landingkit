@@ -54,11 +54,11 @@ Deno.serve(async (req) => {
 
   const domain = page.custom_domain as string
   const apex = domain.replace(/^www\./, '')
-  const txt = await dns(`_landingkit.${apex}`, 'TXT')
+  const txt = await dns(`_lamanin.${apex}`, 'TXT')
   if (!txt.includes(String(page.domain_token).toLowerCase())) {
     return json({ verified: false, message: txt.length
       ? `Record TXT ditemukan tetapi nilainya tidak cocok. Pastikan nilainya: ${page.domain_token}`
-      : `Record TXT _landingkit.${apex} belum terbaca. Perubahan DNS bisa butuh beberapa menit hingga 24 jam.` })
+      : `Record TXT _lamanin.${apex} belum terbaca. Perubahan DNS bisa butuh beberapa menit hingga 24 jam.` })
   }
 
   const admin = createClient(SUPABASE_URL, SERVICE_KEY)

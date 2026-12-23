@@ -315,7 +315,7 @@ function Heading({ ctx, b, t = 'title', sub = 'subtitle' }: { ctx: Ctx; b: Block
 }
 
 // ---------- formulir ----------
-/** Widget Cloudflare Turnstile (dimuat dari domain LandingKit lewat iframe). Tidak tampil bila Turnstile tidak dipasang. */
+/** Widget Cloudflare Turnstile (dimuat dari domain Lamanin lewat iframe). Tidak tampil bila Turnstile tidak dipasang. */
 function GuardBox({ guard, className = '' }: { guard: ReturnType<typeof useFormGuard>; className?: string }) {
   if (!guard.enabled) return null
   return (
@@ -1099,8 +1099,8 @@ function eventLinks(it: Item, pageTitle: string) {
   const title = `${it.name || 'Acara'}${pageTitle ? ` — ${pageTitle}` : ''}`
   const google = t ? `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${t.startStamp}/${t.endStamp}&location=${encodeURIComponent(where)}&ctz=Asia/Jakarta` : ''
   const ics = t ? 'data:text/calendar;charset=utf-8,' + encodeURIComponent([
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LandingKit//ID', 'BEGIN:VEVENT',
-    `UID:${t.startStamp}-${Math.random().toString(36).slice(2, 8)}@landingkit`, `DTSTAMP:${calStamp(2026, 1, 1, 0, 0)}Z`,
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Lamanin//ID', 'BEGIN:VEVENT',
+    `UID:${t.startStamp}-${Math.random().toString(36).slice(2, 8)}@lamanin`, `DTSTAMP:${calStamp(2026, 1, 1, 0, 0)}Z`,
     `DTSTART;TZID=Asia/Jakarta:${t.startStamp}`, `DTEND;TZID=Asia/Jakarta:${t.endStamp}`,
     `SUMMARY:${title.replace(/[,;]/g, ' ')}`, `LOCATION:${where.replace(/[,;]/g, ' ')}`, 'END:VEVENT', 'END:VCALENDAR',
   ].join('\r\n')) : ''

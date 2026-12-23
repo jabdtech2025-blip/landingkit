@@ -3,8 +3,8 @@
 // Dipanggil lewat rewrite di vercel.json hanya untuk user-agent crawler; pengunjung biasa tetap mendapat aplikasi.
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? process.env.SUPABASE_URL ?? ''
 const ANON = process.env.VITE_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY ?? ''
-const ROOT = (process.env.VITE_ROOT_DOMAIN ?? 'landingkit.id').toLowerCase()
-const APP = 'LandingKit'
+const ROOT = (process.env.VITE_ROOT_DOMAIN ?? 'lamanin.web.id').toLowerCase()
+const APP = 'Lamanin'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 const clean = (u?: string) => (u && !u.startsWith('data:') ? u.replace(/#fp=.*$/, '') : '')

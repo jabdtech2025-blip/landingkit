@@ -90,7 +90,7 @@ export default function ThemePanel({ theme, onChange, flash }: { theme: Theme; o
       const t = JSON.parse(await navigator.clipboard.readText())
       if (!t || typeof t.primary !== 'string' || typeof t.font !== 'string') throw new Error()
       onChange(t); flash('Tema ditempel')
-    } catch { flash('Clipboard tidak berisi tema LandingKit') }
+    } catch { flash('Clipboard tidak berisi tema Lamanin') }
   }
 
   return (

@@ -26,7 +26,7 @@ export function Logo({ className = '', inverted = false }: { className?: string;
   return (
     <span className={`flex items-center gap-2 text-[17px] font-extrabold tracking-tight ${className}`} aria-label={APP_NAME}>
       <LogoMark size={30} inverted={inverted} />
-      <span>Landing<span className={inverted ? 'text-neutral-400' : 'text-neutral-500'}>Kit</span></span>
+      <span>Laman<span className={inverted ? 'text-neutral-400' : 'text-neutral-500'}>in</span></span>
     </span>
   )
 }
@@ -271,7 +271,7 @@ export default function Home() {
             <div className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-neutral-500">
               {['Tanpa kartu kredit', 'Online dalam ±10 menit', 'Berhenti kapan saja'].map((t) => <span key={t} className="inline-flex items-center gap-1"><Check className="h-3.5 w-3.5 text-emerald-400" />{t}</span>)}
             </div>
-            {api.demo && <p className="mt-4 text-xs text-neutral-500">Mode demo — masuk dengan <b>demo@landingkit.id</b> / <b>demo123</b></p>}
+            {api.demo && <p className="mt-4 text-xs text-neutral-500">Mode demo — masuk dengan <b>demo@lamanin.web.id</b> / <b>demo123</b></p>}
           </div>
           <div className="mx-auto mt-14 max-w-5xl"><EditorMock /></div>
         </div>

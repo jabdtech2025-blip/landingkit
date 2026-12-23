@@ -40,7 +40,7 @@ const fmt = (n: number) => n.toLocaleString('id-ID')
 export function autoFeatures(p: Plan): string[] {
   const out = [`${fmt(p.pages)} landing page`]
   if (p.collections > 0) out.push(`${fmt(p.collections)} koleksi konten (${fmt(p.entries)} entri)`)
-  out.push(p.badge ? 'Badge "Dibuat dengan LandingKit"' : 'Tanpa badge')
+  out.push(p.badge ? 'Badge "Dibuat dengan Lamanin"' : 'Tanpa badge')
   out.push(p.custom_domain ? 'Domain sendiri' : 'Subdomain gratis')
   out.push('Form leads + CRM')
   out.push(p.sources ? 'Analitik sumber trafik & konversi' : 'Analitik dasar')

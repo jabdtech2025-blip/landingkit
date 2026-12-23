@@ -124,7 +124,7 @@ function BrandPanel() {
 export default function AuthPage({ mode }: { mode: AuthMode }) {
   const { profile, refresh } = useAuth()
   const nav = useNavigate()
-  const [email, setEmail] = useState(api.demo && mode === 'login' ? 'demo@landingkit.id' : '')
+  const [email, setEmail] = useState(api.demo && mode === 'login' ? 'demo@lamanin.web.id' : '')
   const [password, setPassword] = useState(api.demo && mode === 'login' ? 'demo123' : '')
   const [password2, setPassword2] = useState('')
   const [name, setName] = useState('')
@@ -191,7 +191,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
     <div className="grid min-h-screen bg-white lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10">
         <header className="flex items-center justify-between">
-          <Link to="/" aria-label="Beranda LandingKit"><Logo /></Link>
+          <Link to="/" aria-label="Beranda Lamanin"><Logo /></Link>
           <LangSwitch />
         </header>
 
@@ -274,7 +274,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         </div>
 
         <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-neutral-400">
-          <span>© {new Date().getFullYear()} LandingKit</span>
+          <span>© {new Date().getFullYear()} Lamanin</span>
           <Link to="/syarat" className="hover:text-neutral-700">Syarat</Link>
           <Link to="/privasi" className="hover:text-neutral-700">Privasi</Link>
           <Link to="/bantuan" className="hover:text-neutral-700">Bantuan</Link>

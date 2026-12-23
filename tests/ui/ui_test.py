@@ -1,4 +1,4 @@
-"""Uji UI LandingKit (mode demo) dengan Playwright."""
+"""Uji UI Lamanin (mode demo) dengan Playwright."""
 import json, re, sys
 from playwright.sync_api import sync_playwright
 
@@ -373,12 +373,12 @@ with sync_playwright() as p:
     ok(page.get_by_role('heading', name=re.compile('domain sendiri', re.I)).count() == 1 and page.get_by_text('cname.vercel-dns.com').count() >= 1, 'pusat bantuan: cari & buka artikel')
     adm_ctx = br.new_context(viewport={'width': 1440, 'height': 900})
     adm = adm_ctx.new_page(); adm.on('pageerror', lambda e: errors.append('ADMIN: ' + str(e)))
-    adm.goto(f'{BASE}/masuk'); adm.fill('input[type=email]', 'demo@landingkit.id'); adm.fill('input[type=password]', 'demo123')
+    adm.goto(f'{BASE}/masuk'); adm.fill('input[type=email]', 'demo@lamanin.web.id'); adm.fill('input[type=password]', 'demo123')
     adm.get_by_role('button', name=re.compile('Masuk')).last.click(); adm.wait_for_timeout(1500)
     adm.goto(f'{BASE}/admin'); adm.wait_for_timeout(1500)
     ok(adm.get_by_text('MRR (perkiraan)').count() == 1 and adm.get_by_text('Pendapatan 12 bulan').count() == 1, 'ringkasan admin tampil sebagai tab pertama')
     adm.get_by_role('button', name='Pengaturan').click(); adm.wait_for_timeout(500)
-    adm.get_by_placeholder('PT LandingKit Digital Indonesia').fill('PT Uji Tagihan'); adm.get_by_role('button', name='Simpan identitas').click(); adm.wait_for_timeout(500)
+    adm.get_by_placeholder('PT Lamanin Digital Indonesia').fill('PT Uji Tagihan'); adm.get_by_role('button', name='Simpan identitas').click(); adm.wait_for_timeout(500)
     ok(adm.get_by_text('Tersimpan.').count() == 1, 'identitas penagih tersimpan')
     adm_ctx.close()
 

@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
     adminDb.from('profiles').select('full_name, email').eq('id', user.id).single(),
     adminDb.from('plans').select('name, billing').eq('id', plan).single(),
   ])
-  const itemName = `LandingKit ${planRow?.name ?? plan} ${planRow?.billing === 'once' ? 'sekali bayar' : months === 12 ? '12 bulan' : '1 bulan'}${inv.voucher_code ? ` (${inv.voucher_code})` : ''}`.slice(0, 50)
+  const itemName = `Lamanin ${planRow?.name ?? plan} ${planRow?.billing === 'once' ? 'sekali bayar' : months === 12 ? '12 bulan' : '1 bulan'}${inv.voucher_code ? ` (${inv.voucher_code})` : ''}`.slice(0, 50)
 
   const snapReq = {
     transaction_details: { order_id: inv.number, gross_amount: inv.amount },

@@ -4,7 +4,7 @@ import type { PlatformSettings } from '../../types'
 
 type K = 'billing_name' | 'billing_address' | 'billing_email' | 'billing_phone' | 'billing_tax_id' | 'billing_note'
 const FIELDS: [K, string, string, boolean?][] = [
-  ['billing_name', 'Nama penagih (usaha/perusahaan)', 'PT LandingKit Digital Indonesia'],
+  ['billing_name', 'Nama penagih (usaha/perusahaan)', 'PT Lamanin Digital Indonesia'],
   ['billing_address', 'Alamat', 'Jl. …, Kota, Provinsi', true],
   ['billing_email', 'Email', 'billing@domainanda.com'],
   ['billing_phone', 'Telepon / WhatsApp', '0812…'],

@@ -1,4 +1,4 @@
-# LandingKit v8 — Rilis "Maraton A–D"
+# Lamanin v8 — Rilis "Maraton A–D"
 
 Tanggal: 13 Desember 2026 · Cabang: `maraton-a-d`
 
@@ -62,8 +62,8 @@ Tabel `platform_secrets` tidak bisa dibaca pengguna mana pun (sudah diuji).
 | A10 | Tagihan transfer manual dibatalkan otomatis saat klik Midtrans | `midtrans-create` tidak lagi membatalkan tagihan manual; admin **bisa menandai lunas tagihan yang sempat dibatalkan** |
 | A11 | MRR dihitung dari voucher 100% | MRR dari tagihan lunas terakhir (dibagi bulan); masa coba/voucher/hadiah ditampilkan terpisah |
 | A12 | Slug terlarang hanya 8 kata | ±110 kata (bank, e-wallet, instansi, "login", "verifikasi", dll.) + pemeriksaan potongan kata rawan phishing — di klien & database |
-| A13 | Domain sendiri tanpa verifikasi | Verifikasi **DNS TXT** (`_landingkit.<domain>`), domain hanya dilayani setelah terverifikasi, ganti domain = verifikasi ulang, validasi format, domain platform ditolak, otomatis ditambahkan ke Vercel bila token dipasang |
-| A14 | Preview link WA/FB tampil judul LandingKit | `api/og.ts`: crawler media sosial mendapat meta judul/deskripsi/gambar halaman pelanggan (termasuk nama tamu undangan `?to=`) |
+| A13 | Domain sendiri tanpa verifikasi | Verifikasi **DNS TXT** (`_lamanin.<domain>`), domain hanya dilayani setelah terverifikasi, ganti domain = verifikasi ulang, validasi format, domain platform ditolak, otomatis ditambahkan ke Vercel bila token dipasang |
+| A14 | Preview link WA/FB tampil judul Lamanin | `api/og.ts`: crawler media sosial mendapat meta judul/deskripsi/gambar halaman pelanggan (termasuk nama tamu undangan `?to=`) |
 | A15 | Pengunjung mengunduh seluruh aplikasi | Semua rute dimuat terpisah; mode demo & template tidak ikut ke produksi. Unduhan JS halaman publik ±897 KB → ±614 KB (±185 KB gzip) |
 | + | Laporan penyalahgunaan | Tautan "Laporkan halaman ini" di halaman publik → tab **Laporan** di Superadmin (tutup / turunkan halaman) |
 

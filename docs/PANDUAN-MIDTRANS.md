@@ -1,6 +1,6 @@
-# Panduan Integrasi Midtrans — LandingKit
+# Panduan Integrasi Midtrans — Lamanin
 
-Panduan ini mengaktifkan **pembayaran otomatis** di LandingKit: pelanggan klik "Bayar Pro", membayar lewat QRIS / virtual account / e-wallet / kartu, dan paketnya **aktif sendiri** tanpa admin.
+Panduan ini mengaktifkan **pembayaran otomatis** di Lamanin: pelanggan klik "Bayar Pro", membayar lewat QRIS / virtual account / e-wallet / kartu, dan paketnya **aktif sendiri** tanpa admin.
 
 Kode integrasi sudah ada di repo. Yang perlu Anda lakukan hanya **akun, kunci, dan deploy** (± 30–45 menit untuk sandbox).
 
@@ -45,7 +45,7 @@ Transfer manual (kode unik + konfirmasi WhatsApp) tetap tersedia sebagai pilihan
 1. Buka **dashboard.midtrans.com** → **Daftar / Register**.
 2. Pilih jenis usaha: **Perorangan** atau **Badan Usaha (CV/PT)**. Metode pembayaran yang tersedia bisa berbeda antara keduanya — cek halaman "Differences in available payment methods" di docs Midtrans.
 3. Siapkan dokumen sesuai jenis usaha (KTP, NPWP, rekening bank, dan dokumen legal untuk badan usaha). Daftar resmi: docs Midtrans → *What are the legal documents required for Midtrans account registration?*
-4. Isi URL website: gunakan alamat landing page LandingKit Anda (mis. `https://landingkit.id`). Pastikan sudah ada halaman **harga**, **syarat & ketentuan**, **kebijakan privasi**, dan **kontak** — LandingKit sudah menyediakannya.
+4. Isi URL website: gunakan alamat landing page Lamanin Anda (mis. `https://lamanin.web.id`). Pastikan sudah ada halaman **harga**, **syarat & ketentuan**, **kebijakan privasi**, dan **kontak** — Lamanin sudah menyediakannya.
 
 > Mode **Sandbox** bisa langsung dipakai setelah mendaftar, sambil menunggu verifikasi akun Production.
 
@@ -91,7 +91,7 @@ npx supabase secrets set \
   APP_URL=https://app-anda.vercel.app
 ```
 
-- `APP_URL` = alamat aplikasi LandingKit Anda **tanpa garis miring di akhir**. Pelanggan kembali ke `APP_URL/dashboard/paket` setelah bayar.
+- `APP_URL` = alamat aplikasi Lamanin Anda **tanpa garis miring di akhir**. Pelanggan kembali ke `APP_URL/dashboard/paket` setelah bayar.
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, dan `SUPABASE_SERVICE_ROLE_KEY` sudah tersedia otomatis di Edge Function — tidak perlu diisi.
 
 ---
@@ -117,7 +117,7 @@ https://ABCDEFGHIJ.supabase.co/functions/v1/midtrans-webhook
 
 1. Dashboard Midtrans (Sandbox) → **Settings → Configuration**.
 2. **Payment Notification URL**: isi URL webhook dari Tahap 6.
-3. **Finish Redirect URL** boleh diisi `https://app-anda.vercel.app/dashboard/paket?bayar=selesai` (LandingKit juga mengirimkannya per transaksi).
+3. **Finish Redirect URL** boleh diisi `https://app-anda.vercel.app/dashboard/paket?bayar=selesai` (Lamanin juga mengirimkannya per transaksi).
 4. Klik **Update**. Gunakan tombol *Test notification* bila tersedia — webhook akan menjawab `OK`.
 
 ---

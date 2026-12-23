@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 /** Site Key Cloudflare Turnstile. Kosong = verifikasi Turnstile mati (honeypot & batas kiriman tetap aktif). */
 export const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() || ''
 
-/** Alamat aplikasi LandingKit (tempat turnstile.html). Bawaan: asal halaman saat ini. */
+/** Alamat aplikasi Lamanin (tempat turnstile.html). Bawaan: asal halaman saat ini. */
 export function appOrigin(): string {
   const env = (import.meta.env.VITE_APP_URL as string | undefined)?.trim()
   if (env) { try { return new URL(env).origin } catch { /* abaikan */ } }
@@ -13,7 +13,7 @@ export function appOrigin(): string {
 /**
  * Perlengkapan anti-spam untuk satu formulir:
  * - `stamp()` → kolom `_t` (lama mengisi dalam ms) & `_ts` (token Turnstile bila aktif)
- * - `token`/`frameSrc` untuk widget Turnstile (lewat iframe dari domain LandingKit)
+ * - `token`/`frameSrc` untuk widget Turnstile (lewat iframe dari domain Lamanin)
  * Server membuang kiriman dengan honeypot terisi atau `_t` < 1,5 detik.
  */
 export function useFormGuard(active: boolean) {

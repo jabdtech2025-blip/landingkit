@@ -1,11 +1,11 @@
-# LandingKit — Platform Landing Page, CMS & CRM
+# Lamanin — Platform Landing Page, CMS & CRM
 
-Platform multi-tenant: pelanggan daftar, pilih template, edit landing page dengan editor blok, terbitkan di subdomain (`namatoko.landingkit.id`) atau domain sendiri, dan menerima leads dari formulir.
+Platform multi-tenant: pelanggan daftar, pilih template, edit landing page dengan editor blok, terbitkan di subdomain (`namatoko.lamanin.web.id`) atau domain sendiri, dan menerima leads dari formulir.
 
 **Stack:** React + Vite + TypeScript + Tailwind · Supabase (Auth, Postgres, RLS) · Vercel
 
 ## Identitas merek
-Logo "Blok L" (sidebar + footer membentuk huruf L, ditambah satu blok modul — landing page yang dirakit dari kit). File di `public/brand/`: `landingkit-mark.svg/.png`, `landingkit-full-light.svg/.png` (untuk latar terang), `landingkit-full-dark.svg/.png` (untuk latar gelap); favicon di `public/favicon.svg`. Semua SVG berbasis path, tidak bergantung font terpasang. Warna merek: hitam `#0a0a0a`, putih, abu `#737373`.
+Logo sementara: tanda "Blok L" (huruf L + satu blok konten) dengan teks **Laman**in. File di `public/brand/`: `lamanin-mark.svg/png` (ikon), `lamanin-full-light.svg/png` dan `lamanin-full-dark.svg/png` (logo lengkap). Logo baru menyusul.
 
 ## Rilis terbaru
 **v9 (berjalan per tahap)** — catatan dan langkah pasang tiap tahap: **[docs/RILIS-V9.md](docs/RILIS-V9.md)**. Jalankan migrasi `supabase/migrations/v9_*.sql` berurutan setelah v8.
@@ -65,7 +65,7 @@ Logo "Blok L" (sidebar + footer membentuk huruf L, ditambah satu blok modul — 
 npm install
 npm run dev
 ```
-Masuk dengan `demo@landingkit.id` / `demo123` (superadmin, paket Bisnis) atau `rina@tokokue.id` / `demo123` (pengguna gratis dengan tagihan menunggu). Data tersimpan di localStorage.
+Masuk dengan `demo@lamanin.web.id` / `demo123` (superadmin, paket Bisnis) atau `rina@tokokue.id` / `demo123` (pengguna gratis dengan tagihan menunggu). Data tersimpan di localStorage.
 
 ## Produksi
 1. Buat project Supabase → SQL Editor → jalankan `supabase/schema.sql` (aman dijalankan ulang; juga meng-upgrade database v1). Untuk webhook, aktifkan ekstensi **pg_net**.
@@ -73,14 +73,14 @@ Masuk dengan `demo@landingkit.id` / `demo123` (superadmin, paket Bisnis) atau `r
 3. Daftar akun Anda di aplikasi, lalu jadikan superadmin:
    `update public.profiles set is_admin = true where email = 'anda@email.com';`
 4. Deploy ke Vercel (env yang sama). `vercel.json` sudah berisi rewrite SPA.
-5. **Subdomain:** tambahkan domain `landingkit.id` dan wildcard `*.landingkit.id` di Vercel (DNS wildcard CNAME/NS ke Vercel).
+5. **Subdomain:** tambahkan domain `lamanin.web.id` dan wildcard `*.lamanin.web.id` di Vercel (DNS wildcard CNAME/NS ke Vercel).
 6. **Domain kustom pelanggan:** pelanggan arahkan CNAME ke `cname.vercel-dns.com`, lalu admin menambahkan domainnya di project Vercel. Aplikasi otomatis mencocokkan hostname dengan kolom `custom_domain`.
 
 ## Pembayaran otomatis (Midtrans)
 Pelanggan membayar lewat QRIS / virtual account / e-wallet / kartu dan paket aktif otomatis lewat webhook. Kode ada di `supabase/functions/`; langkah akun, kunci, dan deploy ada di **[docs/PANDUAN-MIDTRANS.md](docs/PANDUAN-MIDTRANS.md)**. Di mode demo, alurnya disimulasikan tanpa uang sungguhan.
 
 ## Halaman bisnis
-Beranda (`/`) adalah landing page penjualan LandingKit: hero dengan ilustrasi produk, masalah → solusi, cara kerja, fitur mendalam, solusi per industri, perbandingan, harga bulanan/tahunan, keamanan, FAQ, dan footer lengkap. Halaman **Syarat & Ketentuan** (`/syarat`) dan **Kebijakan Privasi** (`/privasi`) tersedia sebagai templat — sesuaikan dan minta penasihat hukum meninjaunya sebelum dipakai resmi.
+Beranda (`/`) adalah landing page penjualan Lamanin: hero dengan ilustrasi produk, masalah → solusi, cara kerja, fitur mendalam, solusi per industri, perbandingan, harga bulanan/tahunan, keamanan, FAQ, dan footer lengkap. Halaman **Syarat & Ketentuan** (`/syarat`) dan **Kebijakan Privasi** (`/privasi`) tersedia sebagai templat — sesuaikan dan minta penasihat hukum meninjaunya sebelum dipakai resmi.
 
 ## Mengubah default
 - Nama aplikasi & rekening: `src/config.ts` / `.env`. Harga & batas paket diatur dari Superadmin → Paket (nilai awal ada di `DEFAULT_PLANS` dan seed `schema.sql`).

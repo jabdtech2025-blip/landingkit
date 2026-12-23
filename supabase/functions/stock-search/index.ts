@@ -9,7 +9,7 @@ import { corsHeaders, json } from '../_shared/midtrans.ts'
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const KEY = Deno.env.get('UNSPLASH_ACCESS_KEY') ?? ''
-const APP = 'landingkit'
+const APP = 'lamanin'
 const utm = (u: string) => `${u}${u.includes('?') ? '&' : '?'}utm_source=${APP}&utm_medium=referral`
 
 interface UPhoto {

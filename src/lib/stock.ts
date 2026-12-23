@@ -105,5 +105,5 @@ export async function searchUnsplashLegacy(q: string): Promise<StockResult[]> {
   const r = await fetch(`https://api.unsplash.com/search/photos?per_page=24&query=${encodeURIComponent(q)}`, { headers: { Authorization: `Client-ID ${UNSPLASH_KEY}` } })
   if (!r.ok) throw new Error('Pencarian Unsplash gagal')
   const j = await r.json() as { results: { id: string; urls: { regular: string; small: string }; alt_description: string | null; user: { name: string; links: { html: string } }; links: { download_location: string } }[] }
-  return j.results.map((x) => ({ id: x.id, url: x.urls.regular, thumb: x.urls.small, alt: x.alt_description ?? '', credit: x.user.name, creditUrl: `${x.user.links.html}?utm_source=landingkit&utm_medium=referral` }))
+  return j.results.map((x) => ({ id: x.id, url: x.urls.regular, thumb: x.urls.small, alt: x.alt_description ?? '', credit: x.user.name, creditUrl: `${x.user.links.html}?utm_source=lamanin&utm_medium=referral` }))
 }

@@ -1,6 +1,6 @@
-# LandingKit v9 — catatan rilis per tahap
+# Lamanin v9 — catatan rilis per tahap
 
-Rencana lengkap ada di dokumen "LandingKit — Penjelasan & Rencana Lanjutan setelah v8".
+Rencana lengkap ada di dokumen "Lamanin — Penjelasan & Rencana Lanjutan setelah v8".
 Setiap tahap di-push terpisah ke `main`. Fitur yang butuh kunci layanan **mati dengan sendirinya**
 sampai kuncinya dipasang, jadi aplikasi tetap aman walau langkah pemasangan belum dikerjakan.
 
@@ -25,11 +25,11 @@ Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` ds
 - **Anti-spam formulir, keranjang, dan ucapan tamu** (aktif begitu SQL dijalankan, tanpa kunci apa pun):
   - Kolom jebakan bot (honeypot) kini juga diperiksa di server.
   - Kiriman yang terjadi kurang dari 1,5 detik setelah formulir muncul dibuang diam-diam.
-  - Batas kiriman per jaringan: 15 per halaman per 10 menit, 300 per jam di seluruh LandingKit.
+  - Batas kiriman per jaringan: 15 per halaman per 10 menit, 300 per jam di seluruh Lamanin.
     Batasnya sengaja longgar karena banyak pengunjung berbagi IP (WiFi pesantren/kantor, jaringan seluler).
     IP tidak disimpan; yang disimpan hanya hash harian, dan catatannya dihapus otomatis setelah 1 hari.
   - Batas total per halaman dinaikkan dari 30 menjadi 120 per 10 menit, supaya lonjakan iklan tidak tertolak.
-- **Cloudflare Turnstile (opsional):** widget verifikasi di formulir dan keranjang, dimuat dari domain LandingKit
+- **Cloudflare Turnstile (opsional):** widget verifikasi di formulir dan keranjang, dimuat dari domain Lamanin
   (`public/turnstile.html`) lewat iframe. Karena itu halaman yang tampil di domain pelanggan pun cukup memakai
   satu hostname di Cloudflare. Superadmin → Pengaturan punya sakelar "Wajibkan verifikasi Turnstile".
 - **Sentry (opsional):** error di browser terkirim ke Sentry. Tanpa `VITE_SENTRY_DSN`, pustakanya tidak ikut
@@ -42,7 +42,7 @@ Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` ds
 1. **SQL (wajib agar anti-spam server aktif):** jalankan `supabase/migrations/v9_01_fondasi.sql` di SQL Editor.
    Sebelum dijalankan, aplikasi tetap normal; perlindungannya saja yang belum aktif di server.
 2. **Turnstile (opsional, gratis):**
-   1. dash.cloudflare.com → Turnstile → Add widget → hostname: domain aplikasi LandingKit
+   1. dash.cloudflare.com → Turnstile → Add widget → hostname: domain aplikasi Lamanin
       (mis. `landingkit-seven.vercel.app`; tambahkan domain utama nanti) → mode *Managed*.
    2. Salin **Site Key** → Vercel → Environment Variables: `VITE_TURNSTILE_SITE_KEY`.
       Bila aplikasi juga dibuka lewat domain lain, isi `VITE_APP_URL` dengan alamat utama aplikasi.
@@ -91,7 +91,7 @@ rencana, bagian "Tahap 2 · Hasil riset editor". Keputusan utama: tetap editor b
   video, foto sebelum–sesudah kosong, tabel perbandingan tanpa baris.
 - **Kode tambahan di `<head>`** (Atur → paling bawah, paket Pro): untuk tag verifikasi Google/Facebook, live chat, dll.
   Hanya tag meta/link/script/noscript/style. **Hanya dijalankan di domain sendiri yang terverifikasi**, tidak di alamat
-  LandingKit, subdomain, maupun pratinjau, sehingga skrip tidak bisa menyentuh sesi login pengguna LandingKit.
+  Lamanin, subdomain, maupun pratinjau, sehingga skrip tidak bisa menyentuh sesi login pengguna Lamanin.
 
 ### Teks kaya (menyusul di commit terpisah)
 - Kolom teks panjang (deskripsi, subjudul, isi) bisa **tebal**, *miring*, dan bertautan: sorot teks di kanvas → toolbar
@@ -171,7 +171,7 @@ rencana, bagian "Tahap 2 · Hasil riset editor". Keputusan utama: tetap editor b
 ### Pemasangan
 1. Jalankan `supabase/migrations/v9_04_media.sql`.
 2. **Cloudflare R2** (opsional, disarankan sebelum pengguna banyak):
-   1. Cloudflare → R2 → *Create bucket*, mis. `landingkit-media`.
+   1. Cloudflare → R2 → *Create bucket*, mis. `lamanin-media`.
    2. Bucket → *Settings* → *Public access*: hubungkan **custom domain** (mis. `media.domainanda.com`, disarankan) atau
       aktifkan `r2.dev` (hanya untuk uji coba, ada batas kecepatan).
    3. Bucket → *Settings* → *CORS policy*, tempel:
@@ -185,7 +185,7 @@ rencana, bagian "Tahap 2 · Hasil riset editor". Keputusan utama: tetap editor b
    5. Pasang secret & deploy:
       ```bash
       supabase secrets set R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
-        R2_BUCKET=landingkit-media R2_PUBLIC_URL=https://media.domainanda.com
+        R2_BUCKET=lamanin-media R2_PUBLIC_URL=https://media.domainanda.com
       supabase functions deploy media-r2
       ```
    6. Admin → Pengaturan → *Penyimpanan foto* harus bertuliskan "Cloudflare R2 aktif". Unggah satu foto untuk mencoba,
@@ -313,7 +313,7 @@ utama tetap bekerja.
 1. Jalankan `supabase/migrations/v9_06_bisnis.sql`.
 2. Superadmin → Pengaturan → isi *Identitas di invoice & kuitansi*.
 
-Sebelum SQL dijalankan: invoice/kuitansi tetap bisa dicetak (penagih tampil sebagai "LandingKit"), tab Ringkasan
+Sebelum SQL dijalankan: invoice/kuitansi tetap bisa dicetak (penagih tampil sebagai "Lamanin"), tab Ringkasan
 menampilkan pesan untuk menjalankan migrasi.
 
 ### Catatan
@@ -331,7 +331,7 @@ menampilkan pesan untuk menjalankan migrasi.
 ## Tahap 9 · Pertumbuhan
 
 ### Yang berubah
-- **Halaman penjualan LandingKit** (beranda): kartu fitur baru (situs multi-halaman, blog, review klien, kerja tim, 494
+- **Halaman penjualan Lamanin** (beranda): kartu fitur baru (situs multi-halaman, blog, review klien, kerja tim, 494
   foto, bahasa Inggris, galeri komunitas, ajak teman), FAQ baru (agensi, multi-halaman, program ajak teman), pita "baru"
   diperbarui, tautan Pusat bantuan.
 - **Ajak teman (referral kredit).** Paket & tagihan → kartu *Ajak teman*: tautan `…/daftar?ref=KODE` + statistik

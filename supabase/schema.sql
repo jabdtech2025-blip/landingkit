@@ -1,5 +1,5 @@
 -- =========================================================
--- LandingKit v2 — skema Supabase (jalankan di SQL Editor)
+-- Lamanin v2 — skema Supabase (jalankan di SQL Editor)
 -- Aman dijalankan ulang; juga meng-upgrade database v1.
 -- =========================================================
 
@@ -68,7 +68,7 @@ alter table public.plans add column if not exists promo_until timestamptz;
 
 insert into public.plans (id, name, tagline, price, sort, highlight, pages, collections, entries, versions, badge, custom_domain, csv, sources, integrations, custom_css, schedule, features) values
   ('free', 'Gratis', 'Untuk mencoba & usaha baru', 0, 0, false, 1, 1, 20, 3, true, false, false, false, false, false, false,
-    array['1 landing page','Subdomain gratis','Form leads + CRM','Analitik dasar','1 koleksi konten (20 entri)','Riwayat 3 versi','Badge "Dibuat dengan LandingKit"']),
+    array['1 landing page','Subdomain gratis','Form leads + CRM','Analitik dasar','1 koleksi konten (20 entri)','Riwayat 3 versi','Badge "Dibuat dengan Lamanin"']),
   ('pro', 'Pro', 'Untuk bisnis yang serius beriklan', 49000, 1, true, 5, 10, 500, 30, false, true, true, true, true, true, true,
     array['5 landing page','Tanpa badge','Domain sendiri','10 koleksi konten (500 entri)','Jadwal terbit & CSS kustom','Sumber trafik & klik tombol','Meta Pixel, GA4, webhook','Ekspor CSV','Riwayat 30 versi']),
   ('bisnis', 'Bisnis', 'Untuk agensi & multi-brand', 149000, 2, false, 25, 50, 5000, 30, false, true, true, true, true, true, true,

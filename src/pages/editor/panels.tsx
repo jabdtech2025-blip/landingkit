@@ -148,7 +148,7 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [verifying, setVerifying] = useState(false)
   const setSeo = (k: keyof PageContent['seo'], v: string | boolean) => setContent({ ...content, seo: { ...content.seo, [k]: v } })
-  const txtName = page.custom_domain ? `_landingkit.${page.custom_domain.replace(/^www\./, '')}` : ''
+  const txtName = page.custom_domain ? `_lamanin.${page.custom_domain.replace(/^www\./, '')}` : ''
   async function verify() {
     setVerifying(true); setMsg(null)
     try {
@@ -244,7 +244,7 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
               value={content.headCode ?? ''} onChange={(e) => setContent({ ...content, headCode: e.target.value.slice(0, 10000) })} />
             <p className="mt-1 text-xs text-neutral-500">
               Untuk tag verifikasi (Google Search Console, Facebook), live chat (Tawk.to, Crisp), atau pelacak lain. Hanya tag &lt;meta&gt;, &lt;link&gt;, &lt;script&gt;, &lt;noscript&gt;, dan &lt;style&gt; yang dipakai.
-              <b> Demi keamanan, kode ini hanya berjalan saat halaman dibuka lewat domain sendiri yang sudah terverifikasi</b>, tidak di alamat LandingKit maupun pratinjau.
+              <b> Demi keamanan, kode ini hanya berjalan saat halaman dibuka lewat domain sendiri yang sudah terverifikasi</b>, tidak di alamat Lamanin maupun pratinjau.
             </p>
           </>
         ) : <Locked text="Kode tambahan tersedia di paket Pro (bersama domain sendiri)." />}

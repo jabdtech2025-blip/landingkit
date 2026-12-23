@@ -252,7 +252,7 @@ export function StockPicker({ onPick, onClose }: { onPick: (url: string) => void
               </button>
               <div className="truncate px-2 py-1 text-left text-[11px] text-neutral-500">
                 {p.credit
-                  ? <>Foto: <a href={p.creditUrl} target="_blank" rel="noreferrer" className="underline">{p.credit}</a> · <a href={p.photoUrl ?? 'https://unsplash.com/?utm_source=landingkit&utm_medium=referral'} target="_blank" rel="noreferrer" className="underline">Unsplash</a></>
+                  ? <>Foto: <a href={p.creditUrl} target="_blank" rel="noreferrer" className="underline">{p.credit}</a> · <a href={p.photoUrl ?? 'https://unsplash.com/?utm_source=lamanin&utm_medium=referral'} target="_blank" rel="noreferrer" className="underline">Unsplash</a></>
                   : p.alt}
               </div>
             </div>
