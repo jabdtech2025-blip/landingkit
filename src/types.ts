@@ -119,6 +119,8 @@ export interface Theme {
   spacing?: 'compact' | 'normal' | 'airy'
   anim?: 'none' | 'fade' | 'up' | 'zoom'
   pattern?: 'none' | 'dots' | 'grid' | 'glow'
+  /** ikut berubah saat gaya merek akun diubah */
+  followBrand?: boolean
 }
 
 export interface Seo {
@@ -212,6 +214,9 @@ export interface Page {
   /** domain sudah diverifikasi lewat DNS TXT */
   domain_verified?: boolean
   domain_token?: string | null
+  /** diajukan anggota tim untuk diterbitkan */
+  review_requested_at?: string | null
+  review_requested_by?: string | null
   webhook_url: string | null
   views: number
   created_at: string
@@ -296,6 +301,8 @@ export interface Profile {
   brand?: Brand | null
   notify?: NotifySettings | null
   trial_used?: boolean
+  /** anggota tim harus mengajukan review sebelum terbit */
+  require_review?: boolean
 }
 
 /** Identitas merek akun — dipakai untuk semua halaman baru */
@@ -311,6 +318,12 @@ export interface Brand {
   email?: string
   address?: string
   instagram?: string
+  /** gaya merek global: dipakai halaman yang "mengikuti gaya merek" */
+  radius?: Theme['radius']
+  buttonShape?: ButtonTheme['shape']
+  buttonStyle?: ButtonTheme['style']
+  headingWeight?: Theme['headingWeight']
+  card?: Theme['card']
 }
 
 /** Notifikasi lead baru (dikirim server, butuh layanan WA/email dikonfigurasi admin) */
@@ -347,6 +360,19 @@ export interface AbuseReport {
   detail: string
   contact: string
   status: 'open' | 'resolved'
+  created_at: string
+}
+
+export interface PageComment {
+  id: string
+  page_id?: string
+  block_id: string | null
+  author_id?: string | null
+  author_name: string
+  /** comment = komentar biasa · approval = klien menyetujui · review = diajukan terbit · return = dikembalikan pemilik */
+  kind: 'comment' | 'approval' | 'review' | 'return'
+  body: string
+  resolved: boolean
   created_at: string
 }
 

@@ -181,5 +181,46 @@ ok(await leadCount() === n0 + 1, 'Edge Function (service_role) bisa mengirim set
 ok((await q(`select current_setting('lk.captcha', true) v`))[0].v !== 'ok', 'izin captcha tidak tertinggal setelah dipakai')
 await as(ADM, () => q(`select public.admin_save_settings('{"turnstile_required":false}'::jsonb)`))
 
+console.log('\n[Gaya merek, komentar, review (v9 tahap 4)]')
+await db.exec(`update public.profiles set brand = '{"primary":"#123456","font":"Poppins","buttonShape":"pill","accent":"#ff0000"}' where id = '${A}'`)
+await db.exec(`update public.pages set content = jsonb_set(content, '{theme}', coalesce(content->'theme', '{}'::jsonb) || '{"followBrand":true}') where id = '${page.id}'`)
+const pubBefore = (await q(`select published_content->'theme'->>'primary' p from public.pages where id=$1`, [page.id]))[0].p
+const nApplied = (await as(A, () => q(`select public.apply_brand_style() n`)))[0].n
+const th = (await q(`select content->'theme' t from public.pages where id=$1`, [page.id]))[0].t
+ok(nApplied === 1 && th.primary === '#123456' && th.font === 'Poppins' && th.button?.shape === 'pill' && th.colors?.accent === '#ff0000', 'gaya merek diterapkan ke halaman yang mengikutinya')
+ok((await q(`select published_content->'theme'->>'primary' p from public.pages where id=$1`, [page.id]))[0].p === pubBefore, 'versi terbit yang belum mengikuti merek tidak diubah')
+await as(A, () => q(`select public.publish_page($1)`, [page.id]))
+await db.exec(`update public.profiles set brand = brand || '{"primary":"#654321"}' where id = '${A}'`)
+await as(A, () => q(`select public.apply_brand_style()`))
+ok((await q(`select published_content->'theme'->>'primary' p from public.pages where id=$1`, [page.id]))[0].p === '#654321', 'ganti merek → halaman terbit ikut berubah tanpa terbit ulang')
+ok((await as(B, () => q(`select public.apply_brand_style() n`)))[0].n === 0, 'pengguna lain tidak bisa mengubah halaman pemilik lewat merek')
+
+await db.exec(`update public.profiles set require_review = true where id = '${A}'`)
+await db.exec(`update public.team_members set role = 'editor' where owner_id = '${A}' and lower(email) = 'b@x.com'`)
+ok(/persetujuan pemilik/.test(await as(B, () => err(q(`select public.publish_page($1)`, [page.id]))) ?? ''), 'review wajib → editor tidak bisa langsung menerbitkan')
+ok(/persetujuan pemilik/.test(await as(B, () => err(q(`select public.schedule_page($1, now() + interval '1 day')`, [page.id]))) ?? ''), 'review wajib → editor juga tidak bisa menjadwalkan terbit')
+await as(B, () => q(`select public.request_review($1, 'Mohon dicek')`, [page.id]))
+ok(!!(await q(`select review_requested_at from public.pages where id=$1`, [page.id]))[0].review_requested_at, 'editor mengajukan halaman untuk terbit')
+ok((await q(`select count(*)::int n from public.page_comments where page_id=$1 and kind='review'`, [page.id]))[0].n === 1, 'ajuan tercatat di komentar')
+await as(A, () => q(`select public.publish_page($1)`, [page.id]))
+ok(!(await q(`select review_requested_at from public.pages where id=$1`, [page.id]))[0].review_requested_at, 'pemilik menerbitkan → ajuan selesai')
+ok(/pemilik/.test(await as(B, () => err(q(`select public.return_review($1, 'x')`, [page.id]))) ?? ''), 'hanya pemilik yang bisa mengembalikan ajuan')
+
+await as(B, () => q(`insert into public.page_comments (page_id, owner_id, block_id, author_id, author_name, body) values ($1, $2, 'b1', $3, 'Budi', 'Ganti foto hero')`, [page.id, A, B]))
+ok((await as(A, () => q(`select count(*)::int n from public.page_comments where block_id='b1'`)))[0].n === 1, 'komentar anggota tim terbaca pemilik')
+ok(!!(await as(B, () => err(q(`insert into public.page_comments (page_id, owner_id, author_id, author_name, body) values ($1, $2, $3, 'Palsu', 'x')`, [page.id, A, A])))), 'tidak bisa berkomentar atas nama orang lain')
+await db.exec(`update public.team_members set role = 'viewer' where owner_id = '${A}' and lower(email) = 'b@x.com'`)
+ok(await as(B, () => err(q(`insert into public.page_comments (page_id, owner_id, author_id, author_name, body) values ($1, $2, $3, 'Budi', 'Viewer berkomentar')`, [page.id, A, B]))) === null, 'anggota "Lihat saja" boleh berkomentar')
+ok((await as(null, () => q(`select count(*)::int n from public.page_comments`)))[0].n === 0, 'pengunjung tanpa login tidak bisa membaca komentar')
+const tok = (await q(`select preview_token t from public.pages where id=$1`, [page.id]))[0].t
+ok(/tidak berlaku/.test(await as(null, () => err(q(`select public.add_review_comment('kopi', '00000000-0000-0000-0000-000000000000', null, 'Klien', 'x')`))) ?? ''), 'tautan review dengan token salah ditolak')
+const slugNow = (await q(`select slug from public.pages where id=$1`, [page.id]))[0].slug
+await as(null, () => q(`select public.add_review_comment($1, $2, 'b1', 'Pak Andi', 'Warna tombol kurang kontras')`, [slugNow, tok]))
+await as(null, () => q(`select public.add_review_comment($1, $2, null, 'Pak Andi', '', 'approval')`, [slugNow, tok]))
+const rc = (await as(null, () => q(`select public.review_comments($1, $2) j`, [slugNow, tok])))[0].j
+ok(rc.some((c) => c.author_name === 'Pak Andi (klien)' && c.kind === 'approval'), 'klien bisa berkomentar & menyetujui lewat tautan review')
+ok(rc.every((c) => c.author_name.endsWith('(klien)')), 'diskusi internal tim tidak terlihat oleh klien')
+await db.exec(`update public.profiles set require_review = false where id = '${A}'`)
+
 console.log(fails ? `\n✗ ${fails} uji gagal` : '\n✓ Semua uji lulus')
 process.exit(fails ? 1 : 0)

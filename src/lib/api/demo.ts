@@ -1,5 +1,6 @@
+import { applyBrandToTheme } from '../brand'
 import type { Api } from './types'
-import type { AbuseReport, TeamMember, UserSection, UserTemplate } from '../../types'
+import type { AbuseReport, PageComment, TeamMember, UserSection, UserTemplate } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage, Wish } from '../../types'
 import { makeBlock } from '../../blocks/schema'
 import { DEFAULT_PLANS, normalPriceFor, priceFor } from '../../config'
@@ -25,6 +26,7 @@ interface DemoDB {
   session: string | null
   userTemplates?: UserTemplate[]
   userSections?: UserSection[]
+  comments?: (PageComment & { page_id: string })[]
   reports?: AbuseReport[]
   team?: TeamMember[]
 }
@@ -234,6 +236,47 @@ export function demoApi(): Api {
     async signOut() { const db = load(); db.session = null; save(db); emit() },
     async getProfile() { const u = me(load()); return u ? strip(u) : null },
     async updateProfile(patch) { const db = load(); Object.assign(mustMe(db), patch); save(db) },
+    async applyBrandStyle() {
+      const db = load(); const u = mustMe(db); const b = u.brand ?? {}
+      let n = 0
+      for (const p of db.pages.filter((x) => x.owner_id === u.id && x.content.theme?.followBrand)) {
+        p.content = { ...p.content, theme: applyBrandToTheme(p.content.theme, b) }
+        if (p.published_content?.theme?.followBrand) p.published_content = { ...p.published_content, theme: applyBrandToTheme(p.published_content.theme, b) }
+        n++
+      }
+      save(db); return n
+    },
+    async listComments(pageId) { return (load().comments ?? []).filter((c) => c.page_id === pageId) },
+    async addComment(pageId, blockId, body) {
+      const db = load(); const u = mustMe(db)
+      db.comments = [...(db.comments ?? []), { id: uuid(), page_id: pageId, block_id: blockId, author_id: u.id, author_name: u.full_name || u.email, kind: 'comment', body: body.trim(), resolved: false, created_at: now() }]
+      save(db)
+    },
+    async resolveComment(id, resolved) { const db = load(); const c = (db.comments ?? []).find((x) => x.id === id); if (c) c.resolved = resolved; save(db) },
+    async deleteComment(id) { const db = load(); db.comments = (db.comments ?? []).filter((c) => c.id !== id); save(db) },
+    async requestReview(pageId, note) {
+      const db = load(); const u = mustMe(db); const p = db.pages.find((x) => x.id === pageId); if (!p) throw new Error('Halaman tidak ditemukan')
+      Object.assign(p, { review_requested_at: now(), review_requested_by: u.id })
+      db.comments = [...(db.comments ?? []), { id: uuid(), page_id: pageId, block_id: null, author_id: u.id, author_name: u.full_name || u.email, kind: 'review', body: note.trim() || 'Mengajukan halaman ini untuk diterbitkan.', resolved: false, created_at: now() }]
+      save(db)
+    },
+    async returnReview(pageId, note) {
+      const db = load(); const u = mustMe(db); const p = db.pages.find((x) => x.id === pageId); if (!p) throw new Error('Halaman tidak ditemukan')
+      Object.assign(p, { review_requested_at: null, review_requested_by: null })
+      db.comments = [...(db.comments ?? []), { id: uuid(), page_id: pageId, block_id: null, author_id: u.id, author_name: u.full_name || u.email, kind: 'return', body: note.trim() || 'Perlu diperbaiki dulu.', resolved: false, created_at: now() }]
+      save(db)
+    },
+    async reviewComments(slug, token) {
+      const db = load(); const p = db.pages.find((x) => x.slug === slug && x.preview_token === token)
+      return p ? (db.comments ?? []).filter((c) => c.page_id === p.id && !c.author_id) : [] // hanya catatan klien
+    },
+    async addReviewComment(slug, token, blockId, name, body, kind = 'comment') {
+      const db = load(); const p = db.pages.find((x) => x.slug === slug && x.preview_token === token)
+      if (!p) throw new Error('Tautan review tidak berlaku lagi')
+      if (!name.trim()) throw new Error('Isi nama Anda dulu')
+      db.comments = [...(db.comments ?? []), { id: uuid(), page_id: p.id, block_id: blockId, author_id: null, author_name: `${name.trim().slice(0, 60)} (klien)`, kind, body: kind === 'approval' ? (body.trim() || 'Halaman disetujui.') : body.trim(), resolved: false, created_at: now() }]
+      save(db)
+    },
     async getSettings() { return { trial_days: 14, trial_plan: 'pro', ...load().settings } },
     async startTrial() {
       const db = load(); const u = mustMe(db)
@@ -333,7 +376,7 @@ export function demoApi(): Api {
     },
     async publishPage(id) {
       const db = load(); const p = ownPage(db, id)
-      Object.assign(p, { published: true, published_content: structuredClone(p.content), published_at: now(), scheduled_content: null, scheduled_at: null })
+      Object.assign(p, { published: true, published_content: structuredClone(p.content), published_at: now(), scheduled_content: null, scheduled_at: null, review_requested_at: null, review_requested_by: null })
       addVersion(db, p, 'Diterbitkan'); save(db); return structuredClone(p)
     },
     async unpublishPage(id) {

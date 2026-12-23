@@ -9,7 +9,7 @@ import { templates, TEMPLATE_CATEGORIES } from '../templates'
 import { makeBlock } from '../blocks/schema'
 import type { Page, PageContent, UserTemplate } from '../types'
 import { normalizeContent, sameContent } from '../lib/content'
-import { applyBrandToContent } from '../lib/brand'
+import { applyBrandToContent, brandHasStyle } from '../lib/brand'
 import { BlockThumb } from './editor/SectionLibrary'
 
 /** Ganti teks halaman dengan hasil AI (hanya kolom teks yang sudah ada) */
@@ -66,6 +66,8 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
       content.blocks = content.blocks.map((b) => ({ ...makeBlock(b.type, b.props), hidden: b.hidden, style: b.style, globalId: b.globalId })) // id unik
       // isi cepat: merek akun + data yang diketik di sini
       content = applyBrandToContent(content, { ...(profile?.brand ?? {}), name: title || profile?.brand?.name, whatsapp: wa || profile?.brand?.whatsapp, address: address || profile?.brand?.address })
+      // halaman baru otomatis mengikuti gaya merek bila merek punya pengaturan gaya
+      if (brandHasStyle(profile?.brand)) content = { ...content, theme: { ...content.theme, followBrand: true } }
       if (tab === 'templates') content.seo = { ...content.seo, title: tagline ? `${title} — ${tagline}` : title, description: tagline || content.seo.description }
       if (useAi && api.aiEnabled && about.trim()) {
         setBusy('AI menulis isi halaman…')

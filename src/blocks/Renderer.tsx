@@ -1918,6 +1918,8 @@ interface Props {
   tools?: (b: Block, index: number) => ReactNode
   /** Editor: tombol "+ Tambah bagian" di batas bawah blok; index = posisi sisip */
   inserter?: (index: number) => ReactNode
+  /** Editor: lencana kecil di pojok kiri atas blok (mis. jumlah komentar) */
+  badge?: (b: Block) => ReactNode
 }
 
 // ---------- widget konversi ----------
@@ -2121,7 +2123,7 @@ function BlockGuard({ b, editing, children }: { b: Block; editing: boolean; chil
   )
 }
 
-export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes, variant, widgets: showWidgets = true, onReport, tools, inserter }: Props) {
+export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes, variant, widgets: showWidgets = true, onReport, tools, inserter, badge }: Props) {
   const content = useMemo(() => normalizeContent(rawContent), [rawContent])
   const cartOn = !!content.cart?.enabled && !filter
   const [cart, setCart] = useState<CartItem[]>([])
@@ -2150,13 +2152,14 @@ export default function Renderer({ content: rawContent, globals, collections, pr
     const isNav = b.type === 'navbar' && b.props.sticky !== 'no'
     const bgv = bgVideoOf(b.style)
     const media = bgv ? <BgVideo src={bgv} poster={b.style?.bgImage} overlay={b.style?.overlay} /> : null
-    const node = <div style={style} className={`${cls} ${isNav ? 'sticky top-0 z-40' : ''} ${media ? 'relative isolate overflow-hidden' : ''}`} data-lk-sticky={isNav || undefined}>{media}{inner}</div>
+    const node = <div style={style} className={`${cls} ${isNav ? 'sticky top-0 z-40' : ''} ${media ? 'relative isolate overflow-hidden' : ''}`} data-lk-sticky={isNav || undefined} data-block-id={b.id}>{media}{inner}</div>
     if (!onSelect) return <div key={b.id} className={isNav ? 'contents' : undefined}>{node}</div>
     const badges = [b.hidden && 'DISEMBUNYIKAN', b.globalId && 'GLOBAL', b.style?.show === 'desktop' && 'DESKTOP SAJA', b.style?.show === 'mobile' && 'HP SAJA'].filter(Boolean)
     return (
       <div key={b.id} data-block-id={b.id} onClickCapture={(e) => { if (!(e.target as HTMLElement).closest('[data-lk-tool]')) onSelect(b.id) }}
         className={`group/blk relative cursor-pointer outline-offset-[-2px] ${b.hidden ? 'opacity-35' : ''} ${selectedId === b.id ? 'z-[1] outline outline-2 outline-indigo-500' : 'hover:outline hover:outline-1 hover:outline-indigo-300'}`}>
         {selectedId === b.id && tools && <div data-lk-tool className="absolute right-2 top-2 z-[60]">{tools(b, idx)}</div>}
+        {badge && (() => { const n = badge(b); return n ? <div className="pointer-events-none absolute left-2 top-2 z-[60]">{n}</div> : null })()}
         {inserter && b.type !== 'footer' && (
           <div data-lk-tool className={`absolute bottom-0 left-1/2 z-[60] -translate-x-1/2 translate-y-1/2 transition-opacity ${selectedId === b.id ? 'opacity-100' : 'opacity-0 group-hover/blk:opacity-100'}`}>{inserter(idx + 1)}</div>
         )}

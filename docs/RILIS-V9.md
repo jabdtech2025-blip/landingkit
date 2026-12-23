@@ -8,6 +8,7 @@ sampai kuncinya dipasang, jadi aplikasi tetap aman walau langkah pemasangan belu
 |---|---|---|
 | 1 · Fondasi | Anti-spam formulir, Sentry, CI | `supabase/migrations/v9_01_fondasi.sql` |
 | 3 · Editor I | Toolbar kanvas, sisip bagian, blok baru, ikon, HP, Bagian saya, kode head | `supabase/migrations/v9_02_editor.sql` |
+| 4 · Editor II | Gaya merek global, komentar tim, review sebelum terbit, review klien | `supabase/migrations/v9_03_tim.sql` |
 
 Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` dst. Semua aman dijalankan ulang.
 
@@ -101,3 +102,38 @@ rencana, bagian "Tahap 2 · Hasil riset editor". Keputusan utama: tetap editor b
 - `npm run test:sql` lulus (termasuk migrasi v9_02 dijalankan 2×).
 - `npm run test:ui`: semua uji lama + 8 uji baru (toolbar kanvas, naikkan dari kanvas, sisip setelah hero, tabel
   perbandingan, tombol Gaya, pengaturan HP, Bagian saya, sebelum–sesudah).
+
+---
+
+## Tahap 4 · Editor II
+
+### Yang berubah
+- **Gaya merek global.** Akun → Identitas merek kini punya bagian *Gaya tampilan*: sudut, ketebalan judul, bentuk &
+  gaya tombol, gaya kartu (di samping warna & font yang sudah ada). Di editor → tab Tema ada centang
+  **Ikuti gaya merek akun**. Halaman yang dicentang ikut berubah setiap merek disimpan — **termasuk versi yang sudah
+  terbit**, tanpa perlu terbit ulang. Mengubah warna/font/tombol secara manual di halaman itu otomatis melepas ikatannya
+  (ada pemberitahuan). Halaman baru otomatis mengikuti bila merek punya pengaturan gaya.
+- **Komentar tim per bagian.** Panel blok punya *Komentar bagian ini*; tab baru **Komentar** di editor berisi semua
+  catatan, filter yang selesai, dan lompat ke bagiannya. Bagian yang punya komentar terbuka diberi lencana di kanvas.
+  Anggota "Lihat saja" juga bisa berkomentar. Hanya penulis/pemilik yang bisa menghapus.
+- **Review sebelum terbit.** Akun → Anggota tim → *Wajibkan persetujuan sebelum terbit*. Bila aktif, editor tidak bisa
+  menerbitkan/menjadwalkan (dicegah di database); tombol Terbitkan berubah menjadi alur **Ajukan untuk terbit** dengan
+  catatan. Pemilik melihat banner di editor: **Setujui & terbitkan** atau **Kembalikan** dengan catatan.
+- **Review klien tanpa akun.** Menu Terbitkan → *Salin tautan review klien*. Klien membuka pratinjau draf dalam mode
+  review: klik bagian mana pun untuk berkomentar, lalu **Setujui halaman**. Klien hanya melihat catatan klien;
+  diskusi internal tim tidak ditampilkan. Dibatasi 30 komentar per jam per halaman.
+
+### Belum dikerjakan dari daftar Tahap 4
+- **Kunci bagian** (mencegah bagian diubah anggota tim). Ditunda karena perlu penegakan di database agar tidak hanya
+  sekadar tampilan; akan digabung saat paket agensi (Tahap 9).
+
+### Pemasangan
+- Jalankan `supabase/migrations/v9_03_tim.sql`. Sebelum dijalankan: tab Komentar kosong, tombol kirim komentar/review
+  menampilkan pesan "Fitur ini belum aktif", dan merek tetap tersimpan tetapi belum diterapkan otomatis ke halaman.
+
+### Diuji
+- `npm run test:sql`: +17 uji (merek diterapkan ke draf & versi terbit hanya bila mengikuti, pengguna lain tak bisa
+  memicu, review wajib menahan terbit & jadwal, ajuan/kembalikan, RLS komentar, viewer boleh berkomentar, pengunjung
+  tak bisa membaca, review klien dengan token benar/salah, diskusi internal tersembunyi dari klien).
+- `npm run test:ui`: +10 uji (lencana komentar, tab Komentar, tandai selesai, mode review klien, komentar & persetujuan
+  klien, persetujuan tampil di editor, simpan merek → halaman ikut berubah).

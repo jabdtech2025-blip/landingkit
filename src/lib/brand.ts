@@ -8,8 +8,22 @@ export function applyBrandToTheme(t: Theme, b: Brand): Theme {
   if (has(b.accent)) next.colors = { ...(t.colors ?? {}), accent: b.accent }
   if (has(b.font)) next.font = b.font!
   if (has(b.headingFont)) next.headingFont = b.headingFont
+  if (b.radius) next.radius = b.radius
+  if (b.headingWeight) next.headingWeight = b.headingWeight
+  if (b.card) next.card = b.card
+  if (b.buttonShape || b.buttonStyle) next.button = { ...(t.button ?? {}), ...(b.buttonShape ? { shape: b.buttonShape } : {}), ...(b.buttonStyle ? { style: b.buttonStyle } : {}) }
   return next
 }
+
+/** Kunci tema yang diatur oleh gaya merek (mengubahnya di halaman memutus ikatan "ikuti gaya merek") */
+export function touchesBrandStyle(before: Theme, after: Theme): boolean {
+  const pick = (t: Theme) => JSON.stringify([t.primary, t.colors?.accent, t.font, t.headingFont, t.radius, t.headingWeight, t.card, t.button?.shape, t.button?.style])
+  return pick(before) !== pick(after)
+}
+
+/** Apakah merek punya pengaturan gaya (bukan hanya kontak) */
+export const brandHasStyle = (b?: Brand | null) =>
+  !!b && [b.primary, b.accent, b.font, b.headingFont, b.radius, b.buttonShape, b.buttonStyle, b.headingWeight, b.card].some((v) => !!v && String(v).trim() !== '')
 
 /** Isi identitas merek ke halaman: warna, font, nomor WA, logo/nama di navbar & footer, kontak */
 export function applyBrandToContent(c: PageContent, b: Brand): PageContent {

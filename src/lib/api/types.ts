@@ -1,7 +1,7 @@
 import type {
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
   AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage, Wish,
-  AbuseReport, TeamMember, UserSection, UserTemplate, Workspace,
+  AbuseReport, PageComment, TeamMember, UserSection, UserTemplate, Workspace,
 } from '../../types'
 
 /** Tugas penulis AI */
@@ -25,7 +25,20 @@ export interface Api {
   signIn(email: string, password: string): Promise<void>
   signOut(): Promise<void>
   getProfile(): Promise<Profile | null>
-  updateProfile(patch: Partial<Pick<Profile, 'full_name' | 'brand' | 'notify'>>): Promise<void>
+  updateProfile(patch: Partial<Pick<Profile, 'full_name' | 'brand' | 'notify' | 'require_review'>>): Promise<void>
+  /** terapkan gaya merek ke semua halaman yang mengikutinya (draf & versi terbit); jumlah halaman */
+  applyBrandStyle(): Promise<number>
+  /** komentar tim per halaman */
+  listComments(pageId: string): Promise<PageComment[]>
+  addComment(pageId: string, blockId: string | null, body: string): Promise<void>
+  resolveComment(id: string, resolved: boolean): Promise<void>
+  deleteComment(id: string): Promise<void>
+  /** review sebelum terbit */
+  requestReview(pageId: string, note: string): Promise<void>
+  returnReview(pageId: string, note: string): Promise<void>
+  /** review klien lewat tautan pratinjau (tanpa login) */
+  reviewComments(slug: string, token: string): Promise<PageComment[]>
+  addReviewComment(slug: string, token: string, blockId: string | null, name: string, body: string, kind?: 'comment' | 'approval'): Promise<void>
   /** Mulai masa coba paket berbayar (sekali per akun) */
   startTrial(): Promise<void>
   getSettings(): Promise<PlatformSettings>

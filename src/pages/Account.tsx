@@ -32,9 +32,9 @@ export default function Account() {
   const loadTeam = () => api.listTeam().then(setTeam).catch(() => setTeam([]))
   useEffect(() => { loadTeam() }, [])
 
-  async function save(key: string, fn: () => Promise<void>, ok: string) {
+  async function save<R>(key: string, fn: () => Promise<R>, ok: string | ((r: R) => string)) {
     setBusy(key); setMsg((m) => ({ ...m, [key]: null }))
-    try { await fn(); await refresh(); setMsg((m) => ({ ...m, [key]: { ok: true, text: ok } })) }
+    try { const r = await fn(); await refresh(); setMsg((m) => ({ ...m, [key]: { ok: true, text: typeof ok === 'function' ? ok(r) : ok } })) }
     catch (e) { setMsg((m) => ({ ...m, [key]: { ok: false, text: (e as Error).message } })) }
     finally { setBusy('') }
   }
@@ -58,7 +58,7 @@ export default function Account() {
 
       <section className="card space-y-4 p-5">
         <div className="flex items-center gap-2"><Palette className="h-5 w-5" /><h2 className="font-bold">Identitas merek</h2></div>
-        <p className="text-sm text-neutral-500">Diisi sekali, lalu dipakai otomatis untuk halaman baru. Di editor, buka tab <b>Tema</b> → <b>Terapkan merek</b> untuk halaman yang sudah ada.</p>
+        <p className="text-sm text-neutral-500">Diisi sekali, lalu dipakai otomatis untuk halaman baru. Halaman yang dicentang <b>Ikuti gaya merek akun</b> (editor → tab Tema) ikut berubah warna, font, sudut, dan tombolnya setiap merek disimpan — termasuk yang sudah terbit.</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div><label className="label">Nama usaha</label><input className="input" value={brand.name ?? ''} onChange={(e) => setB({ name: e.target.value })} /></div>
           <div><label className="label">Nomor WhatsApp</label><input className="input" inputMode="tel" placeholder="6281…" value={brand.whatsapp ?? ''} onChange={(e) => setB({ whatsapp: e.target.value.replace(/[^\d+]/g, '') })} /></div>
@@ -74,8 +74,38 @@ export default function Account() {
           <div><label className="label">Instagram</label><input className="input" placeholder="@usahaanda" value={brand.instagram ?? ''} onChange={(e) => setB({ instagram: e.target.value })} /></div>
           <div className="sm:col-span-2"><label className="label">Alamat</label><textarea className="input" rows={2} value={brand.address ?? ''} onChange={(e) => setB({ address: e.target.value })} /></div>
         </div>
+        <div className="rounded-lg border border-neutral-200 p-4">
+          <div className="mb-3 text-[11px] font-bold uppercase tracking-wider text-neutral-400">Gaya tampilan (opsional)</div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div><label className="label">Sudut</label>
+              <select className="input" value={brand.radius ?? ''} onChange={(e) => setB({ radius: (e.target.value || undefined) as Brand['radius'] })}>
+                <option value="">(ikuti template)</option><option value="none">Siku</option><option value="sm">Sedikit bulat</option><option value="md">Bulat</option><option value="lg">Lebih bulat</option><option value="xl">Sangat bulat</option>
+              </select></div>
+            <div><label className="label">Ketebalan judul</label>
+              <select className="input" value={brand.headingWeight ?? ''} onChange={(e) => setB({ headingWeight: (e.target.value || undefined) as Brand['headingWeight'] })}>
+                <option value="">(ikuti template)</option><option value="500">Ringan</option><option value="600">Sedang</option><option value="700">Tebal</option><option value="800">Sangat tebal</option><option value="900">Hitam</option>
+              </select></div>
+            <div><label className="label">Bentuk tombol</label>
+              <select className="input" value={brand.buttonShape ?? ''} onChange={(e) => setB({ buttonShape: (e.target.value || undefined) as Brand['buttonShape'] })}>
+                <option value="">(ikuti template)</option><option value="square">Kotak</option><option value="rounded">Sudut bulat</option><option value="pill">Kapsul</option>
+              </select></div>
+            <div><label className="label">Gaya tombol</label>
+              <select className="input" value={brand.buttonStyle ?? ''} onChange={(e) => setB({ buttonStyle: (e.target.value || undefined) as Brand['buttonStyle'] })}>
+                <option value="">(ikuti template)</option><option value="solid">Penuh</option><option value="outline">Garis</option><option value="soft">Lembut</option><option value="gradient">Gradien</option>
+              </select></div>
+            <div><label className="label">Gaya kartu</label>
+              <select className="input" value={brand.card ?? ''} onChange={(e) => setB({ card: (e.target.value || undefined) as Brand['card'] })}>
+                <option value="">(ikuti template)</option><option value="flat">Datar</option><option value="bordered">Bergaris</option><option value="shadow">Bayangan</option><option value="glass">Kaca</option>
+              </select></div>
+          </div>
+        </div>
         <Msg m={msg.brand ?? null} />
-        <button className="btn-primary" disabled={busy === 'brand'} onClick={() => save('brand', () => api.updateProfile({ brand }), 'Identitas merek disimpan.')}>Simpan merek</button>
+        <button className="btn-primary" disabled={busy === 'brand'} onClick={() => save('brand', async () => {
+          await api.updateProfile({ brand })
+          let n = 0
+          try { n = await api.applyBrandStyle() } catch { /* migrasi v9_03 belum dijalankan: merek tetap tersimpan */ }
+          return n
+        }, (n) => n ? `Identitas merek disimpan dan diterapkan ke ${n} halaman yang mengikuti gaya merek.` : 'Identitas merek disimpan.')}>Simpan merek</button>
       </section>
 
       <section className="card space-y-4 p-5">
@@ -108,6 +138,11 @@ export default function Account() {
                   {busy === 'team' ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}Undang
                 </button>
               </div>
+              <label className="flex items-start gap-2 rounded-lg bg-neutral-50 p-3 text-sm">
+                <input type="checkbox" className="mt-0.5" checked={!!profile.require_review}
+                  onChange={(e) => { const v = e.target.checked; save('team', () => api.updateProfile({ require_review: v }), v ? 'Editor sekarang harus mengajukan halaman sebelum terbit.' : 'Editor boleh langsung menerbitkan.') }} />
+                <span><b>Wajibkan persetujuan sebelum terbit.</b> Editor tidak bisa langsung menerbitkan; mereka menekan <i>Ajukan untuk terbit</i>, lalu Anda menyetujui atau mengembalikan dengan catatan.</span>
+              </label>
               <Msg m={msg.team ?? null} />
               <div className="divide-y divide-neutral-100 rounded-lg border border-neutral-200">
                 {team === null ? <p className="p-3 text-sm text-neutral-400">Memuat…</p> : team.length === 0 ? <p className="p-3 text-sm text-neutral-500">Belum ada anggota.</p> : team.map((t) => (

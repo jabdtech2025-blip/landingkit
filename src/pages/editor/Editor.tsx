@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, CalendarClock, ChevronDown, ClipboardCopy, Keyboard, Loader2, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
-  Link2Off, MailPlus, Monitor, Palette, Plug, Plus, Redo2, Rocket, Settings, Smartphone, Trash2, Undo2, X, Zap,
+  Link2Off, MailPlus, MessageSquare, Monitor, Palette, Plug, Plus, Redo2, Rocket, Send, Settings, Smartphone, Trash2, Undo2, X, Zap,
 } from 'lucide-react'
 import Renderer, { ANCHORS, resolveBlocks } from '../../blocks/Renderer'
 import FieldEditor, { FieldEnvContext, type FieldEnv } from '../../components/FieldEditor'
@@ -13,17 +13,18 @@ import { normalizeContent, sameContent } from '../../lib/content'
 import { auditContent, type AuditIssue } from '../../lib/audit'
 import { useMedia, useWidth } from '../../lib/useMedia'
 import SectionLibrary, { copyBlockToClipboard } from './SectionLibrary'
+import { BlockComments, CommentsTab, openCountByBlock } from './Comments'
 import PublishCheck from './PublishCheck'
-import { applyBrandToContent } from '../../lib/brand'
+import { applyBrandToContent, applyBrandToTheme, brandHasStyle, touchesBrandStyle } from '../../lib/brand'
 import { usePlans } from '../../lib/plans'
 import { useAuth } from '../../lib/auth'
 import { inAppUrl, publicUrl } from '../../lib/urls'
-import type { Block, BlockStyle, Collection, CollectionData, Entry, GlobalSection, Page, PageContent } from '../../types'
+import type { Block, BlockStyle, Collection, CollectionData, Entry, GlobalSection, Page, PageComment, PageContent } from '../../types'
 import GuestLinks from './GuestLinks'
 import { ConversionTab, HistoryTab, IntegrationsTab, Locked, SettingsTab, StyleEditor } from './panels'
 import ThemePanel from './ThemePanel'
 
-type Tab = 'blocks' | 'theme' | 'conversion' | 'settings' | 'integrations' | 'history'
+type Tab = 'blocks' | 'theme' | 'conversion' | 'settings' | 'integrations' | 'comments' | 'history'
 /** Lebar kanvas sungguhan per perangkat — kanvas diperkecil agar muat, bukan dipersempit */
 const DEVICES = { desktop: 1280, tablet: 820, mobile: 390 } as const
 
@@ -99,6 +100,10 @@ export default function Editor() {
   const [adding, setAdding] = useState(false)
   /** posisi sisip dari tombol "+ Tambah bagian" di kanvas (null = otomatis sebelum footer) */
   const [insertAt, setInsertAt] = useState<number | null>(null)
+  const [comments, setComments] = useState<PageComment[]>([])
+  const pageId = page?.id
+  const loadComments = useCallback(() => { if (pageId) api.listComments(pageId).then(setComments).catch(() => {}) }, [pageId])
+  useEffect(() => { loadComments() }, [loadComments])
   const [drag, setDrag] = useState<{ from: number; at: number | null } | null>(null)
   const [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved')
   const [error, setError] = useState('')
@@ -231,7 +236,37 @@ export default function Editor() {
       setPage(await fn()); setStatus('saved'); setError(''); flash(msg)
     } catch (e) { setError((e as Error).message); setStatus('error') }
   }
-  const doPublish = () => { setIssues(null); run(() => api.publishPage(page.id), 'Perubahan diterbitkan 🎉') }
+  const isOwner = !!profile && profile.id === page.owner_id
+  /** Ajukan ke pemilik (anggota tim saat pemilik mewajibkan review) */
+  const askReview = async () => {
+    const note = window.prompt('Halaman ini perlu persetujuan pemilik sebelum terbit.\nTulis catatan singkat untuk pemilik (opsional):', '')
+    if (note === null) return
+    try {
+      await api.updatePage(page.id, { content, title })
+      await api.requestReview(page.id, note)
+      setPage({ ...page, content, title, review_requested_at: new Date().toISOString(), review_requested_by: profile?.id ?? null })
+      setStatus('saved'); setError(''); loadComments(); flash('Diajukan ke pemilik untuk diterbitkan')
+    } catch (e) { setError((e as Error).message); setStatus('error') }
+  }
+  const doPublish = async () => {
+    setIssues(null); setMenu(false); setStatus('saving')
+    try {
+      await api.updatePage(page.id, { content, title })
+      setPage(await api.publishPage(page.id)); setStatus('saved'); setError(''); loadComments(); flash('Perubahan diterbitkan 🎉')
+    } catch (e) {
+      const m = (e as Error).message
+      if (/persetujuan pemilik/i.test(m)) { setStatus('saved'); await askReview(); return }
+      setError(m); setStatus('error')
+    }
+  }
+  const returnToEditor = async () => {
+    const note = window.prompt('Catatan untuk anggota tim (apa yang perlu diperbaiki):', '')
+    if (note === null) return
+    try { await api.returnReview(page.id, note); setPage({ ...page, review_requested_at: null, review_requested_by: null }); loadComments(); flash('Ajuan dikembalikan dengan catatan') }
+    catch (e) { setError((e as Error).message); setStatus('error') }
+  }
+  const openCounts = openCountByBlock(comments)
+  const reviewLink = `${inAppUrl(page.slug)}?pratinjau=${page.preview_token}&review=1`
   /** Periksa halaman dulu; terbit langsung bila tidak ada catatan */
   const publish = async () => {
     setChecking(true)
@@ -277,7 +312,7 @@ export default function Editor() {
   const unpublished = page.published && !sameContent(content, page.published_content)
   const statusText = { saved: 'Draf tersimpan', dirty: 'Belum disimpan', saving: 'Menyimpan…', error: 'Gagal menyimpan' }[status]
   const TABS = [
-    ['blocks', Layers, 'Blok'], ['theme', Palette, 'Tema'], ['conversion', Zap, 'Konversi'], ['settings', Settings, 'Atur'], ['integrations', Plug, 'Integrasi'], ['history', History, 'Riwayat'],
+    ['blocks', Layers, 'Blok'], ['theme', Palette, 'Tema'], ['conversion', Zap, 'Konversi'], ['settings', Settings, 'Atur'], ['integrations', Plug, 'Integrasi'], ['comments', MessageSquare, 'Komentar'], ['history', History, 'Riwayat'],
   ] as const
   const globalList = Object.values(globals)
   const anchors = resolved.map((b) => ({ id: b.style?.anchor || ANCHORS[b.type] || '', label: BLOCKS[b.type].name })).filter((a, i, arr) => a.id && arr.findIndex((x) => x.id === a.id) === i)
@@ -290,12 +325,16 @@ export default function Editor() {
 
   const leftPanel = (
     <div className="flex h-full flex-col">
-      <div className="grid grid-cols-6 border-b border-neutral-200">
-        {TABS.map(([k, Icon, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={`flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold ${tab === k ? 'border-b-2 border-neutral-900 text-neutral-900' : 'text-neutral-500'}`}>
-            <Icon className="h-4 w-4" />{l}
-          </button>
-        ))}
+      <div className="grid grid-cols-7 border-b border-neutral-200">
+        {TABS.map(([k, Icon, l]) => {
+          const n = k === 'comments' ? Object.values(openCounts).reduce((a, b) => a + b, 0) + comments.filter((c) => !c.block_id && c.kind === 'comment' && !c.resolved).length : 0
+          return (
+            <button key={k} onClick={() => setTab(k)} className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[9.5px] font-semibold ${tab === k ? 'border-b-2 border-neutral-900 text-neutral-900' : 'text-neutral-500'}`}>
+              <Icon className="h-4 w-4" />{l}
+              {n > 0 && <span className="absolute right-1 top-1 min-w-[16px] rounded-full bg-amber-500 px-1 text-[9px] leading-4 text-white">{n}</span>}
+            </button>
+          )
+        })}
       </div>
       <div className="flex-1 overflow-y-auto p-4">
         {tab === 'blocks' && (
@@ -348,13 +387,34 @@ export default function Editor() {
             ) : (
               <Link to="/dashboard/akun" className="mb-4 block rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-xs text-neutral-500 hover:border-neutral-500">Simpan identitas merek sekali di <b>Akun</b>, lalu terapkan ke semua halaman dengan satu klik.</Link>
             )}
-            <ThemePanel theme={content.theme} onChange={(t) => h.set({ ...content, theme: t })} flash={flash} />
+            {brandHasStyle(profile?.brand) && (
+              <label className={`mb-4 flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs ${content.theme.followBrand ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-neutral-200 text-neutral-600'}`}>
+                <input type="checkbox" className="mt-0.5" checked={!!content.theme.followBrand}
+                  onChange={(e) => {
+                    const on = e.target.checked
+                    h.set({ ...content, theme: on ? { ...applyBrandToTheme(content.theme, profile!.brand!), followBrand: true } : { ...content.theme, followBrand: false } })
+                    flash(on ? 'Halaman ini mengikuti gaya merek — ikut berubah saat merek diubah di Akun' : 'Halaman ini tidak lagi mengikuti gaya merek')
+                  }} />
+                <span><b className="block text-sm">Ikuti gaya merek akun</b>Warna, font, sudut, dan tombol halaman ini ikut berubah otomatis setiap gaya merek diubah di Akun — juga di halaman yang sudah terbit.</span>
+              </label>
+            )}
+            <ThemePanel theme={content.theme} flash={flash} onChange={(t) => {
+              // mengubah warna/font/tombol secara manual memutus ikatan dengan gaya merek
+              if (content.theme.followBrand && touchesBrandStyle(content.theme, t)) {
+                h.set({ ...content, theme: { ...t, followBrand: false } })
+                flash('Gaya halaman ini diubah manual — tidak lagi mengikuti gaya merek')
+              } else h.set({ ...content, theme: t })
+            }} />
           </>
         )}
         {tab === 'conversion' && <ConversionTab content={content} setContent={(c) => h.set(c)} blocks={resolved} />}
 
         {tab === 'settings' && <SettingsTab page={page} setPage={setPage} title={title} setTitle={setTitle} content={content} setContent={(c) => h.set(c)} plan={plan} />}
         {tab === 'integrations' && <IntegrationsTab page={page} setPage={setPage} content={content} setContent={(c) => h.set(c)} plan={plan} />}
+        {tab === 'comments' && (
+          <CommentsTab pageId={page.id} blocks={resolved} comments={comments} meId={profile?.id} canModerate={isOwner}
+            onChanged={loadComments} onJump={(bid) => { select(bid); setTab('blocks'); if (!isDesktop) setMobileView('edit') }} reviewLink={reviewLink} />
+        )}
         {tab === 'history' && <HistoryTab page={page} title={title} content={content} plan={plan} onRestore={(v) => { h.set(v.content, { merge: false }); setTitle(v.title); flash('Versi dipulihkan ke draf — bisa diurungkan') }} />}
       </div>
     </div>
@@ -409,6 +469,7 @@ export default function Editor() {
         try { await api.saveMySection(`${BLOCKS[sel.type].name} — ${title}`.slice(0, 80), sel); flash('Disimpan ke "Bagian saya" — pakai lewat Tambah bagian di halaman mana pun') }
         catch (e) { flash((e as Error).message) }
       }} className="btn-outline mb-4 w-full py-1.5 text-xs"><BookmarkPlus className="h-3.5 w-3.5" />Simpan ke Bagian saya (salinan bebas diubah)</button>
+      <BlockComments pageId={page.id} block={sel} comments={comments} meId={profile?.id} canModerate={isOwner} onChanged={loadComments} />
       <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-neutral-100 p-1">
         {([['content', 'Konten'], ['style', 'Gaya']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setPropTab(k)} className={`rounded-md py-1.5 text-sm font-semibold ${propTab === k ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500'}`}>{l}</button>
@@ -503,6 +564,14 @@ export default function Editor() {
                 <button onClick={() => { navigator.clipboard?.writeText(previewLink).catch(() => {}); setMenu(false); flash('Tautan pratinjau disalin') }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100">
                   <Link2 className="h-4 w-4" />Salin tautan pratinjau draf
                 </button>
+                <button onClick={() => { navigator.clipboard?.writeText(reviewLink).catch(() => {}); setMenu(false); flash('Tautan review klien disalin — klien bisa berkomentar & menyetujui tanpa akun') }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100">
+                  <MessageSquare className="h-4 w-4" />Salin tautan review klien
+                </button>
+                {!isOwner && !page.review_requested_at && (
+                  <button onClick={() => { setMenu(false); askReview() }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100">
+                    <Send className="h-4 w-4" />Ajukan untuk terbit ke pemilik
+                  </button>
+                )}
                 <button onClick={() => { setMenu(false); setGuestOpen(true) }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100">
                   <MailPlus className="h-4 w-4" />Link tamu undangan (WhatsApp)
                 </button>
@@ -516,6 +585,14 @@ export default function Editor() {
       </header>
       {guestOpen && <GuestLinks page={page} onClose={() => setGuestOpen(false)} />}
       {status === 'error' && <div className="bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
+      {page.review_requested_at && (
+        <div className="flex flex-wrap items-center gap-2 bg-indigo-50 px-4 py-2 text-sm text-indigo-900">
+          <MessageSquare className="h-4 w-4" />
+          <span className="flex-1">Halaman ini <b>diajukan untuk terbit</b> {new Date(page.review_requested_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. {isOwner ? 'Periksa lalu terbitkan, atau kembalikan dengan catatan.' : 'Menunggu persetujuan pemilik.'}</span>
+          <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setTab('comments')}>Lihat catatan</button>
+          {isOwner && <><button className="btn-outline px-2 py-1 text-xs" onClick={returnToEditor}>Kembalikan</button><button className="btn-primary px-2 py-1 text-xs" onClick={() => publish()}>Setujui & terbitkan</button></>}
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1" onClick={() => menu && setMenu(false)}>
         <aside className={`w-full shrink-0 overflow-y-auto border-r border-neutral-200 bg-white lg:block lg:w-80 ${mobileView === 'edit' ? 'block' : 'hidden'}`}>
@@ -527,7 +604,8 @@ export default function Editor() {
               <div className="p-10 text-center text-sm text-red-700">Pratinjau gagal ditampilkan: {e.message}<br /><button onClick={retry} className="btn-outline mt-3">Coba lagi</button> <button onClick={h.undo} className="btn-outline mt-3">Urungkan perubahan terakhir</button></div>
             )}>
               <Renderer content={content} globals={globalBlocks} collections={collectionData} preview selectedId={selected}
-                onSelect={(bid) => { select(bid, true); setTab('blocks') }} onEdit={onInlineEdit} tools={canvasTools} inserter={canvasInserter} />
+                onSelect={(bid) => { select(bid, true); setTab('blocks') }} onEdit={onInlineEdit} tools={canvasTools} inserter={canvasInserter}
+                badge={(b) => openCounts[b.id] ? <span style={{ zoom: 1 / fit }} className="flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-white shadow"><MessageSquare className="h-3 w-3" />{openCounts[b.id]}</span> : null} />
             </ErrorBoundary>
           </div>
         </main>

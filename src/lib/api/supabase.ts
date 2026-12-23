@@ -1,9 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api, AiTask } from './types'
-import type { AbuseReport, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
+import type { AbuseReport, PageComment, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage, Wish } from '../../types'
 import { compressImage } from './util'
 import { PAYMENT_GATEWAY } from '../../config'
+
+/** Pesan ramah bila migrasi v9_03 (tim & review) belum dijalankan */
+const MISSING = /page_comments|apply_brand_style|request_review|return_review|add_review_comment|review_comments|schema cache|does not exist|Could not find the function/i
+function v903<T>(r: { data: T; error: { message: string } | null }): T {
+  if (r.error && MISSING.test(r.error.message)) throw new Error('Fitur ini belum aktif: admin perlu menjalankan migrasi v9_03_tim.sql di Supabase.')
+  if (r.error) throw new Error(r.error.message)
+  return r.data
+}
 
 function translate(msg: string) {
   if (/duplicate key.*vouchers_code/i.test(msg)) return 'Kode promo sudah ada.'
@@ -56,6 +64,28 @@ export function supabaseApi(sb: SupabaseClient): Api {
       return must<Profile | null>(await sb.from('profiles').select('*').eq('id', id).maybeSingle())
     },
     async updateProfile(patch) { must(await sb.from('profiles').update(patch).eq('id', await me())) },
+    async applyBrandStyle() { return v903(await sb.rpc('apply_brand_style')) as number },
+    async listComments(pageId) {
+      const r = await sb.from('page_comments').select('*').eq('page_id', pageId).order('created_at')
+      if (r.error && MISSING.test(r.error.message)) return []
+      return must<PageComment[]>(r)
+    },
+    async addComment(pageId, blockId, body) {
+      const prof = await this.getProfile()
+      v903(await sb.from('page_comments').insert({ page_id: pageId, owner_id: prof!.id, block_id: blockId, author_id: prof!.id, author_name: prof!.full_name || prof!.email, body }))
+    },
+    async resolveComment(id, resolved) { v903(await sb.from('page_comments').update({ resolved }).eq('id', id)) },
+    async deleteComment(id) { v903(await sb.from('page_comments').delete().eq('id', id)) },
+    async requestReview(pageId, note) { v903(await sb.rpc('request_review', { p_page: pageId, p_note: note })) },
+    async returnReview(pageId, note) { v903(await sb.rpc('return_review', { p_page: pageId, p_note: note })) },
+    async reviewComments(slug, token) {
+      const r = await sb.rpc('review_comments', { p_slug: slug, p_token: token })
+      if (r.error) return []
+      return (r.data ?? []) as PageComment[]
+    },
+    async addReviewComment(slug, token, blockId, name, body, kind = 'comment') {
+      v903(await sb.rpc('add_review_comment', { p_slug: slug, p_token: token, p_block: blockId, p_name: name, p_body: body, p_kind: kind }))
+    },
     async getSettings() {
       const r = await sb.from('platform_settings').select('*').eq('id', 1).maybeSingle()
       const d = (r.data ?? {}) as Partial<PlatformSettings>

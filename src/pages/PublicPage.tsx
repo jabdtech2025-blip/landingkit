@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, ExternalLink, Flag, Loader2, MessageCircle, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ExternalLink, Flag, Loader2, MessageCircle, MessageSquare, X } from 'lucide-react'
 import { normalizeContent } from '../lib/content'
 import Renderer, { entryView, waLink } from '../blocks/Renderer'
+import { BLOCKS } from '../blocks/schema'
 import { api, trafficSource } from '../lib/api'
 import { HASH } from '../lib/urls'
 import { Markdown } from '../lib/markdown'
-import type { PublicEntry, PublicPage as PP, Tracking, Wish } from '../types'
+import type { PageComment, PublicEntry, PublicPage as PP, Tracking, Wish } from '../types'
 
 type W = Window & { fbq?: (...a: unknown[]) => void; gtag?: (...a: unknown[]) => void; dataLayer?: unknown[] }
 
@@ -218,7 +219,89 @@ export default function PublicPage({ slug: forcedSlug, domain }: { slug?: string
 
   if (data === undefined) return <Loading />
   if (data === null) return <NotFound />
-  return <PublicView data={data} base={siteBase(data.page.slug, onHost)} allowHeadCode={!!domain} />
+  const review = token && slug && data.preview && search.get('review') === '1' ? { slug, token } : undefined
+  return (
+    <>
+      <PublicView data={data} base={siteBase(data.page.slug, onHost)} allowHeadCode={!!domain} />
+      {review && <ReviewOverlay slug={review.slug} token={review.token} blocks={data.page.content.blocks} />}
+    </>
+  )
+}
+
+/** Mode review klien: klik bagian untuk berkomentar, lalu "Setujui halaman". Tanpa login, lewat tautan pratinjau rahasia. */
+function ReviewOverlay({ slug, token, blocks }: { slug: string; token: string; blocks: { id: string; type: string }[] }) {
+  const [list, setList] = useState<PageComment[]>([])
+  const [name, setName] = useState(() => { try { return localStorage.getItem('lk-review-name') ?? '' } catch { return '' } })
+  const [block, setBlock] = useState<string | null>(null)
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const load = useCallback(() => { api.reviewComments(slug, token).then(setList).catch(() => {}) }, [slug, token])
+  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement
+      if (t.closest('[data-lk-review]')) return
+      const el = t.closest('[data-block-id]') as HTMLElement | null
+      if (!el) return
+      e.preventDefault(); e.stopPropagation()
+      setBlock(el.dataset.blockId ?? null); setMsg('')
+    }
+    document.addEventListener('click', onClick, true)
+    document.documentElement.setAttribute('data-review', '')
+    return () => { document.removeEventListener('click', onClick, true); document.documentElement.removeAttribute('data-review') }
+  }, [])
+  const label = (id: string | null) => {
+    const b = blocks.find((x) => x.id === id)
+    return b ? (BLOCKS[b.type as keyof typeof BLOCKS]?.name ?? b.type) : 'Halaman'
+  }
+  const send = async (kind: 'comment' | 'approval') => {
+    if (!name.trim()) { setMsg('Isi nama Anda dulu.'); return }
+    if (kind === 'comment' && !body.trim()) return
+    setBusy(true); setMsg('')
+    try {
+      try { localStorage.setItem('lk-review-name', name.trim()) } catch { /* abaikan */ }
+      await api.addReviewComment(slug, token, kind === 'comment' ? block : null, name.trim(), body.trim(), kind)
+      setBody(''); load(); setMsg(kind === 'approval' ? 'Terima kasih! Persetujuan Anda sudah dikirim.' : 'Komentar terkirim.')
+    } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) }
+  }
+  const forBlock = list.filter((c) => (block ? c.block_id === block : !c.block_id))
+  const approved = list.some((c) => c.kind === 'approval')
+  return (
+    <div data-lk-review>
+      <style>{`[data-review] [data-block-id]:hover{outline:2px dashed #6366f1;outline-offset:-2px;cursor:pointer}`}</style>
+      <div className="fixed inset-x-0 top-0 z-[100] flex flex-wrap items-center gap-2 bg-indigo-600 px-4 py-2 text-sm text-white shadow-lg">
+        <MessageSquare className="h-4 w-4" />
+        <span className="flex-1"><b>Mode review</b> — klik bagian mana pun untuk memberi komentar. {list.length > 0 && `${list.length} catatan.`}</span>
+        <input className="rounded-md border-0 px-2 py-1 text-sm text-neutral-900" placeholder="Nama Anda" value={name} onChange={(e) => setName(e.target.value)} />
+        <button disabled={busy || approved} onClick={() => send('approval')} className="rounded-md bg-emerald-500 px-3 py-1 font-semibold hover:bg-emerald-600 disabled:opacity-60">
+          {approved ? 'Sudah disetujui ✓' : 'Setujui halaman'}
+        </button>
+      </div>
+      {msg && !block && <div className="fixed left-1/2 top-14 z-[100] -translate-x-1/2 rounded-lg bg-neutral-900 px-4 py-2 text-sm text-white">{msg}</div>}
+      {block && (
+        <div className="fixed bottom-0 right-0 z-[100] flex max-h-[70vh] w-full flex-col rounded-t-2xl bg-white text-neutral-900 shadow-2xl sm:bottom-4 sm:right-4 sm:w-96 sm:rounded-2xl">
+          <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3">
+            <b className="text-sm">Komentar · {label(block)}</b>
+            <button onClick={() => setBlock(null)} className="rounded p-1 hover:bg-neutral-100" aria-label="Tutup"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="flex-1 space-y-2 overflow-y-auto p-4 text-sm">
+            {forBlock.length === 0 ? <p className="text-neutral-400">Belum ada komentar untuk bagian ini.</p> : forBlock.map((c) => (
+              <div key={c.id} className={`rounded-lg border border-neutral-200 p-2.5 ${c.resolved ? 'opacity-50' : ''}`}>
+                <div className="text-xs font-semibold">{c.author_name}{c.resolved && ' · selesai'}</div>
+                <p className="whitespace-pre-line">{c.body}</p>
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-neutral-100 p-3">
+            <textarea className="w-full rounded-lg border border-neutral-300 p-2 text-sm" rows={3} placeholder="Tulis masukan untuk bagian ini…" value={body} onChange={(e) => setBody(e.target.value)} />
+            {msg && <p className="mb-2 text-xs text-neutral-600">{msg}</p>}
+            <button disabled={busy || !body.trim()} onClick={() => send('comment')} className="w-full rounded-lg bg-indigo-600 py-2 text-sm font-semibold text-white disabled:opacity-50">Kirim komentar</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 /** Halaman detail entri koleksi (artikel, produk, dll.) */
