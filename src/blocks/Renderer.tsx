@@ -1223,12 +1223,12 @@ function CompareBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string 
     <Section id={anchor}>
       <Heading ctx={ctx} b={b} />
       <div className="mx-auto max-w-3xl overflow-x-auto">
-        <table className="w-full min-w-[28rem] border-separate border-spacing-0 text-sm">
+        <table className="w-full border-separate border-spacing-0 text-xs @md:text-sm">
           <thead>
             <tr>
-              <th className="p-3" />
+              <th className="p-2 @md:p-3" />
               {cols.map(({ i }) => (
-                <th key={i} className={`p-3 text-center text-base font-bold ${i === hl ? 'rounded-t-[var(--r)] bg-[var(--p)] text-[var(--on-p)]' : ''}`}>
+                <th key={i} className={`px-1.5 py-2 text-center text-xs font-bold leading-tight @md:p-3 @md:text-base ${i === hl ? 'rounded-t-[var(--r)] bg-[var(--p)] text-[var(--on-p)]' : ''}`}>
                   <T ctx={ctx} b={b} path={`col${i + 1}`} as="span" />
                 </th>
               ))}
@@ -1237,9 +1237,9 @@ function CompareBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string 
           <tbody>
             {rows.map((r, ri) => (
               <tr key={ri}>
-                <td className="border-t border-[var(--border)] p-3 font-medium"><T ctx={ctx} b={b} path={`items.${ri}.label`} as="span" /></td>
+                <td className="border-t border-[var(--border)] p-2 font-medium @md:p-3"><T ctx={ctx} b={b} path={`items.${ri}.label`} as="span" /></td>
                 {cols.map(({ i }) => (
-                  <td key={i} className={`border-t border-[var(--border)] p-3 text-center ${i === hl ? 'bg-[color-mix(in_srgb,var(--p)_8%,transparent)] font-semibold' : 'text-[var(--muted)]'} ${i === hl && ri === rows.length - 1 ? 'rounded-b-[var(--r)]' : ''}`}>
+                  <td key={i} className={`border-t border-[var(--border)] px-1.5 py-2 text-center @md:p-3 ${i === hl ? 'bg-[color-mix(in_srgb,var(--p)_8%,transparent)] font-semibold' : 'text-[var(--muted)]'} ${i === hl && ri === rows.length - 1 ? 'rounded-b-[var(--r)]' : ''}`}>
                     {ctx.onEdit ? <T ctx={ctx} b={b} path={`items.${ri}.v${i + 1}`} as="span" /> : <CompareCell v={s(r[`v${i + 1}`])} />}
                   </td>
                 ))}
