@@ -81,3 +81,9 @@ begin
   new.updated_at := now();
   return new;
 end $$;
+
+-- 3) teks paket yang tersimpan di database (mis. 'Badge "Dibuat dengan LandingKit"')
+update public.plans
+set features = (select coalesce(array_agg(replace(f, 'LandingKit', 'Lamanin') order by i), '{}') from unnest(features) with ordinality as t(f, i))
+where array_to_string(features, '|') like '%LandingKit%';
+update public.plans set tagline = replace(tagline, 'LandingKit', 'Lamanin') where tagline like '%LandingKit%';
