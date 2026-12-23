@@ -52,3 +52,25 @@ export function applyBrandToContent(c: PageContent, b: Brand): PageContent {
   })
   return { ...c, theme: applyBrandToTheme(c.theme, b), seo, blocks }
 }
+
+/**
+ * Halaman baru dari template: buang data kontak contoh milik template (mis. "@studioanda",
+ * "halo@studioanda.id", "Jakarta, Indonesia") yang tidak diganti oleh isi cepat/merek,
+ * supaya tidak ikut terbit sebagai kontak palsu. Slogan footer diganti tagline bila ada.
+ */
+export function clearTemplateSamples(c: PageContent, b: Brand, tagline?: string): PageContent {
+  const blocks = c.blocks.map((bl) => {
+    if (bl.type !== 'footer' && bl.type !== 'contact') return bl
+    const p = { ...bl.props }
+    if (!has(b.email)) p.email = ''
+    if (!has(b.whatsapp)) p.phone = ''
+    if (!has(b.address)) { p.address = ''; if (bl.type === 'contact') p.map = '' }
+    if (bl.type === 'footer') {
+      if (!has(b.instagram)) p.instagram = ''
+      for (const k of ['facebook', 'tiktok', 'youtube'] as const) p[k] = ''
+      p.text = has(tagline) ? tagline!.trim() : ''
+    }
+    return { ...bl, props: p }
+  })
+  return { ...c, blocks }
+}

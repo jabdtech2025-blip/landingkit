@@ -20,7 +20,7 @@ body { @apply bg-neutral-50 text-neutral-900 antialiased font-sans; }
 .lk-up { opacity: 0; transform: translateY(28px); }
 .lk-zoom { opacity: 0; transform: scale(.96); }
 .lk-anim.lk-in { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { .lk-anim { transition: none; opacity: 1 !important; transform: none !important; } }
+@media (prefers-reduced-motion: reduce), print { .lk-anim { transition: none; opacity: 1 !important; transform: none !important; } }
 
 /* edit langsung di kanvas */
 .lk-editable { outline: none; border-radius: 4px; cursor: text; min-width: 1ch; transition: box-shadow .15s; }
@@ -54,10 +54,12 @@ body { @apply bg-neutral-50 text-neutral-900 antialiased font-sans; }
   [data-lk-root] .lk-am-center { --align: center !important; --mx: auto !important; }
 }
 @container (min-width: 48rem) {
-  [data-lk-root] [data-size='sm'] .lk-h1 { font-size: calc(2.75rem * var(--hs)); }
-  [data-lk-root] [data-size='lg'] .lk-h1 { font-size: calc(4.5rem * var(--hs)); }
-  [data-lk-root] [data-size='xl'] .lk-h1 { font-size: calc(5.25rem * var(--hs)); line-height: 1; }
-  [data-lk-root] .lk-h1 { font-size: calc(3.75rem * var(--hs)); line-height: 1.05; }
+  /* --hsd: skala judul desktop; hero berdampingan (teks setengah lebar) memakai 0.8 agar judul tidak pecah 5 baris */
+  [data-lk-root] [data-size='sm'] .lk-h1 { font-size: calc(2.75rem * var(--hs) * var(--hsd, 1)); }
+  [data-lk-root] [data-size='lg'] .lk-h1 { font-size: calc(4.5rem * var(--hs) * var(--hsd, 1)); }
+  [data-lk-root] [data-size='xl'] .lk-h1 { font-size: calc(5.25rem * var(--hs) * var(--hsd, 1)); line-height: 1; }
+  [data-lk-root] .lk-h1 { font-size: calc(3.75rem * var(--hs) * var(--hsd, 1)); line-height: 1.05; }
+  [data-lk-root] .lk-split { --hsd: 0.8; }
   [data-lk-root] .lk-h2 { font-size: calc(2.25rem * var(--hs)); }
   [data-lk-root] .lk-h3 { font-size: calc(1.875rem * var(--hs)); }
 }

@@ -6,6 +6,7 @@ import { CheckCircle2, Copy, Loader2, Lock, ShieldAlert } from 'lucide-react'
 import { ImageInput, LinkInput } from '../../components/FieldEditor'
 import { ColorInput, Seg } from './ThemePanel'
 import { api, slugify, validateSlug } from '../../lib/api'
+import { useAuth } from '../../lib/auth'
 import { publicHost, publicUrl } from '../../lib/urls'
 import type { Plan } from '../../types'
 import type { Block, BlockStyle, Page, PageContent, PageVersion, Widgets } from '../../types'
@@ -141,6 +142,7 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
   page: Page; setPage: (p: Page) => void; title: string; setTitle: (s: string) => void
   content: PageContent; setContent: (c: PageContent) => void; plan: Plan
 }) {
+  const { profile } = useAuth()
   const [slug, setSlug] = useState(page.slug)
   const [domain, setDomain] = useState(page.custom_domain ?? '')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -158,7 +160,7 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
 
   async function saveAddress() {
     setMsg(null)
-    const v = validateSlug(slug); if (v) { setMsg({ ok: false, text: v }); return }
+    const v = slug === page.slug ? null : validateSlug(slug, { admin: profile?.is_admin }); if (v) { setMsg({ ok: false, text: v }); return }
     const d = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
     if (d && !/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(d)) { setMsg({ ok: false, text: 'Format domain tidak valid. Contoh: www.tokoanda.com' }); return }
     try {

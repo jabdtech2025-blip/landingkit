@@ -24,7 +24,7 @@ export const enTemplates: Template[] = [
           { icon: 'users', title: 'Ongoing support', text: 'We stay with you after launch.' },
         ] }),
         b('steps', { title: 'How it works', subtitle: 'Three simple steps.', items: [
-          { icon: 'message', title: 'Discovery call', text: 'Tell us about your business and goals.' },
+          { icon: 'messagecircle', title: 'Discovery call', text: 'Tell us about your business and goals.' },
           { icon: 'pencil', title: 'Design & build', text: 'We design, write, and build your site.' },
           { icon: 'rocket', title: 'Launch', text: 'Go live and start collecting leads.' },
         ] }),

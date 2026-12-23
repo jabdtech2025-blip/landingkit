@@ -857,7 +857,7 @@ function HeroBlock({ b: orig, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: stri
     <section id={anchor} className="relative flex items-center overflow-hidden px-5 pb-[var(--py-lg)] pt-[var(--py)] @3xl:pt-[var(--py-lg)]" style={{ minHeight: minH }}>
       {s(p.glow) !== 'no' && <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-[48rem] -translate-x-1/2 rounded-full bg-[var(--p)] opacity-10 blur-3xl" />}
       <div className="relative mx-auto w-full max-w-[var(--maxw)]">
-        <div className={split ? 'grid items-center gap-12 @3xl:grid-cols-2' : ''}>
+        <div className={split ? 'lk-split grid items-center gap-12 @3xl:grid-cols-2' : ''}>
           <div className={`${align} ${split ? (rev ? '@3xl:order-2' : '') : `${left ? '' : 'mx-auto'} ${s(p.titleSize) === 'xl' ? 'max-w-5xl' : 'max-w-3xl'}`}`}>
             {(s(p.badge) || ctx.onEdit) && <span className="mb-5 inline-block rounded-full lk-card px-3 py-1 text-xs font-semibold text-[var(--p)]"><T ctx={ctx} b={b} path="badge" /></span>}
             <h1 className="contents" data-size={s(p.titleSize) || undefined}><T ctx={ctx} b={b} path="title" as="span" multiline className="lk-h1 block whitespace-pre-line" /></h1>
@@ -1890,14 +1890,21 @@ function sectionStyle(st: BlockStyle | undefined, content: PageContent): { style
   return { style: style as CSSProperties, cls }
 }
 
+/** Tanpa animasi masuk untuk bot/alat tangkapan layar (perambanan otomatis), supaya seluruh isi terbaca */
+const noAnimEnv = () => typeof navigator !== 'undefined' && (navigator.webdriver || /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegrambot|lighthouse|headless/i.test(navigator.userAgent))
+
 /** Animasi saat bagian masuk layar */
 function Reveal({ anim, children, disabled }: { anim?: BlockStyle['anim']; children: ReactNode; disabled: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [shown, setShown] = useState(disabled || !anim || anim === 'none')
+  const [shown, setShown] = useState(disabled || !anim || anim === 'none' || noAnimEnv())
   useEffect(() => {
     if (shown || !ref.current) return
     if (typeof IntersectionObserver === 'undefined') { setShown(true); return }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setShown(true); io.disconnect() } }, { threshold: 0.12 })
+    // bagian yang sudah terlihat/terlewati saat dimuat (mis. buka lewat #anchor) langsung tampil
+    const r = ref.current.getBoundingClientRect()
+    if (r.top < window.innerHeight * 0.92) { setShown(true); return }
+    // threshold 0 + margin: bagian yang sangat tinggi tetap terpicu (rasio 0.12 tak pernah tercapai)
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setShown(true); io.disconnect() } }, { threshold: 0, rootMargin: '0px 0px -8% 0px' })
     io.observe(ref.current)
     return () => io.disconnect()
   }, [shown])

@@ -11,7 +11,7 @@ import { templates, TEMPLATE_CATEGORIES } from '../templates'
 import { makeBlock } from '../blocks/schema'
 import type { CommunityTemplate, Page, PageContent, UserTemplate } from '../types'
 import { normalizeContent, sameContent } from '../lib/content'
-import { applyBrandToContent, brandHasStyle } from '../lib/brand'
+import { applyBrandToContent, clearTemplateSamples, brandHasStyle } from '../lib/brand'
 import { BlockThumb } from './editor/SectionLibrary'
 
 /** Ganti teks halaman dengan hasil AI (hanya kolom teks yang sudah ada) */
@@ -94,6 +94,7 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
   const [about, setAbout] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState('')
+  const slugMsg = slug.length >= 3 ? validateSlug(slug, { admin: profile?.is_admin }) : null
 
   useEffect(() => { api.listMyTemplates().then(setMine).catch(() => setMine([])) }, [])
   useEffect(() => {
@@ -104,7 +105,7 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
 
   async function create(e: React.FormEvent) {
     e.preventDefault()
-    const v = validateSlug(slug); if (v) { setErr(v); return }
+    const v = validateSlug(slug, { admin: profile?.is_admin }); if (v) { setErr(v); return }
     setBusy('Membuat…'); setErr('')
     try {
       const source = tab === 'mine' ? mine?.find((x) => x.id === mineId)?.content
@@ -114,7 +115,10 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
       let content = normalizeContent(structuredClone(source))
       content.blocks = content.blocks.map((b) => ({ ...makeBlock(b.type, b.props), hidden: b.hidden, style: b.style, globalId: b.globalId })) // id unik
       // isi cepat: merek akun + data yang diketik di sini
-      content = applyBrandToContent(content, { ...(profile?.brand ?? {}), name: title || profile?.brand?.name, whatsapp: wa || profile?.brand?.whatsapp, address: address || profile?.brand?.address })
+      const brand = { ...(profile?.brand ?? {}), name: title || profile?.brand?.name, whatsapp: wa || profile?.brand?.whatsapp, address: address || profile?.brand?.address }
+      content = applyBrandToContent(content, brand)
+      // template bawaan/komunitas: kontak contoh milik template tidak ikut terpasang
+      if (tab !== 'mine') content = clearTemplateSamples(content, brand, tagline)
       // halaman baru otomatis mengikuti gaya merek bila merek punya pengaturan gaya
       if (brandHasStyle(profile?.brand)) content = { ...content, theme: { ...content.theme, followBrand: true } }
       if (tab !== 'mine') content.seo = { ...content.seo, title: tagline ? `${title} — ${tagline}` : title, description: tagline || content.seo.description }
@@ -224,7 +228,8 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
             </div>
             <div>
               <label className="label">Alamat (slug)</label>
-              <input className="input bg-white" value={slug} required onChange={(e) => { setTouched(true); setSlug(slugify(e.target.value)) }} />
+              <input className="input bg-white" value={slug} required aria-invalid={!!slugMsg} onChange={(e) => { setTouched(true); setSlug(slugify(e.target.value)) }} />
+              {slugMsg && <p className="mt-1 text-xs text-red-600">{slugMsg}</p>}
             </div>
             {tab === 'templates' && <div><label className="label">Slogan singkat</label><input className="input bg-white" value={tagline} placeholder="Kue rumahan tanpa pengawet" onChange={(e) => setTagline(e.target.value)} /></div>}
             <div><label className="label">Nomor WhatsApp</label><input className="input bg-white" inputMode="tel" value={wa} placeholder="6281…" onChange={(e) => setWa(e.target.value.replace(/[^\d+]/g, ''))} /></div>
@@ -236,9 +241,9 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
               </div>
             )}
           </div>
-          {err && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{err} {/Batas/.test(err) && <Link to="/dashboard/paket" className="font-semibold underline">Lihat paket</Link>}</p>}
         </div>
-        <div className="flex justify-end gap-2 border-t border-neutral-200 px-5 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-neutral-200 px-5 py-3">
+          {err && <p role="alert" className="mr-auto rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{err} {/Batas/.test(err) && <Link to="/dashboard/paket" className="font-semibold underline">Lihat paket</Link>}</p>}
           <button type="button" onClick={onClose} className="btn-ghost">Batal</button>
           <button disabled={!!busy || (tab === 'mine' && !mineId)} className="btn-primary">{busy ? <><Loader2 className="h-4 w-4 animate-spin" />{busy}</> : 'Buat & edit'}</button>
         </div>

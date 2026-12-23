@@ -5,9 +5,11 @@ export const slugify = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
 
-export function validateSlug(slug: string): string | null {
+/** Validasi slug. Admin boleh memakai slug cadangan (sama dengan aturan check_page_rules di database). */
+export function validateSlug(slug: string, opts: { admin?: boolean } = {}): string | null {
   if (!/^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])?$/.test(slug))
     return 'Slug 3–40 karakter: huruf kecil, angka, dan tanda hubung.'
+  if (opts.admin) return null
   if (RESERVED_SLUGS.includes(slug)) return 'Slug ini tidak tersedia.'
   if (RISKY_SLUG_PARTS.some((w) => slug.split('-').join('-').includes(w))) return 'Slug ini tidak diizinkan (mengandung kata yang rawan disalahgunakan).'
   return null

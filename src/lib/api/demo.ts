@@ -371,7 +371,7 @@ export function demoApi(): Api {
     async getPage(id) { try { return structuredClone(ownPage(load(), id)) } catch { return null } },
     async createPage(title, slug, content) {
       await delay(); const db = load(); const u = mustMe(db)
-      const err = validateSlug(slug); if (err) throw new Error(err)
+      const err = validateSlug(slug, { admin: u.is_admin }); if (err) throw new Error(err)
       if (db.pages.some((p) => p.slug === slug)) throw new Error('Slug sudah dipakai halaman lain.')
       if (db.pages.filter((p) => p.owner_id === u.id && !p.parent_id).length >= planRow(db, u.id).pages)
         throw new Error('Batas halaman paket Anda sudah tercapai. Silakan upgrade.')
@@ -397,7 +397,7 @@ export function demoApi(): Api {
       await delay(); const db = load(); const p = ownPage(db, id)
       const plan = planRow(db, p.owner_id)
       if (patch.slug && patch.slug !== p.slug) {
-        const err = validateSlug(patch.slug); if (err) throw new Error(err)
+        const err = validateSlug(patch.slug, { admin: !!me(db)?.is_admin }); if (err) throw new Error(err)
         if (db.pages.some((x) => x.slug === patch.slug)) throw new Error('Slug sudah dipakai halaman lain.')
       }
       if (patch.custom_domain) {

@@ -16,6 +16,13 @@ const PLACEHOLDERS = [
   /tulis ulasan nyata/i, /^nama pelanggan$/i, /ceritakan siapa anda/i, /jelaskan keunggulan/i, /^brand anda$/i, /^nama penulis$/i,
   /alamat atau slogan singkat/i, /lorem ipsum/i, /^kota$/i, /0812[-\s]?3456[-\s]?7890/, /jl\.? merdeka no/i, /^judul (halaman|bagian)$/i,
 ]
+/**
+ * Isian bawaan yang memang contoh (wajib diganti). Judul bagian umum seperti "Pertanyaan umum"
+ * atau "Kenapa memilih kami?" sah dipakai apa adanya, jadi tidak dianggap teks contoh.
+ */
+const PLACEHOLDER_FIELDS: Record<string, string[]> = {
+  hero: ['title', 'subtitle'], about: ['text'], text: ['body'], contact: ['address'], footer: ['text'], cover: ['subtitle'],
+}
 const DEFAULT_WA = /^(62|0)8123456789\d?$/
 
 function texts(b: Block): { path: string; value: string }[] {
@@ -54,11 +61,11 @@ export async function auditContent(c: PageContent): Promise<AuditIssue[]> {
     if (b.hidden || b.globalId) continue
     const name = BLOCKS[b.type]?.name ?? b.type
     if (b.type === 'form' || b.type === 'contact') hasContact = true
-    const defaults = new Set(Object.values(BLOCKS[b.type]?.defaults ?? {}).filter((v): v is string => typeof v === 'string' && v.length > 14))
-    let placeholder = false
-    for (const t of texts(b)) {
+    const defs = BLOCKS[b.type]?.defaults ?? {}
+    let placeholder = (PLACEHOLDER_FIELDS[b.type] ?? []).some((k) => typeof defs[k] === 'string' && b.props[k] === defs[k])
+    for (const t of placeholder ? [] : texts(b)) {
       if (!t.value) continue
-      if (PLACEHOLDERS.some((r) => r.test(t.value.trim())) || defaults.has(t.value)) { placeholder = true; break }
+      if (PLACEHOLDERS.some((r) => r.test(t.value.trim()))) { placeholder = true; break }
     }
     if (placeholder) issues.push({ level: 'warn', message: `${name}: masih ada teks contoh yang belum diganti.`, blockId: b.id })
     if (b.type === 'testimonials' && Array.isArray(b.props.items) && b.props.items.some((x) => tplQuotes.has(x.quote)))
