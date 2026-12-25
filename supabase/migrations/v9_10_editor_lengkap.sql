@@ -34,6 +34,11 @@ drop policy if exists "berkas lead hapus pemilik" on storage.objects;
 create policy "berkas lead hapus pemilik" on storage.objects for delete to authenticated
   using (bucket_id = 'lead-files' and public.can_edit(public.lead_file_owner(name)));
 
+-- PDF di Pustaka media (brosur, katalog, formulir untuk blok Unduhan): maks. 10 MB
+update storage.buckets set file_size_limit = 10485760,
+  allowed_mime_types = array['image/jpeg','image/png','image/webp','image/gif','application/pdf']
+where id = 'media';
+
 -- ---------- 2. Halaman berkata sandi ----------
 alter table public.pages add column if not exists access_hash text;
 

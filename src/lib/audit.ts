@@ -14,7 +14,7 @@ export interface AuditIssue {
 /** Teks contoh yang sering lupa diganti */
 const PLACEHOLDERS = [
   /tulis ulasan nyata/i, /^nama pelanggan$/i, /ceritakan siapa anda/i, /jelaskan keunggulan/i, /^brand anda$/i, /^nama penulis$/i,
-  /alamat atau slogan singkat/i, /lorem ipsum/i, /^kota$/i, /0812[-\s]?3456[-\s]?7890/, /jl\.? merdeka no/i, /^judul (halaman|bagian)$/i,
+  /alamat atau slogan singkat/i, /^alamat lengkap cabang$/i, /^pertanyaan (pertama|kedua|ketiga)\?$/i, /lorem ipsum/i, /^kota$/i, /0812[-\s]?3456[-\s]?7890/, /jl\.? merdeka no/i, /^judul (halaman|bagian)$/i,
   // penanda isian dari template bawaan
   /\[(isi|ganti|sesuaikan)\b[^\]]*\]/i, /^tuliskan\b/i, /jl\.? contoh/i, /\bkota anda\b/i, /^0{6,}$/, /\bnama (dokter|pengajar|pengurus|pembicara|orang tua|mempelai|penerima)\b/i,
   /isi angka asli|isi data asli|ganti dengan ulasan asli/i, /^alamat penerima kado$/i,

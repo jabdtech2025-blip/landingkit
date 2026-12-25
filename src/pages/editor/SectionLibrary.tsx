@@ -10,11 +10,11 @@ import { Globe2 } from 'lucide-react'
 const CATEGORIES: { name: string; types: BlockType[] }[] = [
   { name: 'Struktur', types: ['navbar', 'hero', 'footer'] },
   { name: 'Konten', types: ['text', 'features', 'steps', 'tabs', 'about', 'stats', 'team', 'gallery', 'slider', 'video', 'schedule'] },
-  { name: 'Jualan', types: ['products', 'collection', 'pricing', 'compare', 'countdown', 'cta'] },
+  { name: 'Jualan', types: ['products', 'collection', 'pricing', 'compare', 'calculator', 'countdown', 'cta'] },
   { name: 'Kepercayaan', types: ['logos', 'testimonials', 'beforeafter', 'faq'] },
-  { name: 'Kontak', types: ['form', 'quiz', 'contact'] },
+  { name: 'Kontak', types: ['form', 'quiz', 'contact', 'locations', 'share'] },
   { name: 'Undangan & acara', types: ['cover', 'music', 'eventinfo', 'gift', 'wishes'] },
-  { name: 'Lanjutan', types: ['embed', 'spacer'] },
+  { name: 'Lanjutan', types: ['table', 'downloads', 'embed', 'spacer'] },
 ]
 const CLIP_KEY = 'lk-block-clipboard'
 

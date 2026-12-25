@@ -171,8 +171,18 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async uploadImage(file) {
       if (file.size > 10 * 1024 * 1024) throw new Error('Maksimal 10 MB.')
       const owner = await me()
-      const blob = await compressImage(file)
       const name = file.name.slice(0, 120)
+      if (file.type === 'application/pdf') {
+        // PDF (brosur, katalog, formulir): langsung ke Supabase Storage tanpa diperkecil
+        const path = `${owner}/${crypto.randomUUID()}.pdf`
+        const up = await sb.storage.from('media').upload(path, file, { contentType: 'application/pdf', cacheControl: '31536000' })
+        if (up.error && /mime|type|size|large/i.test(up.error.message)) throw new Error('Unggah PDF butuh pembaruan database (jalankan v9_10_editor_lengkap.sql). Maksimal 10 MB.')
+        must(up)
+        const url = sb.storage.from('media').getPublicUrl(path).data.publicUrl
+        must(await sb.from('media').insert({ owner_id: await ws(), url, path, name, size: file.size }))
+        return url
+      }
+      const blob = await compressImage(file)
       // 1) Cloudflare R2 bila sudah diaktifkan admin (secret R2_* di Edge Function media-r2)
       if (r2State !== false) {
         try {

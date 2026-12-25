@@ -4,7 +4,7 @@ import type { SiteInfo } from '../types'
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowRight, ArrowUp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Globe, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Minus, Plus, Send, ShoppingBag, ShoppingCart, Star, X,
+  ArrowRight, ArrowUp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Download, FileText, Globe, Share2, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Minus, Plus, Send, ShoppingBag, ShoppingCart, Star, X,
 } from 'lucide-react'
 import ErrorBoundary from '../components/ErrorBoundary'
 import { normalizeContent } from '../lib/content'
@@ -22,7 +22,7 @@ import { inline as inlineMd } from '../lib/markdown'
 export const ANCHORS: Partial<Record<Block['type'], string>> = {
   features: 'fitur', products: 'produk', collection: 'koleksi', gallery: 'galeri', contact: 'kontak', pricing: 'harga',
   faq: 'faq', form: 'form', about: 'tentang', testimonials: 'testimoni', steps: 'langkah', team: 'tim', logos: 'klien', embed: 'sematkan', eventinfo: 'acara', gift: 'kado', wishes: 'ucapan',
-  compare: 'perbandingan', tabs: 'info', beforeafter: 'hasil', slider: 'sorotan', quiz: 'kuis', schedule: 'jadwal',
+  compare: 'perbandingan', tabs: 'info', beforeafter: 'hasil', slider: 'sorotan', quiz: 'kuis', schedule: 'jadwal', table: 'tabel', downloads: 'unduhan', locations: 'cabang', calculator: 'simulasi',
 }
 
 export interface Ctx {
@@ -853,6 +853,162 @@ export function entryView(data: CollectionData | undefined, e: Entry) {
   const excerptRaw = e.data[first('text', 1) ?? ''] || stripMarkdown(e.data[first('longtext') ?? ''] || '')
   const excerpt = excerptRaw.length > 160 ? excerptRaw.slice(0, 157) + '…' : excerptRaw
   return { title, image, meta, excerpt, isDate: !priceKey && !!dateKey }
+}
+
+/** Tabel: "a | b | c" per baris, atau hasil tempel dari Excel (dipisah tab) */
+function parseTable(v: unknown): string[][] {
+  return String(v ?? '').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim())
+    .map((l) => (l.includes('\t') ? l.split('\t') : l.split('|')).map((c) => c.trim()))
+}
+function TableBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const rows = parseTable(p.data)
+  const [head, ...body] = rows
+  const n = Math.max(0, ...rows.map((r) => r.length))
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      {head ? (
+        <div className="mx-auto max-w-4xl overflow-x-auto rounded-[var(--r)] lk-card">
+          <table className="w-full min-w-[480px] border-collapse text-left text-sm">
+            <thead><tr className="bg-[var(--p)] text-[var(--on-p)]">{Array.from({ length: n }, (_, c) => <th key={c} scope="col" className="px-4 py-3 font-semibold">{head[c] ?? ''}</th>)}</tr></thead>
+            <tbody>
+              {body.map((r, i) => (
+                <tr key={i} className={`border-t border-[var(--border)] ${s(p.striped) !== 'no' && i % 2 ? 'bg-[var(--card)]' : ''}`}>
+                  {Array.from({ length: n }, (_, c) => c === 0 && s(p.firstCol) !== 'no'
+                    ? <th key={c} scope="row" className="px-4 py-3 font-semibold">{r[c] ?? ''}</th>
+                    : <td key={c} className="px-4 py-3">{r[c] ?? ''}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : ctx.onEdit && <p className="text-center text-sm text-[var(--muted)]">Isi tabel di panel kanan.</p>}
+      {s(p.note) && <p className="mx-auto mt-3 max-w-4xl text-xs text-[var(--muted)]">{s(p.note)}</p>}
+    </Section>
+  )
+}
+
+function LocationsBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const list = items(p.items).map((it, i) => ({ it, i }))
+  const cities = [...new Set(list.map((x) => s(x.it.city).trim()).filter(Boolean))]
+  const [city, setCity] = useState('')
+  const shown = list.filter((x) => !city || s(x.it.city).trim() === city)
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      {s(p.filter) !== 'no' && cities.length > 1 && <div className="mb-5 flex justify-center"><FilterChips cats={cities} value={city} onChange={setCity} /></div>}
+      <div className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
+        {shown.map(({ it, i }) => {
+          const wa = s(it.phone).replace(/\D/g, '').replace(/^0/, '62')
+          const map = s(it.map) || (s(it.address) ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s(it.name)} ${s(it.address)}`)}` : '')
+          return (
+            <div key={i} className="flex flex-col rounded-[var(--r2)] lk-card p-5">
+              <div className="flex items-start justify-between gap-2"><T ctx={ctx} b={b} path={`items.${i}.name`} as="h3" className="block font-bold" />{s(it.city) && <span className="shrink-0 rounded-full bg-[var(--card)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]">{s(it.city)}</span>}</div>
+              {s(it.address) && <div className="mt-2 flex gap-2 text-sm text-[var(--muted)]"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /><T ctx={ctx} b={b} path={`items.${i}.address`} multiline className="whitespace-pre-line" /></div>}
+              {s(it.hours) && <div className="mt-1.5 flex gap-2 text-sm text-[var(--muted)]"><Clock className="mt-0.5 h-4 w-4 shrink-0" /><T ctx={ctx} b={b} path={`items.${i}.hours`} /></div>}
+              <div className="mt-4 flex flex-wrap gap-2 pt-1">
+                {map && <a {...linkProps(map, ctx, `Peta: ${s(it.name)}`)} className={btnClass(ctx, 'secondary')}><MapPin className="h-4 w-4" />Petunjuk arah</a>}
+                {(wa.length >= 9 || waLink(ctx)) && <a {...linkProps(wa.length >= 9 ? `https://wa.me/${wa}?text=${encodeURIComponent(`Halo ${s(it.name)}, saya mau bertanya.`)}` : waLink(ctx, `Halo, saya mau bertanya tentang ${s(it.name)}.`), ctx, `WA cabang: ${s(it.name)}`)} className={btnClass(ctx, 'primary')}><MessageCircle className="h-4 w-4" />WhatsApp</a>}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </Section>
+  )
+}
+
+/** Simulasi cicilan/tabungan. Semua hitungan di peramban; hasilnya bisa dibawa ke chat WhatsApp */
+function CalculatorBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const opts = parseVariants(p.options).filter((o) => parsePrice(o.price) > 0)
+  const tenors = s(p.tenors).split(',').map((x) => Number(x.trim())).filter((x) => x > 0 && x <= 360)
+  const minDp = Math.min(90, Math.max(0, Number(s(p.dp).replace(',', '.')) || 0))
+  const rate = Math.max(0, Number(s(p.rate).replace(',', '.')) || 0)
+  const saving = s(p.mode) === 'saving'
+  const [oi, setOi] = useState(0)
+  const [custom, setCustom] = useState('')
+  const [dp, setDp] = useState(minDp)
+  const [tenor, setTenor] = useState(tenors[Math.min(1, tenors.length - 1)] ?? 12)
+  const base = opts.length ? parsePrice(opts[oi]?.price ?? '') : parsePrice(custom || s(p.price))
+  const principal = saving ? base : base * (1 - dp / 100)
+  const monthly = tenor > 0 ? (principal + (saving ? 0 : principal * (rate / 100) * (tenor / 12))) / tenor : 0
+  const label = opts.length ? opts[oi]?.name : ''
+  const msg = saving
+    ? `Halo, saya mau menabung ${label ? `untuk ${label} ` : ''}target ${rp(base)} selama ${tenor} bulan (±${rp(monthly)}/bulan).`
+    : `Halo, saya tertarik cicilan ${label ? `${label} ` : ''}harga ${rp(base)}, DP ${dp}% (${rp(base * dp / 100)}), tenor ${tenor} bulan (±${rp(monthly)}/bulan).`
+  const link = waLink(ctx, msg) || '#form'
+  const field = 'w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-sm outline-none focus:border-[var(--p)]'
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      <div className="mx-auto grid max-w-4xl gap-5 rounded-[var(--r2)] lk-card p-5 @2xl:grid-cols-2 @2xl:p-8">
+        <div className="space-y-4">
+          {opts.length ? (
+            <label className="block text-sm font-medium">Pilihan
+              <select className={`${field} mt-1`} value={oi} onChange={(e) => setOi(Number(e.target.value))}>{opts.map((o, k) => <option key={k} value={k}>{o.name} — {o.price}</option>)}</select>
+            </label>
+          ) : (
+            <label className="block text-sm font-medium">{saving ? 'Target dana' : 'Harga'}
+              <input inputMode="numeric" className={`${field} mt-1`} value={custom || s(p.price)} onChange={(e) => setCustom(e.target.value)} />
+            </label>
+          )}
+          {!saving && (
+            <label className="block text-sm font-medium">Uang muka (DP): <b>{dp}%</b> · {rp(base * dp / 100)}
+              <input type="range" min={minDp} max={90} step={5} value={dp} onChange={(e) => setDp(Number(e.target.value))} className="mt-2 w-full accent-[var(--p)]" />
+            </label>
+          )}
+          <div className="text-sm font-medium">{saving ? 'Lama menabung' : 'Tenor'}
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {(tenors.length ? tenors : [12]).map((t) => (
+                <button key={t} type="button" onClick={() => setTenor(t)} aria-pressed={tenor === t}
+                  className={`rounded-[var(--r)] border px-3 py-1.5 text-sm font-semibold ${tenor === t ? 'border-[var(--p)] bg-[var(--p)] text-[var(--on-p)]' : 'border-[var(--border)]'}`}>{t} bln</button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-col justify-center rounded-[var(--r)] bg-[var(--card)] p-5 text-center">
+          <div className="text-sm text-[var(--muted)]">{saving ? 'Setoran per bulan' : 'Angsuran per bulan'}</div>
+          <div className="mt-1 text-3xl font-extrabold text-[var(--p)] [font-family:var(--font-h)] @2xl:text-4xl" aria-live="polite">{rp(monthly)}</div>
+          <div className="mt-1 text-xs text-[var(--muted)]">{tenor} bulan{!saving && rate > 0 ? ` · margin ${rate}%/tahun` : ''}</div>
+          {s(p.button) && <a {...linkProps(link, ctx, `Simulasi: ${s(p.button)}`)} className={`${btnClass(ctx, 'primary', true)} mt-5`}>{s(p.button)}</a>}
+          {s(p.note) && <p className="mt-3 text-xs text-[var(--muted)]">{s(p.note)}</p>}
+        </div>
+      </div>
+    </Section>
+  )
+}
+
+function ShareBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const [copied, setCopied] = useState(false)
+  const [canNative, setCanNative] = useState(false)
+  useEffect(() => { const t = window.setTimeout(() => setCanNative(typeof navigator !== 'undefined' && !!navigator.share), 0); return () => window.clearTimeout(t) }, [])
+  const url = () => (typeof location === 'undefined' ? '' : location.href.split('#')[0])
+  const text = s(p.text) || ctx.content.seo.title
+  const go = (kind: string) => {
+    if (ctx.preview) return
+    ctx.onTrack?.(`Bagikan: ${kind}`)
+    const u = encodeURIComponent(url()), t = encodeURIComponent(text)
+    const href = { WhatsApp: `https://wa.me/?text=${t}%20${u}`, Facebook: `https://www.facebook.com/sharer/sharer.php?u=${u}`, X: `https://x.com/intent/post?text=${t}&url=${u}`, Telegram: `https://t.me/share/url?url=${u}&text=${t}` }[kind]
+    if (href) window.open(href, '_blank', 'noopener')
+  }
+  const center = s(p.align) !== 'left'
+  const btn = 'inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-semibold transition hover:border-[var(--p)] hover:text-[var(--p)]'
+  return (
+    <Section id={anchor}>
+      <div className={center ? 'text-center' : ''}>
+        {s(p.title) && <T ctx={ctx} b={b} path="title" as="h2" className="mb-4 block text-xl font-bold [font-family:var(--font-h)]" />}
+        <div className={`flex flex-wrap gap-2 ${center ? 'justify-center' : ''}`}>
+          {canNative && <button type="button" className={btn} onClick={() => { if (!ctx.preview) navigator.share({ title: text, url: url() }).catch(() => {}) }}><Share2 className="h-4 w-4" />Bagikan…</button>}
+          {['WhatsApp', 'Facebook', 'X', 'Telegram'].map((k) => <button key={k} type="button" className={btn} onClick={() => go(k)}>{k === 'WhatsApp' ? <MessageCircle className="h-4 w-4" /> : k === 'Telegram' ? <Send className="h-4 w-4" /> : null}{k}</button>)}
+          <button type="button" className={btn} onClick={() => { if (ctx.preview) return; navigator.clipboard?.writeText(url()).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1800) }, () => {}) }}>{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copied ? 'Tersalin' : 'Salin link'}</button>
+        </div>
+      </div>
+    </Section>
+  )
 }
 
 /** Kuis: satu pertanyaan per layar, umpan balik langsung, skor di akhir + tombol tindak lanjut */
@@ -1920,6 +2076,33 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
           </div>
         </Section>
       )
+    case 'table':
+      return <TableBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'downloads':
+      return (
+        <Section id={anchor}>
+          <Heading ctx={ctx} b={b} />
+          <div className="mx-auto grid max-w-3xl gap-3">
+            {items(p.items).map((it, i) => (
+              <div key={i} className="flex items-center gap-4 rounded-[var(--r)] lk-card p-4">
+                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[var(--r)] bg-[var(--p)]/10 text-[var(--p)]"><FileText className="h-5 w-5" /></div>
+                <div className="min-w-0 flex-1">
+                  <T ctx={ctx} b={b} path={`items.${i}.title`} as="div" className="font-semibold" />
+                  {it.desc && <T ctx={ctx} b={b} path={`items.${i}.desc`} as="div" className="text-xs text-[var(--muted)]" />}
+                </div>
+                {it.link ? <a {...linkProps(it.link, ctx, `Unduh: ${it.title}`)} download className={`${btnClass(ctx, 'secondary')} shrink-0`}><Download className="h-4 w-4" /><span className="hidden @md:inline">{s(p.button) || 'Unduh'}</span></a>
+                  : ctx.onEdit && <span className="shrink-0 text-xs text-[var(--muted)]">Isi link berkas</span>}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )
+    case 'locations':
+      return <LocationsBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'calculator':
+      return <CalculatorBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'share':
+      return <ShareBlock b={b} ctx={ctx} anchor={anchor} />
     case 'quiz':
       return <QuizBlock b={b} ctx={ctx} anchor={anchor} />
     case 'schedule':

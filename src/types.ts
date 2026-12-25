@@ -33,6 +33,11 @@ export type BlockType =
   | 'slider'
   | 'quiz'
   | 'schedule'
+  | 'table'
+  | 'downloads'
+  | 'locations'
+  | 'calculator'
+  | 'share'
 
 export type Item = Record<string, string>
 

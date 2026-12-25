@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, Globe2, Loader2, Pencil, Trash2, Upload } from 'lucide-react'
+import { Check, Copy, FileText, Globe2, Loader2, Pencil, Trash2, Upload } from 'lucide-react'
 import { api } from '../lib/api'
 import { BLOCKS } from '../blocks/schema'
 import type { GlobalSection, MediaItem, Page } from '../types'
@@ -31,17 +31,19 @@ function MediaTab() {
     <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); upload(e.dataTransfer.files) }}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-neutral-500">{list?.length ?? 0} file · {kb(total)} · gambar otomatis diperkecil sebelum diunggah</p>
-        <button onClick={() => ref.current?.click()} disabled={busy} className="btn-primary">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Unggah gambar</button>
-        <input ref={ref} type="file" accept="image/*" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
+        <button onClick={() => ref.current?.click()} disabled={busy} className="btn-primary">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Unggah gambar / PDF</button>
+        <input ref={ref} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
       </div>
       {err && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-600">{err}</p>}
       {list === null ? <p className="text-neutral-400">Memuat…</p> : list.length === 0 ? (
-        <div className="card border-2 border-dashed p-12 text-center text-sm text-neutral-500">Seret gambar ke sini atau klik <b>Unggah gambar</b>.</div>
+        <div className="card border-2 border-dashed p-12 text-center text-sm text-neutral-500">Seret gambar atau PDF ke sini, atau klik <b>Unggah gambar / PDF</b>.</div>
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {list.map((m) => (
             <div key={m.id} className="card overflow-hidden">
-              <img src={m.url} alt={m.name} className="aspect-square w-full object-cover" />
+              {/\.pdf($|\?)|^data:application\/pdf/i.test(m.url)
+                ? <div className="grid aspect-square w-full place-items-center bg-red-50 text-red-600"><FileText className="h-10 w-10" /><span className="-mt-8 text-xs font-bold">PDF</span></div>
+                : <img src={m.url} alt={m.name} className="aspect-square w-full object-cover" />}
               <div className="p-2">
                 <div className="truncate text-xs font-semibold">{m.name}</div>
                 <div className="text-[11px] text-neutral-500">{kb(m.size)} · {new Date(m.created_at).toLocaleDateString('id-ID')}</div>

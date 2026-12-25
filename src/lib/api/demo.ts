@@ -468,8 +468,9 @@ export function demoApi(): Api {
     async uploadImage(file) {
       const db = load(); const u = mustMe(db)
       if (file.size > 10 * 1024 * 1024) throw new Error('Maksimal 10 MB.')
-      // demo: disimpan sebagai data URL yang diperkecil
-      const blob = await compressImage(file, 1200, 0.75)
+      // demo: disimpan sebagai data URL yang diperkecil (PDF apa adanya, maks. 1 MB agar penyimpanan peramban cukup)
+      if (file.type === 'application/pdf' && file.size > 1024 * 1024) throw new Error('Di mode demo, PDF maksimal 1 MB.')
+      const blob = file.type === 'application/pdf' ? file : await compressImage(file, 1200, 0.75)
       const url = await blobToDataUrl(blob)
       db.media.unshift({ id: uuid(), owner_id: u.id, url, path: '', name: file.name.slice(0, 120), size: blob.size, created_at: now() })
       save(db); return url

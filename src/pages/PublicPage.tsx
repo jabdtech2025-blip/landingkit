@@ -500,7 +500,7 @@ export function EntryPage({ slug: forcedSlug, domain }: { slug?: string; domain?
   useEffect(() => {
     if (!data || !v) return
     applySeo(`${v.title} — ${data.page.content.seo.title || data.page.title}`, v.excerpt, v.image, { favicon: data.page.content.seo.favicon, noindex: data.page.content.seo.noindex })
-    installTracking(data.page.content.tracking)
+    if (!data.page.content.tracking?.consent || readConsent(data.page.owner_id) === 'yes') installTracking(data.page.content.tracking)
     api.track(data.page.id, 'view', source)
     // data terstruktur untuk Google: artikel (BlogPosting) atau produk
     const priceF = col0?.fields.find((y) => y.type === 'price')

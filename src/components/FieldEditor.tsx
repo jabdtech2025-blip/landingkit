@@ -156,7 +156,7 @@ export function MediaPicker({ onPick, onClose }: { onPick: (url: string) => void
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const ref = useRef<HTMLInputElement>(null)
-  const load = () => api.listMedia().then(setList)
+  const load = () => api.listMedia().then((l) => setList(l.filter((m) => !/\.pdf($|\?)|^data:application\/pdf/i.test(m.url))))
   useEffect(() => { load() }, [])
   async function upload(files: FileList | null) {
     if (!files?.length) return

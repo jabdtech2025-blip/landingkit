@@ -497,6 +497,81 @@ export const BLOCKS: Record<BlockType, BlockDef> = {
     ],
     defaults: { look: 'boxes', showSeconds: 'yes', card: 'yes', title: 'Promo berakhir dalam', text: '', until: '', expired: 'Promo telah berakhir.', cta: 'Ambil promo', link: '#form' },
   },
+  table: {
+    type: 'table', name: 'Tabel', description: 'Tabel bebas: jadwal, spesifikasi, daftar harga, rincian biaya',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'data', label: 'Isi tabel', type: 'textarea', hint: 'Satu baris per baris tabel, pisahkan kolom dengan | (garis tegak). Baris pertama jadi judul kolom. Bisa juga tempel langsung dari Excel/Google Sheets.' },
+      { key: 'note', label: 'Catatan di bawah tabel', type: 'text' },
+      H('Tampilan'),
+      { key: 'striped', label: 'Baris belang', type: 'select', options: YN },
+      { key: 'firstCol', label: 'Tebalkan kolom pertama', type: 'select', options: YN },
+    ],
+    defaults: { title: 'Rincian biaya', subtitle: '', note: '', striped: 'yes', firstCol: 'yes',
+      data: 'Komponen | Reguler | Plus\nBiaya pendaftaran | Rp250.000 | Rp250.000\nBiaya per bulan | Rp400.000 | Rp650.000\nSeragam & buku | Rp350.000 | Termasuk' },
+  },
+  downloads: {
+    type: 'downloads', name: 'Unduhan', description: 'Daftar berkas: brosur, katalog PDF, formulir, materi',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'items', label: 'Berkas', type: 'items', itemLabel: 'Berkas', itemFields: [
+        { key: 'title', label: 'Nama berkas', type: 'text' },
+        { key: 'desc', label: 'Keterangan (mis. PDF · 2 MB)', type: 'text' },
+        { key: 'link', label: 'Link berkas (PDF dari Pustaka, Google Drive, dll.)', type: 'url' },
+      ] },
+      { key: 'button', label: 'Teks tombol', type: 'text' },
+    ],
+    defaults: { title: 'Unduh dokumen', subtitle: '', button: 'Unduh', items: [
+      { title: 'Brosur lengkap', desc: 'PDF', link: '' }, { title: 'Formulir pendaftaran', desc: 'PDF', link: '' },
+    ] },
+  },
+  locations: {
+    type: 'locations', name: 'Daftar Cabang', description: 'Banyak lokasi/cabang dengan alamat, jam, peta & WhatsApp masing-masing',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'items', label: 'Cabang', type: 'items', itemLabel: 'Cabang', itemFields: [
+        { key: 'name', label: 'Nama cabang', type: 'text' },
+        { key: 'city', label: 'Kota (untuk filter)', type: 'text' },
+        { key: 'address', label: 'Alamat', type: 'textarea' },
+        { key: 'hours', label: 'Jam buka', type: 'text' },
+        { key: 'phone', label: 'WhatsApp cabang (opsional)', type: 'text' },
+        { key: 'map', label: 'Link Google Maps (opsional)', type: 'url' },
+      ] },
+      { key: 'filter', label: 'Filter per kota', type: 'select', options: YN },
+    ],
+    defaults: { title: 'Cabang kami', subtitle: 'Kunjungi cabang terdekat.', filter: 'yes', items: [
+      { name: 'Cabang Pusat', city: 'Purwokerto', address: 'Alamat lengkap cabang', hours: 'Setiap hari 08.00–21.00', phone: '', map: '' },
+      { name: 'Cabang Kedua', city: 'Purbalingga', address: 'Alamat lengkap cabang', hours: 'Senin–Sabtu 09.00–20.00', phone: '', map: '' },
+    ] },
+  },
+  calculator: {
+    type: 'calculator', name: 'Kalkulator Cicilan', description: 'Simulasi cicilan/tabungan: harga, DP, tenor → angsuran per bulan',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'subtitle', label: 'Subjudul', type: 'textarea' },
+      { key: 'mode', label: 'Jenis', type: 'select', options: [{ value: 'loan', label: 'Cicilan (harga − DP, dibagi tenor)' }, { value: 'saving', label: 'Tabungan (target ÷ bulan)' }] },
+      { key: 'price', label: 'Harga / target awal', type: 'text' },
+      { key: 'options', label: 'Pilihan harga (opsional, satu per baris "Nama | Harga")', type: 'textarea' },
+      { key: 'dp', label: 'DP minimal (%)', type: 'text' },
+      { key: 'tenors', label: 'Pilihan tenor (bulan, pisahkan koma)', type: 'text' },
+      { key: 'rate', label: 'Margin/bunga flat per tahun (%) — 0 bila tanpa bunga', type: 'text' },
+      { key: 'note', label: 'Catatan', type: 'text' },
+      { key: 'button', label: 'Teks tombol', type: 'text' },
+    ],
+    defaults: { title: 'Simulasi cicilan', subtitle: 'Hitung angsuran per bulan sesuai kemampuan Anda.', mode: 'loan', price: 'Rp30.000.000', options: '', dp: '20', tenors: '6, 12, 18, 24', rate: '0', note: 'Simulasi ini perkiraan. Angka final dikonfirmasi admin.', button: 'Ajukan via WhatsApp' },
+  },
+  share: {
+    type: 'share', name: 'Tombol Bagikan', description: 'Ajak pengunjung membagikan halaman ke WhatsApp, Facebook, X, Telegram',
+    fields: [
+      { key: 'title', label: 'Judul', type: 'text' },
+      { key: 'text', label: 'Teks yang ikut dibagikan', type: 'text' },
+      { key: 'align', label: 'Rata', type: 'select', options: [{ value: 'center', label: 'Tengah' }, { value: 'left', label: 'Kiri' }] },
+    ],
+    defaults: { title: 'Bagikan ke teman & keluarga', text: '', align: 'center' },
+  },
   contact: {
     type: 'contact', name: 'Kontak & Peta', description: 'Alamat, jam buka, dan Google Maps',
     fields: [
