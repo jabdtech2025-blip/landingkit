@@ -41,6 +41,28 @@ export const SECTION_PRESETS: SectionPreset[] = [
   // ---------- KATALOG ----------
   { id: 'products-3', type: 'products', name: 'Katalog — 3 kolom', make: mk('products', { columns: '3', mobileColumns: '2' }) },
   { id: 'products-scroll', type: 'products', name: 'Katalog — geser di HP', make: mk('products', { columns: '4', mobileColumns: 'scroll', imageRatio: '3/4' }) },
+  { id: 'products-shop', type: 'products', name: 'Katalog — varian, jumlah & filter', make: mk('products', { columns: '3', mobileColumns: '1', quantity: 'yes', filter: 'yes', search: 'yes', items: [
+    { image: stockOf('Fashion & toko', 0, 800), badge: 'Terlaris', name: 'Kaos Katun Premium', price: 'Rp89.000', oldPrice: '', category: 'Atasan', desc: 'Bahan adem, jahitan rapi.', variants: 'S\nM\nL\nXL | Rp95.000', link: '' },
+    { image: stockOf('Fashion & toko', 1, 800), badge: '', name: 'Kemeja Linen', price: 'Rp159.000', oldPrice: 'Rp189.000', category: 'Atasan', desc: 'Ringan untuk dipakai harian.', variants: 'M\nL\nXL', link: '' },
+    { image: stockOf('Fashion & toko', 2, 800), badge: 'Baru', name: 'Celana Chino', price: 'Rp179.000', oldPrice: '', category: 'Bawahan', desc: 'Potongan slim, tersedia 4 warna.', variants: 'Krem\nHitam\nNavy\nZaitun', link: '' },
+  ] }) },
+  // ---------- SLIDER ----------
+  { id: 'slider-banner', type: 'slider', name: 'Slider — banner promo lebar', make: mk('slider', { items: [
+    { image: stockOf('Fashion & toko', 3, 1600), title: 'Promo spesial bulan ini', text: 'Diskon hingga 30% untuk semua koleksi.', button: 'Lihat promo', link: '#produk' },
+    { image: stockOf('Kopi & kafe', 2, 1600), title: 'Menu baru telah hadir', text: '', button: 'Pesan sekarang', link: 'wa' },
+    { image: stockOf('Alam', 1, 1600), title: '', text: '', button: '', link: '' },
+  ] }) },
+  { id: 'slider-cards', type: 'slider', name: 'Slider — 3 foto per tampilan', make: mk('slider', { title: 'Sorotan', ratio: '4/3', mobileRatio: '4/3', perView: '3', autoplay: '0', textPos: 'bottom', items: [0, 1, 2, 3, 4].map((i) => ({ image: stockOf('Kreatif & fotografi', i, 900), title: `Proyek ${i + 1}`, text: '', button: '', link: '' })) }) },
+  // ---------- JADWAL & TABEL ----------
+  { id: 'schedule-days', type: 'schedule', name: 'Jadwal mingguan — kartu per hari', make: mk('schedule', {}) },
+  { id: 'schedule-list', type: 'schedule', name: 'Jadwal mingguan — daftar', make: mk('schedule', { look: 'list' }, { bg: 'muted' }) },
+  { id: 'table-default', type: 'table', name: 'Tabel — rincian biaya', make: mk('table', {}) },
+  { id: 'table-spec', type: 'table', name: 'Tabel — spesifikasi', make: mk('table', { title: 'Spesifikasi', data: 'Spesifikasi | Keterangan\nUkuran | 30 × 20 × 10 cm\nBerat | 1,2 kg\nBahan | Kayu jati\nGaransi | 1 tahun', firstCol: 'yes' }, { bg: 'muted', width: 'narrow' }) },
+  { id: 'downloads-default', type: 'downloads', name: 'Unduhan — brosur & formulir', make: mk('downloads', {}) },
+  // ---------- INTERAKTIF ----------
+  { id: 'quiz-default', type: 'quiz', name: 'Kuis — skor + tombol WhatsApp', make: mk('quiz', {}, { bg: 'muted' }) },
+  { id: 'calculator-loan', type: 'calculator', name: 'Kalkulator cicilan (DP + tenor)', make: mk('calculator', {}) },
+  { id: 'calculator-saving', type: 'calculator', name: 'Kalkulator tabungan (target ÷ bulan)', make: mk('calculator', { title: 'Simulasi tabungan', subtitle: 'Tentukan target, lihat setoran per bulan.', mode: 'saving', price: 'Rp35.000.000', tenors: '12, 24, 36', button: 'Mulai menabung' }, { bg: 'muted' }) },
   // ---------- HARGA ----------
   { id: 'pricing-default', type: 'pricing', name: 'Paket harga', make: mk('pricing', {}) },
   { id: 'pricing-muted', type: 'pricing', name: 'Paket harga — latar lembut', make: mk('pricing', {}, { bg: 'muted' }) },
@@ -73,7 +95,18 @@ export const SECTION_PRESETS: SectionPreset[] = [
   // ---------- KONTAK ----------
   { id: 'form-card', type: 'form', name: 'Formulir — kartu', make: mk('form', { layout: 'card' }) },
   { id: 'form-split', type: 'form', name: 'Formulir — gambar samping', make: mk('form', { layout: 'split', image: stockOf('Kantor & teknologi', 3) }) },
+  { id: 'form-steps', type: 'form', name: 'Formulir — bertahap + unggah berkas', make: mk('form', { title: 'Pendaftaran', text: 'Dua langkah singkat, kurang dari 2 menit.', firstStep: 'Data diri', button: 'Kirim pendaftaran', formFields: [
+    { label: 'Nama lengkap', type: 'text', options: '', required: 'yes', width: 'full' },
+    { label: 'Nomor WhatsApp', type: 'tel', options: '', required: 'yes', width: 'half' },
+    { label: 'Email', type: 'email', options: '', required: 'no', width: 'half' },
+    { label: 'Detail', type: 'step', options: '', required: 'no', width: 'full' },
+    { label: 'Pilihan program', type: 'select', options: 'Reguler, Intensif, Privat', required: 'yes', width: 'full' },
+    { label: 'Dokumen pendukung', type: 'file', options: '', required: 'no', width: 'full' },
+    { label: 'Catatan', type: 'textarea', options: '', required: 'no', width: 'full' },
+  ] }) },
   { id: 'contact-map', type: 'contact', name: 'Kontak + peta', make: mk('contact', {}) },
+  { id: 'locations-default', type: 'locations', name: 'Daftar cabang + filter kota', make: mk('locations', {}, { bg: 'muted' }) },
+  { id: 'share-default', type: 'share', name: 'Tombol bagikan', make: mk('share', {}) },
 ]
 
 export const presetsFor = (t: BlockType) => SECTION_PRESETS.filter((p) => p.type === t)
