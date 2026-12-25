@@ -1,11 +1,29 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Columns3, Download, List, MessageCircle, Search, Trash2 } from 'lucide-react'
+import { Columns3, Download, List, MessageCircle, Paperclip, Search, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { usePlans } from '../lib/plans'
 import { useAuth } from '../lib/auth'
 import { LEAD_STATUSES } from '../config'
 import type { Lead, LeadStatus, Page } from '../types'
+
+/** Berkas unggahan pengunjung: dibuka lewat tautan sementara (bucket privat) */
+function FileLinks({ value }: { value: string }) {
+  const [err, setErr] = useState('')
+  const refs = value.split('\n').filter((r) => r.startsWith('berkas:'))
+  const nameOf = (r: string) => r.replace(/^berkas:/, '').split('|')[0].split('/').pop()!.replace(/^[0-9a-f-]{36}-/, '')
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {refs.map((r) => (
+        <button key={r} type="button" className="inline-flex items-center gap-1 rounded-md border border-neutral-200 px-2 py-0.5 text-xs font-medium hover:bg-neutral-50"
+          onClick={async () => { try { setErr(''); window.open(await api.leadFileUrl(r), '_blank', 'noopener') } catch (e) { setErr((e as Error).message) } }}>
+          <Paperclip className="h-3 w-3" />{nameOf(r)}
+        </button>
+      ))}
+      {err && <span className="text-xs text-red-600">{err}</span>}
+    </span>
+  )
+}
 
 const statusOf = (id: LeadStatus) => LEAD_STATUSES.find((s) => s.id === id) ?? LEAD_STATUSES[0]
 const wa = (n: string) => `https://wa.me/${n.replace(/\D/g, '').replace(/^0/, '62')}`
@@ -52,7 +70,7 @@ function LeadCard({ l, page, compact, onChange, onDelete }: {
       {!compact && (
         <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
           {Object.entries(l.data).filter(([k]) => k !== 'nama' && !k.startsWith('_')).map(([k, v]) => (
-            <div key={k} className="contents"><dt className="capitalize text-neutral-500">{k.replace(/_/g, ' ')}</dt><dd className={`whitespace-pre-line break-words ${k === 'total' ? 'font-bold' : ''}`}>{v}</dd></div>
+            <div key={k} className="contents"><dt className="capitalize text-neutral-500">{k.replace(/_/g, ' ')}</dt><dd className={`whitespace-pre-line break-words ${k === 'total' ? 'font-bold' : ''}`}>{v.startsWith('berkas:') ? <FileLinks value={v} /> : v}</dd></div>
           ))}
         </dl>
       )}

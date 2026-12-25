@@ -138,6 +138,34 @@ function SubpageAddress({ page, setPage }: { page: Page; setPage: (p: Page) => v
   )
 }
 
+/** Kata sandi halaman: pengunjung harus memasukkan sandi sebelum isi halaman dikirim dari server */
+function PagePassword({ page, setPage }: { page: Page; setPage: (p: Page) => void }) {
+  const [pw, setPw] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const on = !!page.access_hash
+  async function save(value: string) {
+    setBusy(true); setMsg(null)
+    try {
+      await api.setPagePassword(page.id, value)
+      const fresh = await api.getPage(page.id); if (fresh) setPage(fresh)
+      setPw(''); setMsg({ ok: true, text: value ? 'Kata sandi dipasang. Bagikan sandinya hanya ke tamu yang diundang.' : 'Kata sandi dilepas — halaman terbuka untuk umum.' })
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(false) }
+  }
+  return (
+    <div>
+      <label className="label">Kata sandi halaman {on && <span className="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-700">Aktif</span>}</label>
+      <div className="flex gap-2">
+        <input type="password" className="input" autoComplete="new-password" placeholder={on ? 'Ganti kata sandi…' : 'Mis. rapat2027'} value={pw} onChange={(e) => setPw(e.target.value)} />
+        <button type="button" className="btn-outline shrink-0" disabled={busy || pw.length < 4} onClick={() => save(pw)}>{on ? 'Ganti' : 'Pasang'}</button>
+      </div>
+      {on && <button type="button" className="mt-1 text-xs font-medium text-red-600 hover:underline" disabled={busy} onClick={() => save('')}>Lepas kata sandi</button>}
+      <p className="mt-1 text-xs text-neutral-500">Untuk materi internal, undangan tertutup, atau halaman khusus anggota. Pengunjung memasukkan sandi sekali per tab. Halaman berkata sandi otomatis tidak diindeks Google.</p>
+      {msg && <p className={`mt-1 text-xs ${msg.ok ? 'text-emerald-700' : 'text-red-600'}`}>{msg.text}</p>}
+    </div>
+  )
+}
+
 export function SettingsTab({ page, setPage, title, setTitle, content, setContent, plan }: {
   page: Page; setPage: (p: Page) => void; title: string; setTitle: (s: string) => void
   content: PageContent; setContent: (c: PageContent) => void; plan: Plan
@@ -220,6 +248,7 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
       <div><label className="label">Favicon (ikon tab browser)</label><ImageInput value={content.seo.favicon ?? ''} onChange={(v) => setSeo('favicon', v)} /><p className="mt-1 text-xs text-neutral-500">Gambar persegi, mis. logo Anda.</p></div>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!content.seo.noindex} onChange={(e) => setSeo('noindex', e.target.checked)} />
         <span>Sembunyikan dari Google<span className="block text-xs text-neutral-500">Untuk halaman undangan pribadi atau promo tertutup.</span></span></label>
+      <PagePassword page={page} setPage={setPage} />
       <div>
         <label className="label">Nomor WhatsApp</label>
         <input className="input" placeholder="6281234567890" value={content.seo.whatsapp} onChange={(e) => setSeo('whatsapp', e.target.value)} />
@@ -289,6 +318,14 @@ export function IntegrationsTab({ page, setPage, content, setContent, plan }: {
           </div>
         )
       })}
+      <div className="space-y-2 rounded-lg border border-neutral-200 p-3">
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!tr.consent} onChange={(e) => setContent({ ...content, tracking: { ...tr, consent: e.target.checked } })} />
+          <span><b>Minta persetujuan cookie</b><span className="block text-xs text-neutral-500">Piksel & Analytics baru dimuat setelah pengunjung menekan "Setuju". Disarankan bila pengunjung Anda dari luar negeri (GDPR) atau untuk kepatuhan UU PDP.</span></span></label>
+        {tr.consent && <>
+          <input className="input" placeholder="Kami memakai cookie untuk mengukur iklan & meningkatkan layanan." value={tr.consentText ?? ''} onChange={(e) => setContent({ ...content, tracking: { ...tr, consentText: e.target.value } })} />
+          <input className="input" placeholder="Link kebijakan privasi (opsional), mis. /privasi" value={tr.consentLink ?? ''} onChange={(e) => setContent({ ...content, tracking: { ...tr, consentLink: e.target.value } })} />
+        </>}
+      </div>
       <div className="rounded-lg bg-neutral-50 p-3 text-xs text-neutral-600">
         <b>Event yang dikirim otomatis</b> ke semua piksel di atas: kunjungan halaman, klik tombol, chat WhatsApp (Contact),
         isi formulir (Lead), tambah ke keranjang (AddToCart), mulai checkout (InitiateCheckout), dan pesanan terkirim

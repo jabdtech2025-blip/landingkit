@@ -193,6 +193,14 @@ export function demoApi(): Api {
       .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.created_at.localeCompare(b.created_at))
       .map((x) => ({ title: x.title, path: x.sub_path ?? '' })),
   })
+  /** mode demo: bukan kriptografi, cukup agar sandi tidak tersimpan polos */
+  const demoHash = (pw?: string) => (pw ? 'demo$' + [...pw].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7).toString(36) : '')
+  const lockedDemo = (db: DemoDB, p: Page, root: Page): PublicPage => {
+    const c = p.published_content ?? p.content
+    return { locked: true, page: { id: p.id, title: p.title, slug: p.slug, owner_id: p.owner_id, sub_path: p.sub_path,
+      content: { theme: c.theme, seo: { title: c.seo.title, description: 'Halaman ini dilindungi kata sandi.', whatsapp: '', noindex: true }, blocks: [] } as PageContent },
+      show_badge: planRow(db, p.owner_id).badge, globals: {}, collections: {}, site: site(db, root) }
+  }
   /** Sama dengan voucher_quote() di database */
   const quote = (db: DemoDB, rawCode: string | undefined, planId: string, months: number, userId: string | null): VoucherQuote => {
     const pl = db.plans.find((x) => x.id === planId && x.active && x.price > 0)
@@ -551,10 +559,11 @@ export function demoApi(): Api {
       addVersion(db, { ...p, title: page.title, content: page.content }, label); save(db)
     },
 
-    async getPublicPage({ slug, domain }) {
+    async getPublicPage({ slug, domain, password }) {
       const db = load(); runDue(db)
       const p = findPublished(db, slug, domain)
       if (!p) return null
+      if (p.access_hash && p.access_hash !== demoHash(password)) return lockedDemo(db, p, p)
       return { ...payload(db, p, p.published_content ?? p.content, planRow(db, p.owner_id).badge), site: site(db, p) }
     },
     async getPreviewPage(slug, token) {
@@ -570,10 +579,11 @@ export function demoApi(): Api {
       const related = db.entries.filter((x) => x.collection_id === c.id && x.status === 'published' && x.id !== e.id).sort((a, b) => a.sort - b.sort).slice(0, 3)
       return { page: base.page, show_badge: base.show_badge, globals: base.globals, collection: structuredClone(c), entry: structuredClone(e), related: structuredClone(related), site: site(db, p) }
     },
-    async getPublicSubpage({ slug, domain, sub }) {
+    async getPublicSubpage({ slug, domain, sub, password }) {
       const db = load(); runDue(db)
       const root = findPublished(db, slug, domain); if (!root) return null
       const p = db.pages.find((x) => x.parent_id === root.id && x.sub_path === sub && x.published); if (!p) return null
+      if (p.access_hash && p.access_hash !== demoHash(password)) return lockedDemo(db, p, root)
       const base = payload(db, p, p.published_content ?? p.content, planRow(db, p.owner_id).badge)
       return { ...base, page: { ...base.page, sub_path: p.sub_path }, site: site(db, root) }
     },
@@ -593,6 +603,25 @@ export function demoApi(): Api {
       db.events.push({ id: uuid(), page_id: pageId, type, source: source || 'langsung', label, created_at: now() })
       if (type === 'view') p.views++
       save(db)
+    },
+    async setPagePassword(pageId, password) {
+      await delay(); const db = load(); const p = ownPage(db, pageId)
+      if (password.trim() && password.length < 4) throw new Error('Kata sandi minimal 4 karakter')
+      p.access_hash = password.trim() ? demoHash(password) : null
+      save(db)
+    },
+    async uploadLeadFile(_pageId, file) {
+      await delay()
+      if (file.size > 5 * 1024 * 1024) throw new Error('Ukuran berkas maksimal 5 MB.')
+      // mode demo: berkas kecil disimpan sebagai data URL agar bisa dibuka lagi; yang besar hanya namanya
+      if (file.size > 300 * 1024) return `berkas:demo/${file.name}`
+      const url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(file) })
+      return `berkas:demo/${file.name}|${url}`
+    },
+    async leadFileUrl(ref) {
+      const i = ref.indexOf('|')
+      if (i < 0) throw new Error('Di mode demo, berkas di atas 300 KB tidak disimpan isinya.')
+      return ref.slice(i + 1)
     },
     async submitLead(pageId, data, source) {
       await delay(); const db = load(); const p = db.pages.find((x) => x.id === pageId && x.published)

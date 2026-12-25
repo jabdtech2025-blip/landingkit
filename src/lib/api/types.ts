@@ -124,13 +124,19 @@ export interface Api {
   listVersions(pageId: string): Promise<PageVersion[]>
   saveVersion(page: Page, label: string): Promise<void>
   // public
-  getPublicPage(q: { slug?: string; domain?: string }): Promise<PublicPage | null>
+  getPublicPage(q: { slug?: string; domain?: string; password?: string }): Promise<PublicPage | null>
   getPreviewPage(slug: string, token: string): Promise<PublicPage | null>
   getPublicEntry(q: { slug?: string; domain?: string; collection: string; entry: string }): Promise<PublicEntry | null>
-  getPublicSubpage(q: { slug?: string; domain?: string; sub: string }): Promise<PublicPage | null>
+  getPublicSubpage(q: { slug?: string; domain?: string; sub: string; password?: string }): Promise<PublicPage | null>
+  /** pasang kata sandi halaman; kosong = lepas */
+  setPagePassword(pageId: string, password: string): Promise<void>
   getPublicCollection(q: { slug?: string; domain?: string; collection: string; page?: number; q?: string }): Promise<PublicCollection | null>
   track(pageId: string, type: 'view' | 'click', source: string, label?: string): Promise<void>
   submitLead(pageId: string, data: Record<string, string>, source: string): Promise<void>
+  /** Unggah berkas pengunjung dari formulir (maks. 5 MB) → rujukan "berkas:…" yang disimpan di lead */
+  uploadLeadFile(pageId: string, file: File): Promise<string>
+  /** Tautan sementara untuk membuka berkas lead (hanya pemilik) */
+  leadFileUrl(ref: string): Promise<string>
   // ucapan tamu
   listPublicWishes(pageId: string): Promise<Wish[]>
   submitWish(pageId: string, name: string, message: string): Promise<void>

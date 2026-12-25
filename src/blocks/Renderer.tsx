@@ -30,6 +30,8 @@ export interface Ctx {
   preview: boolean
   collections: Record<string, CollectionData>
   onSubmitLead?: (data: Record<string, string>) => Promise<void>
+  /** unggah berkas dari kolom formulir → rujukan yang disimpan di lead */
+  onUploadFile?: (file: File) => Promise<string>
   onTrack?: (label: string) => void
   /** Edit langsung di kanvas (hanya di editor). typing=true: ketikan berjalan (digabung untuk undo) */
   onEdit?: (blockId: string, path: string, value: string, typing?: boolean) => void
@@ -343,7 +345,30 @@ function GuardBox({ guard, className = '' }: { guard: ReturnType<typeof useFormG
 }
 
 function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
-  const fields = formFieldsOf(p)
+  const all = formFieldsOf(p)
+  const fields = all.filter((f) => f.type !== 'step')
+  // formulir bertahap: kolom jenis "step" memulai langkah baru; labelnya jadi judul langkah
+  const stepOf: number[] = []
+  const stepTitles: string[] = [s(p.firstStep) || 'Data diri']
+  all.forEach((f) => { if (f.type === 'step') stepTitles.push(f.label || `Langkah ${stepTitles.length + 1}`); stepOf.push(stepTitles.length - 1) })
+  const steps = stepTitles.length
+  const [step, setStep] = useState(0)
+  const boxRef = useRef<HTMLFormElement>(null)
+  // formulir bertahap memakai noValidate: kolom langkah lain tersembunyi, jadi validasi per langkah dilakukan di sini
+  const stepValid = () => {
+    const box = boxRef.current
+    if (box) for (const el of box.querySelectorAll<HTMLInputElement>(`[data-step="${step}"] :is(input, select, textarea), [data-final] input`)) {
+      if (el.closest('[data-final]') && step < steps - 1) continue
+      if (!el.reportValidity()) return false
+    }
+    return true
+  }
+  const next = () => {
+    const box = boxRef.current
+    if (!stepValid()) return
+    setStep(Math.min(steps - 1, step + 1))
+    box?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
   const [err, setErr] = useState('')
   const guard = useFormGuard(!ctx.preview && !ctx.onEdit)
@@ -351,14 +376,28 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (step < steps - 1) { next(); return }
+    if (steps > 1 && !stepValid()) return
     if (ctx.preview) { setState('done'); return }
     const form = e.currentTarget
     const fd = new FormData(form)
     if (fd.get('website')) return // honeypot anti-spam
     if (guard.pending) { setErr('Tunggu sebentar, verifikasi anti-spam belum selesai.'); setState('error'); return }
     const data: Record<string, string> = {}
+    setState('sending')
+    try {
+      for (const f of fields.filter((x) => x.type === 'file')) {
+        const k = fieldKey(f.label)
+        const files = fd.getAll(k).filter((x): x is File => x instanceof File && x.size > 0)
+        if (files.length && !ctx.onUploadFile) throw new Error('Unggah berkas belum tersedia di halaman ini.')
+        const refs: string[] = []
+        for (const file of files.slice(0, 3)) refs.push(await ctx.onUploadFile!(file))
+        data[k] = refs.join('\n')
+      }
+    } catch (x) { setErr((x as Error).message); setState('error'); return }
     fields.forEach((f) => {
       const k = fieldKey(f.label)
+      if (f.type === 'file') return
       data[k] = f.type === 'checkbox'
         ? fd.getAll(k).map(String).join(', ').slice(0, 1000)
         : String(fd.get(k) ?? (f.type === 'hidden' ? f.options ?? '' : '')).trim().slice(0, 1000)
@@ -370,9 +409,10 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
       await ctx.onSubmitLead?.(data)
       guard.reset()
       form.reset()
+      setStep(0)
       const after = s(p.afterSubmit)
       if (after === 'wa') {
-        const text = `Halo, saya mengisi formulir "${s(p.title)}":\n` + fields.map((f) => `${f.label}: ${data[fieldKey(f.label)]}`).join('\n')
+        const text = `Halo, saya mengisi formulir "${s(p.title)}":\n` + fields.filter((f) => f.type !== 'file').map((f) => `${f.label}: ${data[fieldKey(f.label)]}`).join('\n')
         const link = waLink(ctx, text)
         if (link) { location.href = link; return }
       }
@@ -391,15 +431,34 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
     )
 
   return (
-    <form onSubmit={submit} className={`grid grid-cols-2 gap-3 text-left ${s(p.layout) === 'plain' ? '' : 'rounded-[var(--r)] lk-card p-6'}`}>
+    <form ref={boxRef} onSubmit={submit} noValidate={steps > 1} className={`grid grid-cols-2 gap-3 text-left ${s(p.layout) === 'plain' ? '' : 'rounded-[var(--r)] lk-card p-6'}`}>
       <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
-      {fields.map((f, i) => {
-        const span = f.width === 'half' ? 'col-span-2 @md:col-span-1' : 'col-span-2'
-        const wrap = (node: ReactNode) => <div key={i} className={span}>{node}</div>
+      {steps > 1 && (
+        <div className="col-span-2 mb-1">
+          <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm"><b>{stepTitles[step]}</b><span className="shrink-0 text-xs text-[var(--muted)]">Langkah {step + 1} dari {steps}</span></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--border)]"><div className="h-full rounded-full bg-[var(--p)] transition-all" style={{ width: `${((step + 1) / steps) * 100}%` }} /></div>
+        </div>
+      )}
+      {all.map((f, i) => {
+        if (f.type === 'step') return null
+        const here = stepOf[i] === step
+        const span = `${f.width === 'half' ? 'col-span-2 @md:col-span-1' : 'col-span-2'}${here ? '' : ' hidden'}`
+        const wrap = (node: ReactNode) => <div key={i} className={span} data-step={stepOf[i]}>{node}</div>
         const name = fieldKey(f.label)
         const req = f.required !== 'no'
         const ph = f.label + (req ? '' : ' (opsional)')
         if (f.type === 'hidden') return <input key={i} type="hidden" name={name} value={f.options ?? ''} />
+        if (f.type === 'file')
+          return wrap(
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium">{ph}</span>
+              <input type="file" name={name} required={req} multiple={s(f.options).includes('banyak')}
+                accept={s(f.options).includes('foto') ? 'image/*' : s(f.options).includes('pdf') ? 'application/pdf' : 'image/*,application/pdf,.doc,.docx,.xls,.xlsx'}
+                onChange={(e) => { const big = [...(e.currentTarget.files ?? [])].find((x) => x.size > 5 * 1024 * 1024); if (big) { e.currentTarget.setCustomValidity(`${big.name} lebih dari 5 MB`); e.currentTarget.reportValidity() } else e.currentTarget.setCustomValidity('') }}
+                className={`${input} file:mr-3 file:rounded-[var(--r)] file:border-0 file:bg-[var(--p)] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[var(--on-p)]`} />
+              <span className="mt-1 block text-xs text-[var(--muted)]">Foto, PDF, Word, atau Excel · maks. 5 MB</span>
+            </label>,
+          )
         if (f.type === 'textarea') return wrap(<textarea name={name} rows={4} placeholder={ph} className={input} required={req} />)
         const opts = (f.options || '').split(',').map((o) => o.trim()).filter(Boolean)
         if (f.type === 'radio' || f.type === 'checkbox')
@@ -429,16 +488,19 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
           </>,
         )
       })}
-      {s(p.consent) && (
-        <label className="col-span-2 flex items-start gap-2 text-xs text-[var(--muted)]">
+      {s(p.consent) && step === steps - 1 && (
+        <label data-final className="col-span-2 flex items-start gap-2 text-xs text-[var(--muted)]">
           <input type="checkbox" required className="mt-0.5 accent-[var(--p)]" />{s(p.consent)}
         </label>
       )}
-      <GuardBox guard={guard} className="col-span-2" />
+      {step === steps - 1 && <GuardBox guard={guard} className="col-span-2" />}
       {state === 'error' && <p className="col-span-2 text-sm text-red-500">{err}</p>}
-      <button disabled={state === 'sending'} className={`${btnClass(ctx, 'primary', true)} col-span-2 disabled:opacity-60`}>
-        {state === 'sending' ? 'Mengirim…' : s(p.button) || 'Kirim'}
-      </button>
+      <div className="col-span-2 flex gap-2">
+        {step > 0 && <button type="button" onClick={() => setStep(step - 1)} className={`${btnClass(ctx, 'secondary')} shrink-0`}>Kembali</button>}
+        <button disabled={state === 'sending'} className={`${btnClass(ctx, 'primary', true)} flex-1 disabled:opacity-60`}>
+          {state === 'sending' ? 'Mengirim…' : step < steps - 1 ? s(p.nextButton) || 'Lanjut' : s(p.button) || 'Kirim'}
+        </button>
+      </div>
       {s(p.note) && <p className="col-span-2 text-center text-xs text-[var(--muted)]">{s(p.note)}</p>}
     </form>
   )
@@ -791,6 +853,132 @@ export function entryView(data: CollectionData | undefined, e: Entry) {
   const excerptRaw = e.data[first('text', 1) ?? ''] || stripMarkdown(e.data[first('longtext') ?? ''] || '')
   const excerpt = excerptRaw.length > 160 ? excerptRaw.slice(0, 157) + '…' : excerptRaw
   return { title, image, meta, excerpt, isDate: !priceKey && !!dateKey }
+}
+
+/** Kuis: satu pertanyaan per layar, umpan balik langsung, skor di akhir + tombol tindak lanjut */
+function QuizBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const qs = items(p.items).map((it, idx) => ({ idx, question: s(it.question), answer: s(it.answer), explain: s(it.explain), opts: s(it.options).split('\n').map((o) => o.trim()).filter(Boolean) })).filter((x) => x.question && x.opts.length > 1)
+  const [i, setI] = useState(0)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [score, setScore] = useState(0)
+  const [done, setDone] = useState(false)
+  const norm = (v: string) => v.trim().toLowerCase()
+  if (!qs.length) return <Section id={anchor}><Heading ctx={ctx} b={b} />{ctx.onEdit && <p className="text-center text-sm text-[var(--muted)]">Tambahkan pertanyaan dengan minimal 2 pilihan.</p>}</Section>
+  const q = qs[Math.min(i, qs.length - 1)]
+  const pick = (o: string) => {
+    if (picked) return
+    setPicked(o)
+    if (norm(o) === norm(q.answer)) setScore(score + 1)
+  }
+  const nextQ = () => {
+    if (i + 1 >= qs.length) { setDone(true); if (!ctx.preview) ctx.onTrack?.(`Kuis selesai: ${score}/${qs.length}`) } else { setI(i + 1); setPicked(null) }
+  }
+  const pct = Math.round((score / qs.length) * 100)
+  const link = s(p.link) || waLink(ctx, `Halo, saya baru mengerjakan kuis "${s(p.title)}" dan mendapat skor ${score}/${qs.length}.`)
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      <div className="mx-auto max-w-xl rounded-[var(--r2)] lk-card p-6 @md:p-8" aria-live="polite">
+        {done ? (
+          <div className="text-center">
+            <div className="text-5xl font-extrabold text-[var(--p)] [font-family:var(--font-h)]">{score}/{qs.length}</div>
+            <p className="mt-2 font-semibold">{pct >= 70 ? s(p.resultHigh) : s(p.resultLow)}</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {s(p.button) && link && <a {...linkProps(link, ctx, `Kuis: ${s(p.button)}`)} className={btnClass(ctx, 'primary')}>{s(p.button)}</a>}
+              {s(p.retry) !== 'no' && <button type="button" onClick={() => { setI(0); setPicked(null); setScore(0); setDone(false) }} className={btnClass(ctx, 'secondary')}>Ulangi</button>}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mb-4 flex items-center gap-3 text-xs text-[var(--muted)]">
+              <span className="shrink-0">Soal {i + 1}/{qs.length}</span>
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--border)]"><div className="h-full bg-[var(--p)] transition-all" style={{ width: `${(i / qs.length) * 100}%` }} /></div>
+            </div>
+            <T ctx={ctx} b={b} path={`items.${q.idx}.question`} as="h3" className="block text-lg font-bold" />
+            <div className="mt-4 grid gap-2">
+              {q.opts.map((o) => {
+                const right = norm(o) === norm(q.answer)
+                const state = !picked ? '' : right ? 'border-emerald-500 bg-emerald-500/10' : o === picked ? 'border-red-500 bg-red-500/10' : 'opacity-60'
+                return (
+                  <button key={o} type="button" onClick={() => pick(o)} disabled={!!picked}
+                    className={`flex items-center justify-between gap-3 rounded-[var(--r)] border border-[var(--border)] px-4 py-3 text-left text-sm font-medium transition ${!picked ? 'hover:border-[var(--p)]' : ''} ${state}`}>
+                    {o}{picked && right && <Check className="h-4 w-4 shrink-0 text-emerald-600" />}{picked && o === picked && !right && <X className="h-4 w-4 shrink-0 text-red-500" />}
+                  </button>
+                )
+              })}
+            </div>
+            {picked && q.explain && <p className="mt-3 whitespace-pre-line rounded-[var(--r)] bg-[var(--card)] p-3 text-sm text-[var(--muted)]">{q.explain}</p>}
+            {picked && <button type="button" onClick={nextQ} className={`${btnClass(ctx, 'primary', true)} mt-4`}>{i + 1 >= qs.length ? 'Lihat skor' : 'Berikutnya'}</button>}
+          </>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+/** "08.00–10.00" → menit [480, 600]; null bila tidak terbaca */
+function timeRange(t: string): [number, number] | null {
+  const m = t.match(/(\d{1,2})[.:](\d{2})\s*[-–—s/d]+\s*(\d{1,2})[.:](\d{2})/)
+  return m ? [Number(m[1]) * 60 + Number(m[2]), Number(m[3]) * 60 + Number(m[4])] : null
+}
+
+/** Jadwal mingguan: dikelompokkan per hari, hari ini ditandai, kegiatan yang sedang berlangsung diberi label */
+function ScheduleBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const [now, setNow] = useState<Date | null>(null)
+  useEffect(() => {
+    if (s(p.today) === 'no') return
+    const tick = () => setNow(new Date())
+    const first = window.setTimeout(tick, 0)
+    const t = window.setInterval(tick, 60_000)
+    return () => { window.clearTimeout(first); window.clearInterval(t) }
+  }, [p.today])
+  const list = items(p.items).map((it, i) => ({ it, i }))
+  const order = ['1', '2', '3', '4', '5', '6', '0']
+  const days = [...(list.some((x) => x.it.day === 'daily') ? ['daily'] : []), ...order.filter((d) => list.some((x) => x.it.day === d))]
+  const today = now ? String(now.getDay()) : ''
+  const mins = now ? now.getHours() * 60 + now.getMinutes() : -1
+  const live = (it: Record<string, unknown>) => {
+    if (!now || (it.day !== today && it.day !== 'daily')) return false
+    const r = timeRange(String(it.time || '')); return !!r && mins >= r[0] && mins < r[1]
+  }
+  const label = (d: string) => (d === 'daily' ? 'Setiap hari' : DAY_NAMES[Number(d)])
+  const row = ({ it, i }: { it: Record<string, unknown>; i: number }) => (
+    <div key={i} className="flex gap-3 py-2.5">
+      <span className="w-24 shrink-0 text-sm font-semibold tabular-nums text-[var(--p)]">{String(it.time || '')}</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2"><T ctx={ctx} b={b} path={`items.${i}.title`} className="font-semibold" />
+          {live(it) && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold uppercase text-white">Berlangsung</span>}</div>
+        {!!it.detail && <T ctx={ctx} b={b} path={`items.${i}.detail`} as="div" className="text-sm text-[var(--muted)]" />}
+      </div>
+    </div>
+  )
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      {s(p.look) === 'list' ? (
+        <div className="mx-auto max-w-3xl divide-y divide-[var(--border)] rounded-[var(--r2)] lk-card px-5">
+          {days.map((d) => (
+            <div key={d} className="py-3">
+              <div className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[var(--muted)]">{label(d)}{d === today && <span className="rounded bg-[var(--p)] px-1.5 py-0.5 text-[10px] text-[var(--on-p)]">Hari ini</span>}</div>
+              {list.filter((x) => x.it.day === d).map(row)}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
+          {days.map((d) => (
+            <div key={d} className={`rounded-[var(--r2)] lk-card p-5 ${d === today ? 'ring-2 ring-[var(--p)]' : ''}`}>
+              <div className="mb-1 flex items-center justify-between"><h3 className="font-bold">{label(d)}</h3>{d === today && <span className="rounded-full bg-[var(--p)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--on-p)]">Hari ini</span>}</div>
+              <div className="divide-y divide-[var(--border)]">{list.filter((x) => x.it.day === d).map(row)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Section>
+  )
 }
 
 /** Slider/carousel: geser dengan jari (scroll-snap), panah, titik, dan geser otomatis yang berhenti saat disentuh */
@@ -1732,6 +1920,10 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
           </div>
         </Section>
       )
+    case 'quiz':
+      return <QuizBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'schedule':
+      return <ScheduleBlock b={b} ctx={ctx} anchor={anchor} />
     case 'faq':
       return (
         <Section id={anchor}>
@@ -2161,6 +2353,7 @@ interface Props {
   onSelect?: (id: string) => void
   onEdit?: Ctx['onEdit']
   onSubmitLead?: (data: Record<string, string>) => Promise<void>
+  onUploadFile?: (file: File) => Promise<string>
   entryHref?: Ctx['entryHref']
   /** Hanya tampilkan blok tertentu (dipakai halaman detail) */
   filter?: (b: Block) => boolean
@@ -2390,7 +2583,7 @@ function BlockGuard({ b, editing, children }: { b: Block; editing: boolean; chil
   )
 }
 
-export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onTrack, entryHref, filter, slot, homeHref, wishes, variant, onEvent, siteBase, site, homeLink, widgets: showWidgets = true, onReport, tools, inserter, badge }: Props) {
+export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onUploadFile, onTrack, entryHref, filter, slot, homeHref, wishes, variant, onEvent, siteBase, site, homeLink, widgets: showWidgets = true, onReport, tools, inserter, badge }: Props) {
   const content = useMemo(() => normalizeContent(rawContent), [rawContent])
   const cartOn = !!content.cart?.enabled && !filter
   const [cart, setCart] = useState<CartItem[]>([])
@@ -2401,7 +2594,7 @@ export default function Renderer({ content: rawContent, globals, collections, pr
     setQty: (n, q) => setCart((c) => (q <= 0 ? c.filter((x) => x.name !== n) : c.map((x) => (x.name === n ? { ...x, qty: q } : x)))),
     open: () => setCartOpen(true),
   } : undefined
-  const ctx: Ctx = { content, preview, collections: collections ?? {}, onSubmitLead, onTrack, onEdit, entryHref, homeHref, wishes, variant, cart: cartApi, onEvent, siteBase, site, homeLink }
+  const ctx: Ctx = { content, preview, collections: collections ?? {}, onSubmitLead, onUploadFile, onTrack, onEdit, entryHref, homeHref, wishes, variant, cart: cartApi, onEvent, siteBase, site, homeLink }
   useEffect(() => { ensureFonts([content.theme.font, content.theme.headingFont]) }, [content.theme.font, content.theme.headingFont])
   const used = new Set<string>()
   let blocks = resolveBlocks(content.blocks, globals)

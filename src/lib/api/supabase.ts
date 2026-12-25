@@ -291,8 +291,14 @@ export function supabaseApi(sb: SupabaseClient): Api {
       must(await sb.from('page_versions').insert({ page_id: page.id, owner_id: page.owner_id, title: page.title, label, content: page.content }))
     },
 
-    async getPublicPage({ slug, domain }) {
-      return must<PublicPage | null>(await sb.rpc('get_public_page', { p_slug: slug ?? null, p_domain: domain ?? null })) ?? null
+    async getPublicPage({ slug, domain, password }) {
+      // p_password hanya dikirim bila ada, agar tetap jalan sebelum migrasi v9_10 dipasang
+      return must<PublicPage | null>(await sb.rpc('get_public_page', { p_slug: slug ?? null, p_domain: domain ?? null, ...(password ? { p_password: password } : {}) })) ?? null
+    },
+    async setPagePassword(p_page, p_password) {
+      const r = await sb.rpc('set_page_password', { p_page, p_password })
+      if (r.error && /set_page_password/.test(r.error.message)) throw new Error('Fitur kata sandi butuh pembaruan database (jalankan v9_10_editor_lengkap.sql).')
+      must(r)
     },
     async getPreviewPage(p_slug, p_token) {
       return must<PublicPage | null>(await sb.rpc('get_preview_page', { p_slug, p_token })) ?? null
@@ -300,8 +306,8 @@ export function supabaseApi(sb: SupabaseClient): Api {
     async getPublicEntry({ slug, domain, collection, entry }) {
       return must<PublicEntry | null>(await sb.rpc('get_public_entry', { p_slug: slug ?? null, p_domain: domain ?? null, p_collection: collection, p_entry: entry })) ?? null
     },
-    async getPublicSubpage({ slug, domain, sub }) {
-      const r = await sb.rpc('get_public_subpage', { p_slug: slug ?? null, p_domain: domain ?? null, p_sub: sub })
+    async getPublicSubpage({ slug, domain, sub, password }) {
+      const r = await sb.rpc('get_public_subpage', { p_slug: slug ?? null, p_domain: domain ?? null, p_sub: sub, ...(password ? { p_password: password } : {}) })
       if (r.error && /get_public_subpage/.test(r.error.message)) return null
       return must<PublicPage | null>(r) ?? null
     },
@@ -315,6 +321,21 @@ export function supabaseApi(sb: SupabaseClient): Api {
       // dengan token Turnstile → lewat Edge Function yang memverifikasinya; tanpa token → langsung ke database
       if (p_data._ts) { await fn('lead-submit', { page_id: p_page, data: p_data, source: p_source, token: p_data._ts }); return }
       must(await sb.rpc('submit_lead', { p_page, p_data, p_source }))
+    },
+
+    async uploadLeadFile(pageId, file) {
+      if (file.size > 5 * 1024 * 1024) throw new Error('Ukuran berkas maksimal 5 MB.')
+      const safe = file.name.normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/-+/g, '-').slice(-80) || 'berkas'
+      const path = `${pageId}/${crypto.randomUUID()}-${safe}`
+      const { error } = await sb.storage.from('lead-files').upload(path, file, { contentType: file.type || 'application/octet-stream' })
+      if (error) throw new Error(/mime|type/i.test(error.message) ? 'Jenis berkas tidak didukung. Gunakan foto, PDF, Word, atau Excel.' : /size|large/i.test(error.message) ? 'Ukuran berkas maksimal 5 MB.' : 'Gagal mengunggah berkas. Coba lagi.')
+      return `berkas:${path}`
+    },
+    async leadFileUrl(ref) {
+      const path = ref.replace(/^berkas:/, '')
+      const { data, error } = await sb.storage.from('lead-files').createSignedUrl(path, 3600)
+      if (error || !data) throw new Error('Berkas tidak ditemukan atau Anda tidak punya akses.')
+      return data.signedUrl
     },
 
     async listPublicWishes(p_page) { return must<Wish[]>(await sb.rpc('list_wishes', { p_page, p_limit: 50 })) ?? [] },

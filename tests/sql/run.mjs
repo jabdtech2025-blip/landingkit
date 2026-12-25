@@ -355,5 +355,20 @@ ok(!!used.blocks && (await q(`select uses from public.user_templates where id=$1
 await as(ADM, () => q(`select public.admin_hide_template($1, true)`, [tpl.id]))
 ok((await as(null, () => q(`select public.list_community_templates(null, null) r`)))[0].r.length === 0, 'admin bisa menyembunyikan template')
 
+// halaman berkata sandi
+const lk = (await q(`select id, slug, owner_id from public.pages where published and parent_id is null limit 1`))[0]
+const ownerOf = lk.owner_id
+ok(!!(await as(D, () => err(q(`select public.set_page_password($1, 'rahasia')`, [lk.id])))), 'orang lain tidak bisa memasang kata sandi')
+await as(ownerOf, () => q(`select public.set_page_password($1, 'rahasia')`, [lk.id]))
+const locked = (await as(null, () => q(`select public.get_public_page($1) r`, [lk.slug])))[0].r
+ok(locked.locked === true && locked.page.content.blocks.length === 0 && locked.page.content.seo.noindex === true, 'halaman terkunci: tanpa isi & tidak diindeks')
+ok((await as(null, () => q(`select public.get_public_page($1, null, 'salah') r`, [lk.slug])))[0].r.locked === true, 'sandi salah tetap terkunci')
+const open = (await as(null, () => q(`select public.get_public_page($1, null, 'rahasia') r`, [lk.slug])))[0].r
+ok(!open.locked && Array.isArray(open.page.content.blocks), 'sandi benar membuka halaman')
+ok(!JSON.stringify(locked).includes('$2'), 'hash sandi tidak pernah dikirim ke pengunjung')
+await as(ownerOf, () => q(`select public.set_page_password($1, '')`, [lk.id]))
+ok(!(await as(null, () => q(`select public.get_public_page($1) r`, [lk.slug])))[0].r.locked, 'kata sandi bisa dilepas')
+ok((await q(`select public.lead_file_page_ok($1) r`, [`${lk.id}/x.pdf`]))[0].r === true && (await q(`select public.lead_file_page_ok('00000000-0000-0000-0000-000000000000/x.pdf') r`))[0].r === false, 'unggah berkas hanya ke folder halaman yang terbit')
+
 console.log(fails ? `\n✗ ${fails} uji gagal` : '\n✓ Semua uji lulus')
 process.exit(fails ? 1 : 0)

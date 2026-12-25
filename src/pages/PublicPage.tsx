@@ -1,9 +1,9 @@
 import { SITE_PATTERNS, dateLocale, startTranslator } from '../i18n'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, ExternalLink, Flag, Loader2, MessageCircle, MessageSquare, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ExternalLink, Flag, Loader2, Lock, MessageCircle, MessageSquare, X } from 'lucide-react'
 import { normalizeContent } from '../lib/content'
-import Renderer, { entryView, waLink } from '../blocks/Renderer'
+import Renderer, { btnClass, entryView, themeStyle, waLink } from '../blocks/Renderer'
 import { BLOCKS } from '../blocks/schema'
 import { api, trafficSource } from '../lib/api'
 import { HASH } from '../lib/urls'
@@ -126,7 +126,75 @@ function usePageLang(lang: 'id' | 'en' | undefined) {
   }, [lang])
 }
 
-export function PublicView({ data: raw, base, allowHeadCode = false }: { data: PP; base: string; allowHeadCode?: boolean }) {
+/** Persetujuan cookie disimpan per pemilik (berlaku untuk semua halaman situsnya) */
+const consentKey = (owner: string) => `lk-consent-${owner}`
+function readConsent(owner: string): string | null {
+  try { return localStorage.getItem(consentKey(owner)) } catch { return null }
+}
+function ConsentBanner({ ownerId, text, link, onAccept }: { ownerId: string; text?: string; link?: string; onAccept: () => void }) {
+  const [shown, setShown] = useState(() => readConsent(ownerId) === null)
+  if (!shown) return null
+  const answer = (v: 'yes' | 'no') => {
+    try { localStorage.setItem(consentKey(ownerId), v) } catch { /* abaikan */ }
+    setShown(false)
+    if (v === 'yes') onAccept()
+  }
+  return (
+    <div role="dialog" aria-label="Persetujuan cookie" className="fixed inset-x-3 bottom-3 z-[70] mx-auto max-w-xl rounded-2xl border border-neutral-200 bg-white p-4 font-sans text-sm text-neutral-800 shadow-2xl sm:flex sm:items-center sm:gap-4">
+      <p className="flex-1">{text || 'Kami memakai cookie untuk mengukur kunjungan & iklan agar layanan kami makin baik.'}{link && <> <a href={link} className="font-medium underline">Kebijakan privasi</a></>}</p>
+      <div className="mt-3 flex shrink-0 gap-2 sm:mt-0">
+        <button type="button" onClick={() => answer('no')} className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium hover:bg-neutral-50">Tolak</button>
+        <button type="button" onClick={() => answer('yes')} className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-700">Setuju</button>
+      </div>
+    </div>
+  )
+}
+
+/** Halaman berkata sandi: minta sandi, lalu ambil ulang isinya dari server (sandi diingat selama tab terbuka) */
+function PasswordGate({ raw, children }: { raw: PP; children: (d: PP) => ReactNode }) {
+  const key = `lk-pw-${raw.page.id}`
+  const [open, setOpen] = useState<PP | null>(null)
+  const [pw, setPw] = useState('')
+  const [state, setState] = useState<'idle' | 'checking' | 'wrong' | 'error'>('idle')
+  const content = useMemo(() => normalizeContent(raw.page.content), [raw])
+  const tryPw = useCallback(async (value: string, silent = false) => {
+    setState('checking')
+    try {
+      const q = { slug: raw.page.slug, password: value }
+      const d = raw.page.sub_path ? await api.getPublicSubpage({ ...q, sub: raw.page.sub_path }) : await api.getPublicPage(q)
+      if (d && !d.locked) { try { sessionStorage.setItem(key, value) } catch { /* abaikan */ } setOpen(d); return }
+      setState(silent ? 'idle' : 'wrong')
+    } catch { setState(silent ? 'idle' : 'error') }
+  }, [raw, key])
+  useEffect(() => {
+    applySeo(content.seo.title || raw.page.title, 'Halaman ini dilindungi kata sandi.', undefined, { noindex: true })
+    let saved = ''
+    try { saved = sessionStorage.getItem(key) ?? '' } catch { /* abaikan */ }
+    if (saved) void tryPw(saved, true) // eslint-disable-line react-hooks/set-state-in-effect
+  }, [key, tryPw, content, raw.page.title])
+  if (open) return <>{children(open)}</>
+  return (
+    <div data-lk-root style={themeStyle(content)} className="grid min-h-screen place-items-center bg-[var(--bg)] p-5 text-[var(--fg)] [font-family:var(--font-b)]">
+      <form onSubmit={(e) => { e.preventDefault(); if (pw) void tryPw(pw) }} className="lk-card w-full max-w-sm rounded-[var(--r2)] p-7 text-center">
+        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-[var(--p)] text-[var(--on-p)]"><Lock className="h-5 w-5" /></div>
+        <h1 className="text-xl font-bold [font-family:var(--font-h)]">{content.seo.title || raw.page.title}</h1>
+        <p className="mt-1 text-sm text-[var(--muted)]">Halaman ini dilindungi. Masukkan kata sandi yang Anda terima.</p>
+        <input type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => { setPw(e.target.value); setState('idle') }} aria-label="Kata sandi"
+          className="mt-5 w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-center text-sm outline-none focus:border-[var(--p)]" placeholder="Kata sandi" />
+        {state === 'wrong' && <p className="mt-2 text-sm text-red-500">Kata sandi salah. Coba lagi.</p>}
+        {state === 'error' && <p className="mt-2 text-sm text-red-500">Gagal memeriksa. Periksa koneksi lalu coba lagi.</p>}
+        <button disabled={!pw || state === 'checking'} className={`${btnClass({ content }, 'primary', true)} mt-4 disabled:opacity-60`}>{state === 'checking' ? 'Memeriksa…' : 'Buka halaman'}</button>
+      </form>
+    </div>
+  )
+}
+
+export function PublicView({ data, base, allowHeadCode = false }: { data: PP; base: string; allowHeadCode?: boolean }) {
+  if (data.locked) return <PasswordGate raw={data}>{(d) => <PublicViewInner data={d} base={base} allowHeadCode={allowHeadCode} />}</PasswordGate>
+  return <PublicViewInner data={data} base={base} allowHeadCode={allowHeadCode} />
+}
+
+function PublicViewInner({ data: raw, base, allowHeadCode = false }: { data: PP; base: string; allowHeadCode?: boolean }) {
   const isSub = !!raw.page.sub_path
   usePageLang(raw.page.content?.lang)
   const data = useMemo(() => ({ ...raw, page: { ...raw.page, content: normalizeContent(raw.page.content) } }), [raw])
@@ -146,7 +214,7 @@ export function PublicView({ data: raw, base, allowHeadCode = false }: { data: P
     const seo = page.content.seo
     applySeo(seo.title || page.title, seo.description, seo.ogImage, { favicon: seo.favicon, noindex: seo.noindex || data.preview })
     if (data.preview) return
-    installTracking(page.content.tracking)
+    if (!page.content.tracking?.consent || readConsent(page.owner_id) === 'yes') installTracking(page.content.tracking)
     const k = `lk-view-${page.id}`
     let first = true
     try { first = !sessionStorage.getItem(k); sessionStorage.setItem(k, '1') } catch { /* abaikan */ }
@@ -165,9 +233,12 @@ export function PublicView({ data: raw, base, allowHeadCode = false }: { data: P
     return () => clearTimeout(t)
   }, [page.id])
 
+  const tr = page.content.tracking
+  const needConsent = !data.preview && !!tr?.consent && !!(tr.metaPixel || tr.ga4 || tr.gtm || tr.tiktokPixel)
   return (
     <>
       {data.preview && <PreviewBar />}
+      {needConsent && <ConsentBanner ownerId={page.owner_id} text={tr?.consentText} link={tr?.consentLink} onAccept={() => installTracking(tr)} />}
       {reporting && <ReportDialog pageId={page.id} onClose={() => setReporting(false)} />}
       <Renderer
         content={page.content}
@@ -192,6 +263,10 @@ export function PublicView({ data: raw, base, allowHeadCode = false }: { data: P
           trackEvent({ name: 'cta', label })
         }}
         onEvent={data.preview ? undefined : trackEvent}
+        onUploadFile={async (f) => {
+          if (data.preview) throw new Error('Ini pratinjau draf — berkas tidak diunggah.')
+          return api.uploadLeadFile(page.id, f)
+        }}
         onSubmitLead={async (d) => {
           if (data.preview) throw new Error('Ini pratinjau draf — formulir tidak dikirim.')
           await api.submitLead(page.id, d, source)

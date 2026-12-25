@@ -9,10 +9,10 @@ import { Globe2 } from 'lucide-react'
 
 const CATEGORIES: { name: string; types: BlockType[] }[] = [
   { name: 'Struktur', types: ['navbar', 'hero', 'footer'] },
-  { name: 'Konten', types: ['text', 'features', 'steps', 'tabs', 'about', 'stats', 'team', 'gallery', 'slider', 'video'] },
+  { name: 'Konten', types: ['text', 'features', 'steps', 'tabs', 'about', 'stats', 'team', 'gallery', 'slider', 'video', 'schedule'] },
   { name: 'Jualan', types: ['products', 'collection', 'pricing', 'compare', 'countdown', 'cta'] },
   { name: 'Kepercayaan', types: ['logos', 'testimonials', 'beforeafter', 'faq'] },
-  { name: 'Kontak', types: ['form', 'contact'] },
+  { name: 'Kontak', types: ['form', 'quiz', 'contact'] },
   { name: 'Undangan & acara', types: ['cover', 'music', 'eventinfo', 'gift', 'wishes'] },
   { name: 'Lanjutan', types: ['embed', 'spacer'] },
 ]

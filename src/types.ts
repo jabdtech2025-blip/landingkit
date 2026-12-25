@@ -31,6 +31,8 @@ export type BlockType =
   | 'tabs'
   | 'beforeafter'
   | 'slider'
+  | 'quiz'
+  | 'schedule'
 
 export type Item = Record<string, string>
 
@@ -189,6 +191,11 @@ export interface Tracking {
   tiktokPixel?: string
   /** Google Tag Manager, mis. GTM-ABC123 */
   gtm?: string
+  /** minta persetujuan cookie dulu; piksel baru dimuat setelah pengunjung setuju */
+  consent?: boolean
+  consentText?: string
+  /** link kebijakan privasi di banner */
+  consentLink?: string
 }
 
 export interface PageContent {
@@ -211,6 +218,8 @@ export interface Page {
   owner_id: string
   title: string
   slug: string
+  /** hash kata sandi halaman (bcrypt); kosong = terbuka untuk umum */
+  access_hash?: string | null
   /** Draf yang sedang diedit */
   content: PageContent
   /** Versi yang tampil ke publik */
@@ -574,6 +583,8 @@ export interface PublicPage {
   collections: Record<string, CollectionData>
   preview?: boolean
   site?: SiteInfo
+  /** halaman berkata sandi dan sandi belum benar: hanya judul yang dikirim */
+  locked?: boolean
 }
 
 /** Halaman daftar koleksi (mis. /blog) */
