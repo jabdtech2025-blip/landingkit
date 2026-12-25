@@ -12,7 +12,7 @@ import { api } from '../../lib/api'
 import { normalizeContent, sameContent } from '../../lib/content'
 import { auditContent, type AuditIssue } from '../../lib/audit'
 import { useMedia, useWidth } from '../../lib/useMedia'
-import SectionLibrary, { copyBlockToClipboard } from './SectionLibrary'
+import SectionLibrary, { copyBlockToClipboard, readClipboard } from './SectionLibrary'
 import { BlockComments, CommentsTab, openCountByBlock } from './Comments'
 import PublishCheck from './PublishCheck'
 import { applyBrandToContent, applyBrandToTheme, brandHasStyle, touchesBrandStyle } from '../../lib/brand'
@@ -27,6 +27,16 @@ import ThemePanel from './ThemePanel'
 type Tab = 'blocks' | 'theme' | 'conversion' | 'settings' | 'integrations' | 'comments' | 'history'
 /** Lebar kanvas sungguhan per perangkat — kanvas diperkecil agar muat, bukan dipersempit */
 const DEVICES = { desktop: 1280, tablet: 820, mobile: 390 } as const
+
+/** Penanda singkat isi bagian di daftar blok (judul/merek/nama), agar bagian sejenis mudah dibedakan */
+function blockLabel(b: Block | undefined): string {
+  if (!b) return ''
+  const p = b.props as Record<string, unknown>
+  const raw = [p.title, p.brand, p.eyebrow, p.name, p.label].find((v) => typeof v === 'string' && v.trim()) as string | undefined
+  if (!raw) return ''
+  const t = raw.replace(/<[^>]+>/g, '').replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim()
+  return t.length > 28 ? `${t.slice(0, 27)}…` : t
+}
 
 /** Riwayat undo/redo untuk konten editor */
 function useHistory(initial: PageContent | null) {
@@ -312,13 +322,29 @@ export default function Editor() {
     if (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable)) return // biarkan kolom teks bekerja normal
     const mod = e.ctrlKey || e.metaKey
     if (mod && (k === 'z' || k === 'y')) { e.preventDefault(); if (k === 'y' || e.shiftKey) h.redo(); else h.undo(); return }
+    if (mod && k === 's') {
+      e.preventDefault()
+      if (!page || !content) return
+      setStatus('saving')
+      api.updatePage(page.id, { content, title }).then((pg) => { setPage(pg); setStatus('saved'); flash('Draf tersimpan') }, (err) => { setError((err as Error).message); setStatus('error') })
+      return
+    }
+    if (mod && k === 'v') {
+      const clip = readClipboard(); if (!clip) return
+      e.preventDefault()
+      const at = selected ? blocks.findIndex((b) => b.id === selected) + 1 : null
+      insert({ ...makeBlock(clip.type, structuredClone(clip.props)), style: structuredClone(clip.style) }, at)
+      flash('Blok ditempel')
+      return
+    }
+    if (e.key === '?') { e.preventDefault(); setHelp(true); return }
     if (!selected) return
     const i = blocks.findIndex((b) => b.id === selected)
     if (i < 0) return
     if (mod && k === 'd') { e.preventDefault(); duplicate(i) }
     else if (k === 'delete' || k === 'backspace') { e.preventDefault(); remove(selected) }
     else if (k === 'escape') setSelected(null)
-    else if (mod && k === 'c') { copyBlockToClipboard(resolved[i]); flash('Blok disalin — tempel lewat Tambah blok, juga di halaman lain') }
+    else if (mod && k === 'c') { copyBlockToClipboard(resolved[i]); flash('Blok disalin — tempel dengan Ctrl+V, juga di halaman lain') }
     else if (e.altKey && k === 'arrowup' && i > 0) { e.preventDefault(); moveTo(i, i - 1) }
     else if (e.altKey && k === 'arrowdown' && i < blocks.length - 1) { e.preventDefault(); moveTo(i, i + 1) }
     else if (!e.altKey && k === 'arrowup' && i > 0) { e.preventDefault(); select(blocks[i - 1].id) }
@@ -377,6 +403,7 @@ export default function Editor() {
                     {b.globalId && <Globe2 className="h-3.5 w-3.5 shrink-0 text-violet-600" />}
                     <span className={`flex-1 truncate font-medium ${b.hidden ? 'text-neutral-400 line-through' : ''}`}>
                       {b.globalId ? globals[b.globalId]?.name ?? BLOCKS[b.type].name : BLOCKS[b.type].name}
+                      {!b.globalId && blockLabel(resolved[i]) && <span className="ml-1.5 font-normal text-neutral-400">· {blockLabel(resolved[i])}</span>}
                     </span>
                     <div className="flex opacity-60 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
                       <button onClick={() => moveTo(i, i - 1)} disabled={i === 0} className="rounded p-1 hover:bg-neutral-200 disabled:opacity-30 lg:hidden" title="Naikkan"><ArrowUp className="h-3.5 w-3.5" /></button>
@@ -552,7 +579,7 @@ export default function Editor() {
             {help && (
               <div className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-xl" onClick={() => setHelp(false)}>
                 <div className="mb-2 font-bold">Pintasan keyboard</div>
-                {[['Ctrl+Z / Ctrl+Shift+Z', 'Urungkan / ulangi'], ['Ctrl+D', 'Duplikat blok'], ['Delete', 'Hapus blok'], ['↑ / ↓', 'Pilih blok sebelum/berikut'], ['Alt+↑ / Alt+↓', 'Pindahkan blok'], ['Ctrl+C', 'Salin blok ke halaman lain'], ['Esc', 'Batal pilih'], ['Enter', 'Selesai mengetik'], ['Shift+Enter', 'Baris baru']].map(([k, d]) => (
+                {[['Ctrl+Z / Ctrl+Shift+Z', 'Urungkan / ulangi'], ['Ctrl+D', 'Duplikat blok'], ['Delete', 'Hapus blok'], ['↑ / ↓', 'Pilih blok sebelum/berikut'], ['Alt+↑ / Alt+↓', 'Pindahkan blok'], ['Ctrl+C / Ctrl+V', 'Salin / tempel blok (antarhalaman)'], ['Ctrl+S', 'Simpan draf sekarang'], ['?', 'Buka daftar ini'], ['Esc', 'Batal pilih'], ['Enter', 'Selesai mengetik'], ['Shift+Enter', 'Baris baru']].map(([k, d]) => (
                   <div key={k} className="flex justify-between gap-2 py-1"><kbd className="rounded bg-neutral-100 px-1.5 font-mono">{k}</kbd><span className="text-neutral-500">{d}</span></div>
                 ))}
               </div>

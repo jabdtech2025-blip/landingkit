@@ -9,7 +9,7 @@ import { Globe2 } from 'lucide-react'
 
 const CATEGORIES: { name: string; types: BlockType[] }[] = [
   { name: 'Struktur', types: ['navbar', 'hero', 'footer'] },
-  { name: 'Konten', types: ['text', 'features', 'steps', 'tabs', 'about', 'stats', 'team', 'gallery', 'video'] },
+  { name: 'Konten', types: ['text', 'features', 'steps', 'tabs', 'about', 'stats', 'team', 'gallery', 'slider', 'video'] },
   { name: 'Jualan', types: ['products', 'collection', 'pricing', 'compare', 'countdown', 'cta'] },
   { name: 'Kepercayaan', types: ['logos', 'testimonials', 'beforeafter', 'faq'] },
   { name: 'Kontak', types: ['form', 'contact'] },
@@ -21,7 +21,7 @@ const CLIP_KEY = 'lk-block-clipboard'
 export function copyBlockToClipboard(b: Block) {
   try { localStorage.setItem(CLIP_KEY, JSON.stringify({ ...b, globalId: undefined })) } catch { /* abaikan */ }
 }
-function readClipboard(): Block | null {
+export function readClipboard(): Block | null {
   try { const raw = localStorage.getItem(CLIP_KEY); return raw ? (JSON.parse(raw) as Block) : null } catch { return null }
 }
 

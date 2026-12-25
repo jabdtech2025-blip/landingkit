@@ -226,6 +226,11 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
         <p className="mt-1 text-xs text-neutral-500">Dipakai tombol berlink "wa", katalog produk, koleksi, dan form "lanjut WhatsApp".</p>
       </div>
       <div>
+        <label className="label">WhatsApp bergilir (opsional)</label>
+        <textarea className="input" rows={3} placeholder={'Admin Sari | 6281111111111\nAdmin Budi | 6282222222222'} value={content.seo.waTeam ?? ''} onChange={(e) => setSeo('waTeam', e.target.value)} />
+        <p className="mt-1 text-xs text-neutral-500">Nomor admin tambahan, satu per baris. Chat pengunjung dibagi acak ke nomor utama dan nomor-nomor ini; satu pengunjung tetap ke admin yang sama selama kunjungannya.</p>
+      </div>
+      <div>
         <label className="label">CSS kustom</label>
         {plan.custom_css ? (
           <>

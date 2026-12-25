@@ -4,7 +4,7 @@ import type { SiteInfo } from '../types'
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowRight, ArrowUp, CalendarPlus, Check, ChevronDown, Clock, Copy, Globe, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Minus, Plus, Send, ShoppingBag, ShoppingCart, Star, X,
+  ArrowRight, ArrowUp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Globe, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Minus, Plus, Send, ShoppingBag, ShoppingCart, Star, X,
 } from 'lucide-react'
 import ErrorBoundary from '../components/ErrorBoundary'
 import { normalizeContent } from '../lib/content'
@@ -80,7 +80,23 @@ export interface WishesApi {
 const s = (v: unknown) => (typeof v === 'string' ? v : '')
 const items = (v: unknown) => (Array.isArray(v) ? (v as Item[]) : [])
 
-const waNumber = (ctx: Ctx) => ctx.content.seo.whatsapp.replace(/\D/g, '').replace(/^0/, '62')
+const normWa = (v: string) => v.replace(/\D/g, '').replace(/^0/, '62')
+/** Semua nomor admin: nomor utama + nomor tambahan (WhatsApp bergilir) */
+function waPool(seo: { whatsapp: string; waTeam?: string }): string[] {
+  const extra = String(seo.waTeam ?? '').split('\n').map((l) => normWa(l.includes('|') ? l.slice(l.lastIndexOf('|') + 1) : l)).filter((n) => n.length >= 9)
+  return [...new Set([normWa(seo.whatsapp), ...extra].filter(Boolean))]
+}
+/** Nomor tujuan: bila ada beberapa admin, tiap pengunjung diarahkan acak ke satu admin dan tetap ke admin itu selama kunjungan */
+const waNumber = (ctx: Ctx) => {
+  const pool = waPool(ctx.content.seo)
+  if (pool.length <= 1 || ctx.preview) return pool[0] ?? ''
+  const key = `lk-wa-${pool.join('-').slice(-40)}`
+  try {
+    let i = Number(sessionStorage.getItem(key))
+    if (!(i >= 0 && i < pool.length) || sessionStorage.getItem(key) === null) { i = Math.floor(Math.random() * pool.length); sessionStorage.setItem(key, String(i)) }
+    return pool[i]
+  } catch { return pool[Math.floor(Math.random() * pool.length)] }
+}
 export function waLink(ctx: Pick<Ctx, 'content'>, text?: string) {
   const n = waNumber(ctx as Ctx)
   return n ? `https://wa.me/${n}${text ? `?text=${encodeURIComponent(text)}` : ''}` : ''
@@ -777,10 +793,204 @@ export function entryView(data: CollectionData | undefined, e: Entry) {
   return { title, image, meta, excerpt, isDate: !priceKey && !!dateKey }
 }
 
+/** Slider/carousel: geser dengan jari (scroll-snap), panah, titik, dan geser otomatis yang berhenti saat disentuh */
+function SliderBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const list = items(p.items)
+  const ref = useRef<HTMLDivElement>(null)
+  const [idx, setIdx] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const per = Math.min(3, Math.max(1, Number(s(p.perView)) || 1))
+  const pages = Math.max(1, list.length - per + 1)
+  const go = (i: number) => {
+    const el = ref.current; if (!el) return
+    const n = ((i % pages) + pages) % pages
+    const child = el.children[n] as HTMLElement | undefined
+    if (child) el.scrollTo({ left: child.offsetLeft - el.offsetLeft, behavior: 'smooth' })
+    setIdx(n)
+  }
+  const sec = Number(s(p.autoplay)) || 0
+  useEffect(() => {
+    if (!sec || paused || pages < 2 || noAnimEnv()) return
+    const t = window.setInterval(() => go(idx + 1), sec * 1000)
+    return () => window.clearInterval(t)
+  })
+  const onScroll = () => {
+    const el = ref.current; if (!el) return
+    const w = (el.children[0] as HTMLElement | undefined)?.offsetWidth || el.clientWidth
+    const n = Math.round(el.scrollLeft / Math.max(1, w))
+    if (n !== idx && n < pages) setIdx(n)
+  }
+  const ratio = (s(p.ratio) || '21/9')
+  const mr = s(p.mobileRatio) || 'same'
+  const basis = { 1: '@3xl:basis-full', 2: '@3xl:basis-1/2', 3: '@3xl:basis-1/3' }[per as 1 | 2 | 3]
+  const center = s(p.textPos) === 'center'
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      <div className="relative" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onTouchStart={() => setPaused(true)}
+        role="region" aria-roledescription="carousel" aria-label={s(p.title) || 'Slider'}>
+        <div ref={ref} onScroll={onScroll} className={`flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] ${per > 1 ? 'gap-4' : ''}`}>
+          {list.map((it, i) => {
+            const inner = (
+              <div className="relative overflow-hidden rounded-[var(--r2)]">
+                <Img src={it.image} alt={it.title || `Slide ${i + 1}`} className="lk-slide w-full" style={{ ['--ar' as string]: ratio.replace('/', ' / '), ['--arm' as string]: (mr === 'same' ? ratio : mr).replace('/', ' / ') } as CSSProperties} />
+                {(it.title || it.text || it.button) && (
+                  <div className={`absolute inset-0 flex flex-col p-5 text-white @3xl:p-10 ${center ? 'items-center justify-center bg-black/40 text-center' : 'justify-end bg-gradient-to-t from-black/75 via-black/25 to-transparent'}`}>
+                    {it.title && <T ctx={ctx} b={b} path={`items.${i}.title`} as="h3" className="block max-w-2xl text-xl font-extrabold leading-tight [font-family:var(--font-h)] @3xl:text-4xl" />}
+                    {it.text && <T ctx={ctx} b={b} path={`items.${i}.text`} as="p" multiline className="mt-2 block max-w-xl text-sm text-white/90 @3xl:text-base" />}
+                    {it.button && it.link && <a {...linkProps(it.link, ctx, `Slider: ${it.button}`)} className={`${btnClass(ctx, 'primary')} mt-4 self-start ${center ? 'self-center' : ''}`}>{it.button}</a>}
+                  </div>
+                )}
+                {!it.button && it.link && <a {...linkProps(it.link, ctx, `Slider: ${it.title || i + 1}`)} className="absolute inset-0" aria-label={it.title || `Slide ${i + 1}`} />}
+              </div>
+            )
+            return <div key={i} className={`shrink-0 grow-0 basis-full snap-start ${basis}`} aria-roledescription="slide" aria-label={`${i + 1} dari ${list.length}`}>{inner}</div>
+          })}
+        </div>
+        {s(p.arrows) !== 'no' && pages > 1 && (
+          <>
+            <button type="button" aria-label="Sebelumnya" onClick={() => go(idx - 1)} className="absolute left-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-neutral-900 shadow @md:grid"><ChevronLeft className="h-5 w-5" /></button>
+            <button type="button" aria-label="Berikutnya" onClick={() => go(idx + 1)} className="absolute right-2 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-neutral-900 shadow @md:grid"><ChevronRight className="h-5 w-5" /></button>
+          </>
+        )}
+        {s(p.dots) !== 'no' && pages > 1 && (
+          <div className="mt-3 flex justify-center gap-1.5">
+            {Array.from({ length: pages }, (_, i) => (
+              <button key={i} type="button" aria-label={`Ke slide ${i + 1}`} aria-current={i === idx} onClick={() => go(i)}
+                className={`h-2 rounded-full transition-all ${i === idx ? 'w-6 bg-[var(--p)]' : 'w-2 bg-[var(--border)]'}`} />
+            ))}
+          </div>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+/** Varian produk: satu per baris "Nama | Harga" (harga boleh kosong = ikut harga utama) */
+function parseVariants(v: unknown): { name: string; price: string }[] {
+  return String(v ?? '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const i = l.lastIndexOf('|')
+    return i < 0 ? { name: l, price: '' } : { name: l.slice(0, i).trim(), price: l.slice(i + 1).trim() }
+  }).filter((x) => x.name)
+}
+
+/** Pilihan chip kategori (dipakai katalog produk & koleksi) */
+function FilterChips({ cats, value, onChange, all = 'Semua' }: { cats: string[]; value: string; onChange: (v: string) => void; all?: string }) {
+  if (cats.length < 2) return null
+  const chip = (v: string, label: string) => (
+    <button key={v || '*'} type="button" onClick={() => onChange(v)} aria-pressed={value === v}
+      className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${value === v ? 'border-[var(--p)] bg-[var(--p)] text-[var(--on-p)]' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--p)]'}`}>{label}</button>
+  )
+  return <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">{chip('', all)}{cats.map((c) => chip(c, c))}</div>
+}
+
+function ProductCard({ it, i, b, ctx, center, ratio }: { it: Record<string, string>; i: number; b: Block; ctx: Ctx; center: boolean; ratio: string }) {
+  const p = b.props
+  const variants = parseVariants(it.variants)
+  const [vi, setVi] = useState(0)
+  const [qty, setQty] = useState(1)
+  const showQty = s(p.quantity) === 'yes'
+  const v = variants[vi]
+  const price = v?.price || it.price
+  const unit = parsePrice(price)
+  const label = v ? `${it.name} — ${v.name}` : it.name
+  const total = unit > 0 && qty > 1 ? rp(unit * qty) : ''
+  const msg = `Halo, saya mau pesan ${qty > 1 ? `${qty}× ` : ''}${label} (${price})${total ? `, total ${total}` : ''}.`
+  const link = it.link || waLink(ctx, msg) || '#form'
+  const toCart = !!ctx.cart && !it.link && unit > 0
+  return (
+    <div className="relative flex flex-col overflow-hidden rounded-[var(--r2)] lk-card">
+      {it.badge && <span className="absolute left-3 top-3 z-10 rounded-full bg-[var(--p)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-p)]">{it.badge}</span>}
+      <Img src={it.image} alt={it.name} style={{ aspectRatio: ratio }} className="w-full" />
+      <div className={`flex flex-1 flex-col p-5 ${center ? 'text-center' : ''}`}>
+        <T ctx={ctx} b={b} path={`items.${i}.name`} as="h3" className="block font-bold" />
+        <div className={`mt-1 flex items-baseline gap-2 ${center ? 'justify-center' : ''}`}>
+          {v?.price ? <span className="text-lg font-extrabold text-[var(--p)]">{v.price}</span> : <T ctx={ctx} b={b} path={`items.${i}.price`} className="text-lg font-extrabold text-[var(--p)]" />}
+          {it.oldPrice && !v?.price && <span className="text-sm text-[var(--muted)] line-through">{it.oldPrice}</span>}
+        </div>
+        <T ctx={ctx} b={b} path={`items.${i}.desc`} as="p" multiline className="mt-2 block flex-1 whitespace-pre-line text-sm text-[var(--muted)]" />
+        {variants.length > 0 && (
+          <div className={`mt-3 flex flex-wrap gap-1.5 ${center ? 'justify-center' : ''}`} role="radiogroup" aria-label={s(p.variantLabel) || 'Pilihan'}>
+            {variants.map((x, k) => (
+              <button key={k} type="button" role="radio" aria-checked={vi === k} onClick={() => setVi(k)}
+                className={`rounded-[var(--r)] border px-2.5 py-1 text-xs font-semibold ${vi === k ? 'border-[var(--p)] bg-[var(--p)]/10 text-[var(--p)]' : 'border-[var(--border)] hover:border-[var(--p)]'}`}>{x.name}</button>
+            ))}
+          </div>
+        )}
+        {showQty && (
+          <div className={`mt-3 flex items-center gap-3 text-sm ${center ? 'justify-center' : ''}`}>
+            <div className="flex items-center rounded-[var(--r)] border border-[var(--border)]">
+              <button type="button" aria-label="Kurangi" onClick={() => setQty(Math.max(1, qty - 1))} className="px-2.5 py-1 font-bold">−</button>
+              <span className="min-w-7 text-center font-semibold tabular-nums">{qty}</span>
+              <button type="button" aria-label="Tambah" onClick={() => setQty(Math.min(99, qty + 1))} className="px-2.5 py-1 font-bold">+</button>
+            </div>
+            {total && <span className="text-[var(--muted)]">Total <b className="text-[var(--fg)]">{total}</b></span>}
+          </div>
+        )}
+        <div className="mt-4">
+          {toCart ? (
+            <button type="button" onClick={() => {
+              if (!ctx.preview) ctx.onTrack?.(`Keranjang: ${label}`)
+              ctx.cart!.add({ name: label, price, image: it.image })
+              if (qty > 1) ctx.cart!.setQty(label, qty)
+            }} className={btnClass(ctx, s(p.buttonStyle) === 'outline' ? 'secondary' : 'primary', true)}>
+              {s(p.buttonIcon) !== 'no' && <ShoppingCart className="h-4 w-4" />}{s(p.cartButton) || 'Tambah ke keranjang'}
+            </button>
+          ) : (
+            <a {...linkProps(link, ctx, `Pesan: ${label}`)} className={btnClass(ctx, s(p.buttonStyle) === 'outline' ? 'secondary' : 'primary', true)}>
+              {s(p.buttonIcon) !== 'no' && <ShoppingBag className="h-4 w-4" />}{s(p.button) || 'Pesan'}
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ProductsBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
+  const p = b.props
+  const cols = { '2': '@xl:grid-cols-2', '3': '@xl:grid-cols-2 @4xl:grid-cols-3', '4': '@xl:grid-cols-2 @4xl:grid-cols-4' }[s(p.columns)] ?? '@xl:grid-cols-2 @4xl:grid-cols-3'
+  const center = s(p.align) === 'center'
+  const ratio = (s(p.imageRatio) || '1/1').replace('/', ' / ')
+  const all = items(p.items)
+  const cats = [...new Set(all.map((it) => (it.category || '').trim()).filter(Boolean))]
+  const [cat, setCat] = useState('')
+  const [q, setQ] = useState('')
+  const showFilter = s(p.filter) === 'yes' && cats.length > 1
+  const showSearch = s(p.search) === 'yes'
+  const needle = q.trim().toLowerCase()
+  const shown = all.map((it, i) => ({ it, i })).filter(({ it }) =>
+    (!cat || (it.category || '').trim() === cat) &&
+    (!needle || `${it.name} ${it.desc} ${it.category} ${it.variants}`.toLowerCase().includes(needle)))
+  return (
+    <Section id={anchor}>
+      <Heading ctx={ctx} b={b} />
+      {(showFilter || showSearch) && (
+        <div className="mb-5 flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+          {showFilter ? <FilterChips cats={cats} value={cat} onChange={setCat} /> : <span />}
+          {showSearch && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={s(p.searchPlaceholder) || 'Cari produk…'} aria-label="Cari produk"
+            className="w-full rounded-[var(--r)] border border-[var(--border)] bg-[var(--card)] px-3.5 py-2 text-sm @2xl:w-64" />}
+        </div>
+      )}
+      <div className={`grid gap-3 @md:gap-5 ${mobileCols(p)} ${cols}`}>
+        {shown.map(({ it, i }) => <ProductCard key={i} it={it as Record<string, string>} i={i} b={b} ctx={ctx} center={center} ratio={ratio} />)}
+      </div>
+      {shown.length === 0 && <p className="py-10 text-center text-sm text-[var(--muted)]">Tidak ada produk yang cocok.</p>}
+    </Section>
+  )
+}
+
 function CollectionBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string }) {
   const p = b.props
   const data = ctx.collections[s(p.collection)]
-  const list = (data?.entries ?? []).slice(0, Number(s(p.limit)) || 6)
+  // filter kartu: kolom koleksi yang dipilih (dicocokkan lewat nama atau kunci kolom)
+  const ff = s(p.filterField).trim().toLowerCase()
+  const fKey = ff ? data?.collection.fields.find((f) => f.label.toLowerCase() === ff || f.key.toLowerCase() === ff)?.key : undefined
+  const pub = data?.entries ?? []
+  const cats = fKey ? [...new Set(pub.map((e) => (e.data[fKey] || '').trim()).filter(Boolean))] : []
+  const [cat, setCat] = useState('')
+  const list = pub.filter((e) => !cat || !fKey || (e.data[fKey] || '').trim() === cat).slice(0, Number(s(p.limit)) || 6)
   const grid = s(p.layout) !== 'list'
   const cols = { '2': '@xl:grid-cols-2', '3': '@xl:grid-cols-2 @4xl:grid-cols-3', '4': '@xl:grid-cols-2 @4xl:grid-cols-4' }[s(p.columns)] ?? '@xl:grid-cols-3'
   const mode = s(p.link) || 'detail'
@@ -794,6 +1004,7 @@ function CollectionBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: stri
   return (
     <Section id={anchor}>
       <Heading ctx={ctx} b={b} />
+      {cats.length > 1 && <div className="mb-5 flex justify-center"><FilterChips cats={cats} value={cat} onChange={setCat} /></div>}
       {!data ? (
         <div className="rounded-[var(--r)] border-2 border-dashed border-[var(--border)] p-10 text-center text-sm text-[var(--muted)]">
           {ctx.onEdit ? 'Pilih koleksi di panel kanan. Buat koleksi di menu Konten → Koleksi.' : ''}
@@ -1382,7 +1593,9 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
           <div className={`mx-auto grid max-w-5xl gap-8 text-center ${grid}`}>
             {items(p.items).map((_, i) => (
               <div key={i} className={look === 'cards' ? 'rounded-[var(--r)] lk-card p-6' : ''}>
-                <T ctx={ctx} b={b} path={`items.${i}.value`} as="div" className={`${vs} font-extrabold text-[var(--p)] [font-family:var(--font-h)]`} />
+                {ctx.preview || s(p.countUp) === 'no'
+                  ? <T ctx={ctx} b={b} path={`items.${i}.value`} as="div" className={`${vs} font-extrabold text-[var(--p)] [font-family:var(--font-h)]`} />
+                  : <CountUp value={s(items(p.items)[i]?.value)} className={`${vs} font-extrabold text-[var(--p)] [font-family:var(--font-h)]`} />}
                 <T ctx={ctx} b={b} path={`items.${i}.label`} as="div" className="mt-1 text-sm text-[var(--muted)]" />
               </div>
             ))}
@@ -1392,50 +1605,12 @@ function renderBlock(b: Block, ctx: Ctx, anchor?: string) {
       if (look === 'band') return <section id={anchor} className="border-y border-[var(--border)] bg-[var(--card)] px-5 py-12"><div className="mx-auto max-w-5xl">{body}</div></section>
       return <Section id={anchor}>{body}</Section>
     }
-    case 'products': {
-      const cols = { '2': '@xl:grid-cols-2', '3': '@xl:grid-cols-2 @4xl:grid-cols-3', '4': '@xl:grid-cols-2 @4xl:grid-cols-4' }[s(p.columns)] ?? '@xl:grid-cols-2 @4xl:grid-cols-3'
-      const center = s(p.align) === 'center'
-      const ratio = (s(p.imageRatio) || '1/1').replace('/', ' / ')
-      return (
-        <Section id={anchor}>
-          <Heading ctx={ctx} b={b} />
-          <div className={`grid gap-3 @md:gap-5 ${mobileCols(p)} ${cols}`}>
-            {items(p.items).map((it, i) => {
-              const link = it.link || waLink(ctx, `Halo, saya mau pesan ${it.name} (${it.price}).`) || '#form'
-              const toCart = !!ctx.cart && !it.link && parsePrice(it.price) > 0
-              return (
-                <div key={i} className="relative flex flex-col overflow-hidden rounded-[var(--r2)] lk-card">
-                  {it.badge && <span className="absolute left-3 top-3 z-10 rounded-full bg-[var(--p)] px-2.5 py-1 text-[11px] font-bold text-[var(--on-p)]">{it.badge}</span>}
-                  <Img src={it.image} alt={it.name} style={{ aspectRatio: ratio }} className="w-full" />
-                  <div className={`flex flex-1 flex-col p-5 ${center ? 'text-center' : ''}`}>
-                    <T ctx={ctx} b={b} path={`items.${i}.name`} as="h3" className="block font-bold" />
-                    <div className={`mt-1 flex items-baseline gap-2 ${center ? 'justify-center' : ''}`}>
-                      <T ctx={ctx} b={b} path={`items.${i}.price`} className="text-lg font-extrabold text-[var(--p)]" />
-                      {it.oldPrice && <span className="text-sm text-[var(--muted)] line-through">{it.oldPrice}</span>}
-                    </div>
-                    <T ctx={ctx} b={b} path={`items.${i}.desc`} as="p" multiline className="mt-2 block flex-1 whitespace-pre-line text-sm text-[var(--muted)]" />
-                    <div className="mt-4">
-                      {toCart ? (
-                        <button type="button" onClick={() => { if (!ctx.preview) ctx.onTrack?.(`Keranjang: ${it.name}`); ctx.cart!.add({ name: it.name, price: it.price, image: it.image }) }}
-                          className={btnClass(ctx, s(p.buttonStyle) === 'outline' ? 'secondary' : 'primary', true)}>
-                          {s(p.buttonIcon) !== 'no' && <ShoppingCart className="h-4 w-4" />}{s(p.cartButton) || 'Tambah ke keranjang'}
-                        </button>
-                      ) : (
-                        <a {...linkProps(link, ctx, `Pesan: ${it.name}`)} className={btnClass(ctx, s(p.buttonStyle) === 'outline' ? 'secondary' : 'primary', true)}>
-                          {s(p.buttonIcon) !== 'no' && <ShoppingBag className="h-4 w-4" />}{s(p.button) || 'Pesan'}
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </Section>
-      )
-    }
+    case 'products':
+      return <ProductsBlock b={b} ctx={ctx} anchor={anchor} />
     case 'collection':
       return <CollectionBlock b={b} ctx={ctx} anchor={anchor} />
+    case 'slider':
+      return <SliderBlock b={b} ctx={ctx} anchor={anchor} />
     case 'gallery': {
       const cols = { '2': '@xl:grid-cols-2', '3': '@xl:grid-cols-2 @4xl:grid-cols-3', '4': '@xl:grid-cols-3 @4xl:grid-cols-4' }[s(p.columns)] ?? '@xl:grid-cols-3'
       return (
@@ -1901,6 +2076,47 @@ function sectionStyle(st: BlockStyle | undefined, content: PageContent): { style
 
 /** Tanpa animasi masuk untuk bot/alat tangkapan layar (perambanan otomatis), supaya seluruh isi terbaca */
 const noAnimEnv = () => typeof navigator !== 'undefined' && (navigator.webdriver || /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegrambot|lighthouse|headless/i.test(navigator.userAgent))
+
+/**
+ * Angka yang berjalan naik saat terlihat. Teks aslinya ("1.200+", "98%", "Rp500rb") selalu ada di halaman
+ * (dibaca mesin pencari & pratinjau tautan); animasi hanya mengganti tampilan sementara.
+ */
+function CountUp({ value, className }: { value: string; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [shown, setShown] = useState(value)
+  useEffect(() => {
+    const m = value.match(/\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?/)
+    const el = ref.current
+    if (!m || !el || noAnimEnv() || typeof IntersectionObserver === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const raw = m[0]
+    const grouped = /^\d{1,3}(?:[.,]\d{3})+$/.test(raw)
+    const sep = grouped ? raw.replace(/\d/g, '')[0] : ''
+    const dec = !grouped && /[.,]/.test(raw) ? raw.match(/[.,]/)![0] : ''
+    const decimals = dec ? raw.split(dec)[1].length : 0
+    const target = grouped ? Number(raw.split(sep).join('')) : Number(raw.replace(',', '.'))
+    if (!isFinite(target) || target <= 0) return
+    const fmt = (n: number) => {
+      let t = decimals ? n.toFixed(decimals).replace('.', dec) : String(Math.round(n))
+      if (sep) t = t.replace(/\B(?=(\d{3})+(?!\d))/g, sep)
+      return value.slice(0, m.index) + t + value.slice((m.index ?? 0) + raw.length)
+    }
+    let raf = 0
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return
+      io.disconnect()
+      const t0 = performance.now(), dur = 1200
+      const step = (now: number) => {
+        const k = Math.min(1, (now - t0) / dur), eased = 1 - Math.pow(1 - k, 3)
+        setShown(k < 1 ? fmt(target * eased) : value)
+        if (k < 1) raf = requestAnimationFrame(step)
+      }
+      raf = requestAnimationFrame(step)
+    }, { threshold: 0.4 })
+    io.observe(el)
+    return () => { io.disconnect(); cancelAnimationFrame(raf) }
+  }, [value])
+  return <div ref={ref} className={className} aria-label={value}><span aria-hidden>{shown}</span></div>
+}
 
 /** Animasi saat bagian masuk layar */
 function Reveal({ anim, children, disabled }: { anim?: BlockStyle['anim']; children: ReactNode; disabled: boolean }) {

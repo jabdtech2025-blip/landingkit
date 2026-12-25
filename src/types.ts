@@ -30,6 +30,7 @@ export type BlockType =
   | 'compare'
   | 'tabs'
   | 'beforeafter'
+  | 'slider'
 
 export type Item = Record<string, string>
 
@@ -129,6 +130,8 @@ export interface Seo {
   title: string
   description: string
   whatsapp: string
+  /** WhatsApp bergilir: nomor admin tambahan, satu per baris ("Nama | 6281…" atau nomor saja) */
+  waTeam?: string
   ogImage?: string
   favicon?: string
   /** jangan tampil di mesin pencari */
