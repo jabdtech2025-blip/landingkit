@@ -64,7 +64,35 @@ function ContrastBadge({ fg, bg }: { fg: string; bg: string }) {
   return <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${ok ? 'bg-emerald-100 text-emerald-700' : mid ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-700'}`}>{r.toFixed(1)}:1 {ok ? 'AA' : mid ? 'besar saja' : 'rendah'}</span>
 }
 
-export default function ThemePanel({ theme, onChange, flash }: { theme: Theme; onChange: (t: Theme) => void; flash: (m: string) => void }) {
+/** Dua warna paling menonjol (jenuh, tidak terlalu terang/gelap) dari gambar logo */
+async function logoColors(src: string): Promise<[string, string]> {
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  await new Promise<void>((ok, no) => { img.onload = () => ok(); img.onerror = () => no(new Error('load')); img.src = src.replace(/#fp=.*$/, '') })
+  const size = 64, cv = document.createElement('canvas')
+  cv.width = size; cv.height = size
+  const g = cv.getContext('2d')!
+  g.drawImage(img, 0, 0, size, size)
+  const d = g.getImageData(0, 0, size, size).data // melempar bila CORS menolak
+  const bins = new Map<number, { n: number; r: number; g: number; b: number; sat: number }>()
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, gg, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]]
+    if (a < 128) continue
+    const max = Math.max(r, gg, b), min = Math.min(r, gg, b), l = (max + min) / 510, sat = max === min ? 0 : (max - min) / (255 - Math.abs(max + min - 255))
+    if (sat < 0.25 || l < 0.12 || l > 0.9) continue
+    const key = ((r >> 5) << 6) | ((gg >> 5) << 3) | (b >> 5)
+    const x = bins.get(key) ?? { n: 0, r: 0, g: 0, b: 0, sat: 0 }
+    x.n++; x.r += r; x.g += gg; x.b += b; x.sat += sat; bins.set(key, x)
+  }
+  const hex = (x: { n: number; r: number; g: number; b: number }) => '#' + [x.r, x.g, x.b].map((v) => Math.round(v / x.n).toString(16).padStart(2, '0')).join('')
+  const ranked = [...bins.values()].filter((x) => x.n >= 6).sort((p, q) => q.n * (q.sat / q.n) - p.n * (p.sat / p.n))
+  const first = ranked[0]
+  if (!first) return ['', '']
+  const far = ranked.find((x) => Math.abs(x.r / x.n - first.r / first.n) + Math.abs(x.g / x.n - first.g / first.n) + Math.abs(x.b / x.n - first.b / first.n) > 120)
+  return [hex(first), far ? hex(far) : '']
+}
+
+export default function ThemePanel({ theme, onChange, flash, logo }: { theme: Theme; onChange: (t: Theme) => void; flash: (m: string) => void; logo?: string }) {
   const set = (patch: Partial<Theme>) => onChange({ ...theme, ...patch })
   const setColor = (k: keyof ThemeColors, v: string | undefined) => {
     const colors = { ...(theme.colors ?? {}) }
@@ -133,6 +161,14 @@ export default function ThemePanel({ theme, onChange, flash }: { theme: Theme; o
             ))}
           </div>
           <ColorInput value={theme.primary} onChange={(v) => set({ primary: v })} />
+          {logo && <button type="button" className="mt-2 text-xs font-medium text-indigo-600 hover:underline" onClick={async () => {
+            try {
+              const [a, b] = await logoColors(logo)
+              if (!a) { flash('Logo tidak punya warna yang menonjol (mungkin hitam-putih).'); return }
+              onChange({ ...theme, primary: a, colors: { ...(theme.colors ?? {}), accent: b || undefined } })
+              flash('Warna utama & aksen diambil dari logo')
+            } catch { flash('Gagal membaca logo (server gambar menolak akses). Unggah logo ke Pustaka lalu coba lagi.') }
+          }}>Ambil warna dari logo</button>}
         </div>
         <div><Label hint="untuk gradien & sorotan">Warna aksen</Label><ColorInput value={theme.colors?.accent ?? ''} placeholder="otomatis" onChange={(v) => setColor('accent', v)} onReset={() => setColor('accent', undefined)} /></div>
         <div className="space-y-3 rounded-lg border border-neutral-200 p-3">

@@ -444,7 +444,7 @@ export default function Editor() {
                 <span><b className="block text-sm">Ikuti gaya merek akun</b>Warna, font, sudut, dan tombol halaman ini ikut berubah otomatis setiap gaya merek diubah di Akun — juga di halaman yang sudah terbit.</span>
               </label>
             )}
-            <ThemePanel theme={content.theme} flash={flash} onChange={(t) => {
+            <ThemePanel theme={content.theme} flash={flash} logo={String(resolved.find((x) => x.type === 'navbar')?.props.logo ?? '') || profile?.brand?.logo || undefined} onChange={(t) => {
               // mengubah warna/font/tombol secara manual memutus ikatan dengan gaya merek
               if (content.theme.followBrand && touchesBrandStyle(content.theme, t)) {
                 h.set({ ...content, theme: { ...t, followBrand: false } })

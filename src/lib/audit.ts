@@ -119,5 +119,21 @@ export async function auditContent(c: PageContent): Promise<AuditIssue[]> {
   // --- kontras tema ---
   const pal = resolvePalette(c.theme)
   if (contrast(pal.text, pal.bg) < 4.5) issues.push({ level: 'warn', message: 'Kontras teks dan latar rendah — sulit dibaca.', tab: 'theme' })
+  else if (contrast(pal.muted, pal.bg) < 3) issues.push({ level: 'warn', message: 'Warna teks sekunder (abu-abu) terlalu pudar di atas latar — sulit dibaca orang tua & di layar terang.', tab: 'theme' })
+  if (/^#[0-9a-f]{6}$/i.test(c.theme.primary) && contrast(c.theme.primary, pal.bg) < 2.2)
+    issues.push({ level: 'warn', message: 'Warna utama hampir sama terangnya dengan latar — judul berwarna & tombol garis tepi sulit terlihat.', tab: 'theme' })
+
+  // --- aksesibilitas per bagian ---
+  for (const b of c.blocks) {
+    if (b.hidden) continue
+    const name = BLOCKS[b.type]?.name ?? b.type
+    // teks di atas foto tanpa lapisan gelap: sulit dibaca
+    if (b.style?.bg === 'image' && b.style.bgImage && Number(b.style.overlay ?? 0) < 25 && b.style.text !== 'dark')
+      issues.push({ level: 'warn', message: `${name}: teks di atas foto latar tanpa lapisan gelap yang cukup (atur "Gelapkan gambar" minimal 30%).`, blockId: b.id })
+    // label tombol yang tidak menjelaskan tujuan
+    const labels = [b.props.cta, b.props.cta2, b.props.button].filter((x): x is string => typeof x === 'string')
+    if (labels.some((x) => /^(klik( di)? ?sini|di ?sini|here|click here|link)$/i.test(x.trim())))
+      issues.push({ level: 'warn', message: `${name}: tombol "klik di sini" tidak menjelaskan tujuannya — tulis aksinya, mis. "Lihat paket".`, blockId: b.id })
+  }
   return issues
 }
