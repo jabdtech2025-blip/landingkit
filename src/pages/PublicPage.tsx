@@ -199,7 +199,7 @@ function PublicViewInner({ data: raw, base, allowHeadCode = false }: { data: PP;
   usePageLang(raw.page.content?.lang)
   const data = useMemo(() => ({ ...raw, page: { ...raw.page, content: normalizeContent(raw.page.content) } }), [raw])
   const { page } = data
-  const variant = useVariant(page.id, !!page.content.abtest?.enabled && !data.preview)
+  const variant = useVariant(page.id, (!!page.content.abtest?.enabled || page.content.blocks.some((b) => !!b.style?.abOf)) && !data.preview)
   const [reporting, setReporting] = useState(false)
   const [wishes, setWishes] = useState<Wish[]>([])
   const hasWishes = page.content.blocks.some((b) => b.type === 'wishes')
@@ -259,7 +259,7 @@ function PublicViewInner({ data: raw, base, allowHeadCode = false }: { data: PP;
         site={data.site}
         homeLink={isSub ? base || '/' : undefined}
         onTrack={data.preview ? undefined : (label) => {
-          api.track(page.id, 'click', source, label)
+          api.track(page.id, 'click', source, variant ? `${label.slice(0, 180)} ·ab:${variant}` : label)
           trackEvent({ name: 'cta', label })
         }}
         onEvent={data.preview ? undefined : trackEvent}

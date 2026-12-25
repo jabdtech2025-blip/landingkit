@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Lock,
-  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, QrCode, CalendarClock, ChevronDown, ClipboardCopy, Keyboard, Loader2, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, FlaskConical, QrCode, CalendarClock, ChevronDown, ClipboardCopy, Keyboard, Loader2, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
   Link2Off, MailPlus, MessageSquare, Monitor, Palette, Plug, Plus, Redo2, Rocket, Send, Settings, Smartphone, Trash2, Undo2, X, Zap,
 } from 'lucide-react'
 import Renderer, { ANCHORS, resolveBlocks } from '../../blocks/Renderer'
@@ -519,6 +519,29 @@ export default function Editor() {
         </label>
       )}
       {!isOwner && localSel.locked && <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><Lock className="h-3.5 w-3.5" />Dikunci pemilik — hanya bisa dilihat.</p>}
+      {!localSel.globalId && (() => {
+        const bOf = blocks.find((x) => x.style?.abOf === localSel.id)
+        const aBlock = localSel.style?.abOf ? blocks.find((x) => x.id === localSel.style!.abOf) : undefined
+        if (aBlock) return (
+          <div className="mb-2 rounded-lg border border-violet-200 bg-violet-50 p-2 text-xs text-violet-900">
+            <b>Versi B (A/B test)</b> — separuh pengunjung melihat bagian ini sebagai ganti "{BLOCKS[aBlock.type].name}" di atasnya. Hasil di Analitik.
+            <div className="mt-2 flex gap-2">
+              <button className="btn-outline px-2 py-1 text-xs" onClick={() => { setBlocks(blocks.filter((x) => x.id !== aBlock.id).map((x) => (x.id === localSel.id ? { ...x, style: { ...x.style, abOf: undefined } } : x))); flash('Versi B dipakai untuk semua pengunjung') }}>Pakai versi B</button>
+              <button className="btn-ghost px-2 py-1 text-xs text-red-600" onClick={() => { setBlocks(blocks.filter((x) => x.id !== localSel.id)); setSelected(aBlock.id); flash('Versi B dihapus — A/B test bagian ini selesai') }}>Hapus versi B</button>
+            </div>
+          </div>
+        )
+        if (bOf) return <p className="mb-2 rounded-lg border border-violet-200 bg-violet-50 p-2 text-xs text-violet-900"><b>Versi A (A/B test)</b> — versi B ada tepat di bawahnya. Pilih versi B untuk memakai atau menghapusnya.</p>
+        if (localSel.type === 'navbar' || localSel.type === 'footer') return null
+        return (
+          <button onClick={() => {
+            const i = blocks.findIndex((x) => x.id === localSel.id)
+            const c = { ...makeBlock(localSel.type, structuredClone(localSel.props)), style: { ...structuredClone(localSel.style ?? {}), abOf: localSel.id, anchor: undefined } }
+            const n = [...blocks]; n.splice(i + 1, 0, c); setBlocks(n); select(c.id)
+            flash('Versi B dibuat — ubah judul, gambar, atau tombolnya. Separuh pengunjung akan melihat versi ini.')
+          }} className="btn-outline mb-2 w-full py-1.5 text-xs"><FlaskConical className="h-3.5 w-3.5" />Buat versi B untuk A/B test</button>
+        )
+      })()}
       <button onClick={async () => {
         try { await api.saveMySection(`${BLOCKS[sel.type].name} — ${title}`.slice(0, 80), sel); flash('Disimpan ke "Bagian saya" — pakai lewat Tambah bagian di halaman mana pun') }
         catch (e) { flash((e as Error).message) }

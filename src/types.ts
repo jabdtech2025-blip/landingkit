@@ -59,6 +59,8 @@ export interface BlockStyle {
   anim?: 'none' | 'fade' | 'up' | 'zoom'
   show?: 'all' | 'desktop' | 'mobile'
   anchor?: string
+  /** A/B test bagian: bagian ini adalah versi B dari bagian ber-id ini */
+  abOf?: string
   /** warna teks bebas (hex) */
   textColor?: string
   /** warna judul bagian (hex) */

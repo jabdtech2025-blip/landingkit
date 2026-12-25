@@ -116,7 +116,9 @@ export default function Analytics() {
       })
     }
     const count = (list: PageEvent[], key: 'source' | 'label') => {
-      const m = new Map<string, number>(); list.forEach((e) => m.set(e[key] || '—', (m.get(e[key] || '—') ?? 0) + 1))
+      // label klik dari A/B test membawa akhiran " ·ab:A/B" — digabung di daftar tombol
+      const k = (e: PageEvent) => (key === 'label' ? (e.label ?? '').replace(/ ·ab:[AB]$/, '') : e[key]) || '—'
+      const m = new Map<string, number>(); list.forEach((e) => m.set(k(e), (m.get(k(e)) ?? 0) + 1))
       return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
     }
     const leadBySource = new Map(count(leads, 'source'))
@@ -137,9 +139,13 @@ export default function Analytics() {
     const vA = ev.filter((e) => e.label === 'ab:A').length, vB = ev.filter((e) => e.label === 'ab:B').length
     if (!vA && !vB) return null
     const ls = leadRows.filter((l) => (!pageId || l.page_id === pageId) && new Date(l.created_at).getTime() >= since)
-    const lA = ls.filter((l) => l.data._ab === 'A').length, lB = ls.filter((l) => l.data._ab === 'B').length
+    const lA0 = ls.filter((l) => l.data._ab === 'A').length, lB0 = ls.filter((l) => l.data._ab === 'B').length
+    // aksi = leads + klik tombol (chat WhatsApp, pesan, dll.) — kebanyakan UMKM menerima pesanan lewat klik WA
+    const clicks = (events ?? []).filter((e) => e.type === 'click' && (!pageId || e.page_id === pageId))
+    const kA = clicks.filter((e) => (e.label ?? '').endsWith(' ·ab:A')).length, kB = clicks.filter((e) => (e.label ?? '').endsWith(' ·ab:B')).length
+    const lA = Math.min(vA, lA0 + kA), lB = Math.min(vB, lB0 + kB)
     const cA = vA ? (lA / vA) * 100 : 0, cB = vB ? (lB / vB) * 100 : 0
-    return { vA, vB, lA, lB, cA, cB, conf: confidence(vA, lA, vB, lB), lift: cA ? ((cB - cA) / cA) * 100 : 0 }
+    return { vA, vB, lA, lB, lA0, lB0, kA, kB, cA, cB, conf: confidence(vA, lA, vB, lB), lift: cA ? ((cB - cA) / cA) * 100 : 0 }
   }, [events, leadRows, pageId, days])
 
   return (
@@ -188,20 +194,20 @@ export default function Analytics() {
 
       {ab && (
         <div className="card mb-4 p-5">
-          <h2 className="mb-1 font-bold">Hasil A/B test judul hero</h2>
+          <h2 className="mb-1 font-bold">Hasil A/B test</h2>
           <p className="mb-4 text-xs text-neutral-500">Pengunjung dibagi acak 50:50. Pemenang dianggap pasti bila keyakinan ≥ 95% dan tiap versi minimal 100 kunjungan.</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            {([['A', ab.vA, ab.lA, ab.cA], ['B', ab.vB, ab.lB, ab.cB]] as const).map(([k, v, l, c]) => (
+            {([['A', ab.vA, ab.lA0, ab.cA, ab.kA], ['B', ab.vB, ab.lB0, ab.cB, ab.kB]] as const).map(([k, v, l, c, kk]) => (
               <div key={k} className={`rounded-xl border p-4 ${ab.conf >= 95 && ((k === 'B') === (ab.cB > ab.cA)) ? 'border-emerald-500 bg-emerald-50' : 'border-neutral-200'}`}>
                 <div className="text-xs font-bold text-neutral-500">VERSI {k}{k === 'A' ? ' (asli)' : ''}</div>
                 <div className="mt-1 text-2xl font-extrabold tabular-nums">{pct(c)}</div>
-                <div className="text-xs text-neutral-500">{fmt(l)} leads dari {fmt(v)} kunjungan</div>
+                <div className="text-xs text-neutral-500">{fmt(l)} leads + {fmt(kk)} klik tombol dari {fmt(v)} kunjungan</div>
               </div>
             ))}
           </div>
           <p className="mt-3 text-sm">
             {ab.vA < 100 || ab.vB < 100 ? 'Belum cukup data — biarkan test berjalan lebih lama.'
-              : ab.conf >= 95 ? <><b>Versi {ab.cB > ab.cA ? 'B' : 'A'} menang</b> ({ab.lift >= 0 ? '+' : ''}{pct(ab.lift)} konversi, keyakinan {pct(ab.conf)}). Terapkan versi pemenang di editor → tab Konversi.</>
+              : ab.conf >= 95 ? <><b>Versi {ab.cB > ab.cA ? 'B' : 'A'} menang</b> ({ab.lift >= 0 ? '+' : ''}{pct(ab.lift)} konversi, keyakinan {pct(ab.conf)}). Terapkan pemenangnya di editor (pilih bagian versi B → Pakai versi B, atau tab Konversi untuk judul hero).</>
               : <>Belum ada pemenang pasti (keyakinan {pct(ab.conf)}).</>}
           </p>
         </div>

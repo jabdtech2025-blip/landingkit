@@ -2846,8 +2846,14 @@ export default function Renderer({ content: rawContent, globals, collections, pr
   if (!onEdit) { const guest = getGuest(); blocks = blocks.map((x) => personalizeBlock(x, guest)) }
   const slotAt = slot ? Math.max(0, blocks.map((b) => b.type).lastIndexOf('navbar') + 1) : -1
 
+  // A/B test per bagian: versi B (style.abOf) menggantikan versi A untuk separuh pengunjung
+  const abA = new Set(blocks.map((x) => x.style?.abOf).filter(Boolean) as string[])
   const nodes = blocks.map((b, idx) => {
     if (b.hidden && !onSelect) return null
+    if (!onSelect && !onEdit) {
+      if (b.style?.abOf && abA.has(b.style.abOf) && blocks.some((x) => x.id === b.style!.abOf) && variant !== 'B') return null
+      if (abA.has(b.id) && variant === 'B' && blocks.some((x) => x.style?.abOf === b.id && !x.hidden)) return null
+    }
     let anchor = b.style?.anchor?.trim().replace(/[^a-z0-9-]/gi, '') || ANCHORS[b.type]
     if (anchor && used.has(anchor)) anchor = undefined
     if (anchor) used.add(anchor)
@@ -2858,7 +2864,7 @@ export default function Renderer({ content: rawContent, globals, collections, pr
     const media = bgv ? <BgVideo src={bgv} poster={b.style?.bgImage} overlay={b.style?.overlay} /> : null
     const node = <div style={style} className={`${cls} ${isNav ? 'sticky top-0 z-40' : ''} ${media ? 'relative isolate overflow-hidden' : ''}`} data-lk-sticky={isNav || undefined} data-block-id={b.id}>{media}{inner}</div>
     if (!onSelect) return <div key={b.id} className={isNav ? 'contents' : undefined}>{node}</div>
-    const badges = [b.hidden && 'DISEMBUNYIKAN', b.globalId && 'GLOBAL', b.style?.show === 'desktop' && 'DESKTOP SAJA', b.style?.show === 'mobile' && 'HP SAJA'].filter(Boolean)
+    const badges = [b.hidden && 'DISEMBUNYIKAN', b.globalId && 'GLOBAL', abA.has(b.id) && 'A/B · VERSI A', b.style?.abOf && 'A/B · VERSI B', b.style?.show === 'desktop' && 'DESKTOP SAJA', b.style?.show === 'mobile' && 'HP SAJA'].filter(Boolean)
     return (
       <div key={b.id} data-block-id={b.id} onClickCapture={(e) => { if (!(e.target as HTMLElement).closest('[data-lk-tool]')) onSelect(b.id) }}
         className={`group/blk relative cursor-pointer outline-offset-[-2px] ${b.hidden ? 'opacity-35' : ''} ${selectedId === b.id ? 'z-[1] outline outline-2 outline-indigo-500' : 'hover:outline hover:outline-1 hover:outline-indigo-300'}`}>
