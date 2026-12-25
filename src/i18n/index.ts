@@ -48,6 +48,11 @@ export const SITE_PATTERNS: Pattern[] = [
   [/^Semua (.+)$/, (_, a) => `All ${a}`],
   [/^Lainnya dari (.+)$/, (_, a) => `More from ${a}`],
   [/^Belum ada tulisan( yang cocok)?\.$/, (_, a) => (a ? 'No matching posts.' : 'No posts yet.')],
+  [/^Langkah (\d+) dari (\d+)$/, (_, a, b) => `Step ${a} of ${b}`],
+  [/^Soal (\d+)\/(\d+)$/, (_, a, b) => `Question ${a}/${b}`],
+  [/^(\d+) bln$/, (_, a) => `${a} mo`],
+  [/^(\d+) bulan$/, (_, a) => `${a} months`],
+  [/^Kupon (.+)$/, (_, a) => `Coupon ${a}`],
 ]
 
 const ATTRS = ['placeholder', 'title', 'aria-label'] as const

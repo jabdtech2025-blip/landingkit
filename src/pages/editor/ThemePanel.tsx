@@ -170,6 +170,7 @@ export default function ThemePanel({ theme, onChange, flash, logo }: { theme: Th
             } catch { flash('Gagal membaca logo (server gambar menolak akses). Unggah logo ke Pustaka lalu coba lagi.') }
           }}>Ambil warna dari logo</button>}
         </div>
+        <Toggle checked={!!theme.visitorDark} onChange={(v) => set({ visitorDark: v || undefined })} label="Tombol mode terang/gelap untuk pengunjung" />
         <div><Label hint="untuk gradien & sorotan">Warna aksen</Label><ColorInput value={theme.colors?.accent ?? ''} placeholder="otomatis" onChange={(v) => setColor('accent', v)} onReset={() => setColor('accent', undefined)} /></div>
         <div className="space-y-3 rounded-lg border border-neutral-200 p-3">
           <div className="text-xs font-bold text-neutral-600">Palet kustom</div>

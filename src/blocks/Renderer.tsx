@@ -4,7 +4,7 @@ import type { SiteInfo } from '../types'
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowRight, ArrowUp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Download, FileText, Globe, Share2, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Minus, Plus, Send, ShoppingBag, ShoppingCart, Star, X,
+  ArrowRight, ArrowUp, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Download, FileText, Globe, Moon, Share2, Sun, Mail, MapPin, Menu, MessageCircle, Music, Pause, Phone, Play, Minus, Plus, Send, ShoppingBag, ShoppingCart, Star, X,
 } from 'lucide-react'
 import ErrorBoundary from '../components/ErrorBoundary'
 import { normalizeContent } from '../lib/content'
@@ -2812,7 +2812,22 @@ function BlockGuard({ b, editing, children }: { b: Block; editing: boolean; chil
 }
 
 export default function Renderer({ content: rawContent, globals, collections, preview = false, showBadge, selectedId, onSelect, onEdit, onSubmitLead, onUploadFile, onTrack, entryHref, filter, slot, homeHref, wishes, variant, onEvent, siteBase, site, homeLink, widgets: showWidgets = true, onReport, tools, inserter, badge }: Props) {
-  const content = useMemo(() => normalizeContent(rawContent), [rawContent])
+  const baseContent = useMemo(() => normalizeContent(rawContent), [rawContent])
+  // mode terang/gelap pilihan pengunjung (hanya di halaman publik)
+  const allowDark = !!baseContent.theme.visitorDark && !onSelect && !filter
+  const [dark, setDark] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!allowDark) return
+    let saved: string | null = null
+    try { saved = localStorage.getItem('lk-dark') } catch { /* abaikan */ }
+    const t = window.setTimeout(() => setDark(saved ? saved === '1' : !!window.matchMedia?.('(prefers-color-scheme: dark)').matches), 0)
+    return () => window.clearTimeout(t)
+  }, [allowDark])
+  const content = useMemo(() => {
+    const isDark = baseContent.theme.mode === 'dark'
+    if (!allowDark || dark === null || dark === isDark) return baseContent
+    return { ...baseContent, theme: { ...baseContent.theme, mode: dark ? 'dark' as const : 'light' as const, colors: { accent: baseContent.theme.colors?.accent } } }
+  }, [baseContent, allowDark, dark])
   const cartOn = !!content.cart?.enabled && !filter
   const [cart, setCart] = useState<CartItem[]>([])
   const [cartOpen, setCartOpen] = useState(false)
@@ -2895,6 +2910,13 @@ export default function Renderer({ content: rawContent, globals, collections, pr
         </div>
       )}
       {showWidgets && !onSelect && !filter && w.popup?.enabled && <Popup w={w.popup} ctx={ctx} />}
+      {allowDark && dark !== null && (
+        <button type="button" onClick={() => { const v = !dark; setDark(v); try { localStorage.setItem('lk-dark', v ? '1' : '0') } catch { /* abaikan */ } }}
+          aria-label={dark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'} title={dark ? 'Mode terang' : 'Mode gelap'}
+          className={`fixed z-50 grid h-10 w-10 place-items-center rounded-full border border-[var(--border)] bg-[var(--card)] text-[var(--fg)] shadow-lg ${w.wa?.position === 'left' ? 'right-4' : 'left-4'} ${dock ? 'bottom-24' : 'bottom-4'}`}>
+          {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </button>
+      )}
       {cartOn && cartOpen && <CartPanel ctx={ctx} items={cart} onClose={() => setCartOpen(false)} setQty={cartApi!.setQty} onDone={() => { setCart([]); setCartOpen(false) }} />}
       {showBadge && (
         <a href="/" target="_blank" rel="noreferrer" className={`fixed right-4 z-50 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-lg ${dock ? 'bottom-24' : 'bottom-4'}`}>

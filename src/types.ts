@@ -112,6 +112,8 @@ export interface ButtonTheme {
 
 export interface Theme {
   primary: string
+  /** tombol terang/gelap untuk pengunjung (mode lawan memakai palet bawaan + warna utama) */
+  visitorDark?: boolean
   /** Font isi */
   font: string
   headingFont?: string
