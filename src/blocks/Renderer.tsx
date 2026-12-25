@@ -1327,6 +1327,7 @@ function ProductsBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string
   const shown = all.map((it, i) => ({ it, i })).filter(({ it }) =>
     (!cat || (it.category || '').trim() === cat) &&
     (!needle || `${it.name} ${it.desc} ${it.category} ${it.variants}`.toLowerCase().includes(needle)))
+  const shownIdx = new Set(shown.map((x) => x.i))
   return (
     <Section id={anchor}>
       <Heading ctx={ctx} b={b} />
@@ -1338,7 +1339,8 @@ function ProductsBlock({ b, ctx, anchor }: { b: Block; ctx: Ctx; anchor?: string
         </div>
       )}
       <div className={`grid gap-3 @md:gap-5 ${mobileCols(p)} ${cols}`}>
-        {shown.map(({ it, i }) => <ProductCard key={i} it={it as Record<string, string>} i={i} b={b} ctx={ctx} center={center} ratio={ratio} />)}
+        {/* kartu yang tersaring hanya disembunyikan agar pilihan varian & jumlah pengunjung tidak hilang */}
+        {all.map((it, i) => <div key={i} className={shownIdx.has(i) ? 'contents' : 'hidden'}><ProductCard it={it as Record<string, string>} i={i} b={b} ctx={ctx} center={center} ratio={ratio} /></div>)}
       </div>
       {shown.length === 0 && <p className="py-10 text-center text-sm text-[var(--muted)]">Tidak ada produk yang cocok.</p>}
     </Section>

@@ -393,6 +393,8 @@ menampilkan pesan untuk menjalankan migrasi.
 - **Pengalihan & halaman 404 situs** (tab Atur, halaman utama).
 - **Mode terang/gelap untuk pengunjung** (tab Tema).
 - **Data terstruktur** (LocalBusiness/Organization + FAQPage) di HTML untuk mesin pencari.
+- **A/B test bagian mana pun** — pilih bagian → *Buat versi B untuk A/B test*; separuh pengunjung melihat versi B.
+  Hasil di Analitik menghitung leads + klik tombol; *Pakai versi B* atau *Hapus versi B* untuk menyelesaikan.
 
 ### Editor
 - Daftar blok menampilkan judul tiap bagian; Ctrl+S simpan, Ctrl+C/Ctrl+V salin–tempel blok antarhalaman, "?" daftar pintasan.
@@ -416,6 +418,9 @@ menampilkan pesan untuk menjalankan migrasi.
 - `npm run test:sql`: +7 uji (pasang/lepas sandi hanya pemilik, halaman terkunci tanpa isi & noindex, sandi salah/benar,
   hash tidak pernah dikirim, unggah berkas hanya ke folder halaman terbit).
 - `npm run test:templates`: 35 template lolos (slider wajib berfoto).
+- `npm run test:ui`: +14 uji (judul di daftar blok, persetujuan cookie, slider, varian × jumlah, filter, kupon, formulir
+  bertahap + unggah berkas, pengalihan, 404, halaman berkata sandi). Bisa dijalankan dengan Chrome lokal:
+  `CHROME_PATH=/usr/bin/google-chrome npm run test:ui`.
 
 ---
 

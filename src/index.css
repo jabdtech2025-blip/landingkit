@@ -70,10 +70,10 @@ body { @apply bg-neutral-50 text-neutral-900 antialiased font-sans; }
 /* grid geser horizontal di HP, kembali jadi grid di layar lebar */
 [data-lk-root] .lk-hscroll { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: -1.25rem; padding-inline: 1.25rem; scroll-padding-inline: 1.25rem; }
 [data-lk-root] .lk-hscroll::-webkit-scrollbar { display: none; }
-[data-lk-root] .lk-hscroll > * { flex: 0 0 78%; scroll-snap-align: start; }
+[data-lk-root] .lk-hscroll > *, [data-lk-root] .lk-hscroll > .contents > * { flex: 0 0 78%; scroll-snap-align: start; }
 @container (min-width: 36rem) {
   [data-lk-root] .lk-hscroll { display: grid; overflow: visible; margin-inline: 0; padding-inline: 0; }
-  [data-lk-root] .lk-hscroll > * { flex: none; }
+  [data-lk-root] .lk-hscroll > *, [data-lk-root] .lk-hscroll > .contents > * { flex: none; }
 }
 
 [data-lk-root] .lk-card { background: var(--card-bg, var(--card)); border: var(--card-bw, 1px) solid var(--border); box-shadow: var(--card-sh, none); backdrop-filter: var(--card-blur, none); }
