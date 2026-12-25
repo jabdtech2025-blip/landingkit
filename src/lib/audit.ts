@@ -77,7 +77,16 @@ export async function auditContent(c: PageContent): Promise<AuditIssue[]> {
       issues.push({ level: 'error', message: 'Testimoni masih contoh dari template. Ganti dengan ulasan asli pelanggan — testimoni fiktif bisa menyesatkan konsumen.', blockId: b.id })
     if (b.type === 'hero' && (b.props.layout === 'split' || b.props.layout === 'split-reverse') && !b.props.image && b.style?.bg !== 'image')
       issues.push({ level: 'warn', message: 'Hero: gambar belum diisi.', blockId: b.id })
-    if ((b.type === 'gallery' || b.type === 'products') && Array.isArray(b.props.items)) {
+    if (b.type === 'quiz' && Array.isArray(b.props.items)) {
+      const wrong = b.props.items.filter((x) => {
+        const opts = String(x.options ?? '').split('\n').map((o) => o.trim().toLowerCase()).filter(Boolean)
+        return x.question && !opts.includes(String(x.answer ?? '').trim().toLowerCase())
+      }).length
+      if (wrong) issues.push({ level: 'error', message: `Kuis: ${wrong} pertanyaan jawaban benarnya tidak sama persis dengan salah satu pilihan.`, blockId: b.id })
+    }
+    if (b.type === 'form' && formFieldsOf(b.props).some((f) => f.type === 'file') && formFieldsOf(b.props).some((f) => f.type === 'file' && f.required !== 'no') && b.props.afterSubmit === 'wa')
+      issues.push({ level: 'warn', message: 'Formulir: berkas unggahan tidak ikut terkirim ke chat WhatsApp — berkas tersimpan di menu Leads.', blockId: b.id })
+    if ((b.type === 'gallery' || b.type === 'products' || b.type === 'slider') && Array.isArray(b.props.items)) {
       const empty = b.props.items.filter((x) => !x.image).length
       if (empty) issues.push({ level: 'warn', message: `${name}: ${empty} foto masih kosong.`, blockId: b.id })
     }

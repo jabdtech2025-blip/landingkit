@@ -49,7 +49,7 @@ try {
       if (x.type === 'cover') need.push(['image', p.image])
       if (x.type === 'form' && p.layout === 'split') need.push(['image', p.image])
       if (x.type === 'beforeafter') need.push(['before', p.before], ['after', p.after])
-      for (const key of ['gallery', 'products', 'team']) if (x.type === key) (p.items ?? []).forEach((it, i) => need.push([`items.${i}.image`, it.image]))
+      for (const key of ['gallery', 'products', 'team', 'slider']) if (x.type === key) (p.items ?? []).forEach((it, i) => need.push([`items.${i}.image`, it.image]))
       if (x.type === 'tabs') (p.items ?? []).forEach((it, i) => need.push([`items.${i}.image`, it.image]))
       if (x.style?.bg === 'image') need.push(['style.bgImage', x.style.bgImage])
       for (const [k, v] of need) { if (!v) bad(`gambar kosong: ${x.type}.${k}`); else photos++ }

@@ -22,7 +22,7 @@ import { inline as inlineMd } from '../lib/markdown'
 export const ANCHORS: Partial<Record<Block['type'], string>> = {
   features: 'fitur', products: 'produk', collection: 'koleksi', gallery: 'galeri', contact: 'kontak', pricing: 'harga',
   faq: 'faq', form: 'form', about: 'tentang', testimonials: 'testimoni', steps: 'langkah', team: 'tim', logos: 'klien', embed: 'sematkan', eventinfo: 'acara', gift: 'kado', wishes: 'ucapan',
-  compare: 'perbandingan', tabs: 'info', beforeafter: 'hasil',
+  compare: 'perbandingan', tabs: 'info', beforeafter: 'hasil', slider: 'sorotan', quiz: 'kuis', schedule: 'jadwal',
 }
 
 export interface Ctx {

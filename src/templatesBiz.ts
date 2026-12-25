@@ -332,7 +332,7 @@ export const bizTemplates: Template[] = [
   // ---------------------------------------------------------------- Umrah & haji
   {
     id: 'travel-umrah', category: 'bisnis', name: 'Travel Umrah & Haji',
-    description: 'Teduh dan terpercaya: paket bergambar, fasilitas, jadwal keberangkatan, legalitas, konsultasi.',
+    description: 'Teduh dan terpercaya: slider promo, paket dengan tipe kamar & total otomatis, pendaftaran online bertahap dengan unggah dokumen.',
     keywords: 'umroh haji plus travel religi ziarah ppiu',
     content: {
       theme: theme({
@@ -342,9 +342,17 @@ export const bizTemplates: Template[] = [
       }),
       seo: { title: 'Baitul Safar — Umrah & Haji Plus', description: 'Paket umrah dengan pembimbing berpengalaman, hotel dekat Masjidil Haram, dan pendampingan sejak manasik.', whatsapp: '' },
       blocks: [
-        nav('Baitul Safar', [{ label: 'Paket', link: '#harga' }, { label: 'Fasilitas', link: '#fitur' }, { label: 'Jadwal', link: '#langkah' }, { label: 'FAQ', link: '#faq' }], 'Konsultasi', 'wa', { look: 'transparent' }),
+        nav('Baitul Safar', [{ label: 'Paket', link: '#harga' }, { label: 'Fasilitas', link: '#fitur' }, { label: 'Daftar', link: '#form' }, { label: 'FAQ', link: '#faq' }], 'Konsultasi', 'wa', { look: 'transparent' }),
         styled(b('hero', { badge: 'Keberangkatan rutin setiap bulan', title: 'Beribadah dengan tenang,\nkami yang mengurus sisanya', subtitle: 'Pembimbing berpengalaman, hotel dekat Masjidil Haram, dan pendampingan sejak manasik hingga kembali ke tanah air.', cta: 'Lihat paket', ctaLink: '#harga', cta2: 'Konsultasi gratis', cta2Link: 'wa', layout: 'center', minHeight: 'screen', titleSize: 'lg', trust: 'Nomor izin PPIU: [isi nomor izin resmi Kemenag]' }),
           { bg: 'image', bgImage: img('1591604129939-f1efa4d9f7fa'), overlay: '55', text: 'light' }),
+        b('slider', { title: '', ratio: '21/9', mobileRatio: '4/3', perView: '1', autoplay: '5', arrows: 'yes', dots: 'yes', textPos: 'bottom', items: [
+          { image: img('1584551246679-0daf3d275d0f', 1600), title: 'Promo early bird Umrah Plus Thaif', text: 'Daftar sebelum akhir bulan, hemat hingga Rp1,5 juta per jamaah.', button: 'Lihat paket', link: '#harga' },
+          { image: img('1780265861345-a787b955b505', 1600), title: 'Umrah Ramadhan — itikaf di Masjidil Haram', text: 'Kuota kursi terbatas setiap tahun.', button: 'Tanya kuota', link: 'wa' },
+          { image: img('1564769625905-50e93615e769', 1600), title: 'Tabungan umrah mulai Rp500 ribu/bulan', text: 'Berangkat sesuai target, tanpa bunga.', button: 'Konsultasi', link: 'wa' },
+        ] }),
+        sample(styled(b('stats', { title: '', subtitle: '', look: 'plain', columns: '4', valueSize: 'lg', countUp: 'yes', items: [
+          { value: '12.000+', label: 'Jamaah diberangkatkan' }, { value: '15', label: 'Tahun pengalaman' }, { value: '98%', label: 'Jamaah puas' }, { value: '40', label: 'Pembimbing ibadah' },
+        ] }), { padding: 'sm' })),
         b('features', { title: 'Fasilitas setiap paket', subtitle: '', columns: '3', mobileColumns: '1', iconStyle: 'soft', align: 'left', items: [
           { icon: 'plane', title: 'Tiket pesawat PP', text: 'Penerbangan langsung atau satu kali transit.' },
           { icon: 'hotel', title: 'Hotel dekat masjid', text: 'Jarak hotel tercantum jelas di setiap paket.' },
@@ -353,11 +361,13 @@ export const bizTemplates: Template[] = [
           { icon: 'utensils', title: 'Makan 3x sehari', text: 'Menu Indonesia selama di Tanah Suci.' },
           { icon: 'shield', title: 'Asuransi & visa', text: 'Diurus sepenuhnya oleh tim kami.' },
         ] }),
-        styled(b('pricing', { title: 'Pilihan paket', subtitle: 'Harga per orang, kamar quad. Upgrade kamar tersedia.', badge: 'Paling diminati', note: 'Harga dapat berubah mengikuti kurs dan ketersediaan. Konfirmasi sebelum pembayaran.', items: [
-          { name: 'Umrah Reguler · 9 hari', price: 'Rp29,9 jt', period: '', features: 'Hotel bintang 3\nJarak ±500 m dari masjid\nZiarah Makkah & Madinah', cta: 'Tanya paket', link: 'wa', highlight: 'no' },
-          { name: 'Umrah Plus · 12 hari', price: 'Rp36,5 jt', period: '', features: 'Hotel bintang 4\nJarak ±200 m dari masjid\nCity tour Thaif', cta: 'Tanya paket', link: 'wa', highlight: 'yes' },
-          { name: 'Umrah VIP · 9 hari', price: 'Rp48 jt', period: '', features: 'Hotel bintang 5\nDi pelataran masjid\nPenerbangan langsung', cta: 'Tanya paket', link: 'wa', highlight: 'no' },
-        ] }), { bg: 'muted' }),
+        styled(b('products', { title: 'Paket & jadwal keberangkatan', subtitle: 'Harga per orang. Pilih tipe kamar dan jumlah jamaah — total dihitung otomatis.', button: 'Pesan kursi', columns: '3', mobileColumns: '1', imageRatio: '4/3', align: 'left', buttonStyle: 'solid', buttonIcon: 'yes',
+          quantity: 'yes', filter: 'yes', search: 'no', items: [
+          { image: img('1564769625905-50e93615e769', 900), badge: 'Sisa kursi terbatas', name: 'Umrah Reguler 9 hari · Berangkat Februari', price: 'Rp29,9 jt', oldPrice: '', category: 'Umrah', desc: 'Hotel bintang 3 (±500 m dari masjid) · Ziarah Makkah & Madinah · Manasik 2x.', variants: 'Quad (ber-4) | Rp29,9 jt\nTriple (ber-3) | Rp31,5 jt\nDouble (ber-2) | Rp33,9 jt', link: '' },
+          { image: img('1584551246679-0daf3d275d0f', 900), badge: 'Paling diminati', name: 'Umrah Plus Thaif 12 hari · Berangkat Maret', price: 'Rp36,5 jt', oldPrice: '', category: 'Umrah', desc: 'Hotel bintang 4 (±200 m dari masjid) · City tour Thaif · Penerbangan langsung.', variants: 'Quad (ber-4) | Rp36,5 jt\nTriple (ber-3) | Rp38,2 jt\nDouble (ber-2) | Rp40,9 jt', link: '' },
+          { image: img('1780265861345-a787b955b505', 900), badge: 'Ramadhan', name: 'Umrah Ramadhan 15 hari · Itikaf 10 malam terakhir', price: 'Rp42 jt', oldPrice: '', category: 'Umrah', desc: 'Hotel bintang 4 · Buka puasa & sahur di hotel · Pembimbing khusus itikaf.', variants: 'Quad (ber-4) | Rp42 jt\nTriple (ber-3) | Rp44 jt\nDouble (ber-2) | Rp47,5 jt', link: '' },
+          { image: img('1591604129939-f1efa4d9f7fa', 900), badge: '', name: 'Haji Plus (Haji Khusus) · Estimasi tunggu 5–7 tahun', price: 'USD 13.500', oldPrice: '', category: 'Haji', desc: 'Kuota resmi haji khusus · Maktab dekat Jamarat · Bimbingan manasik berkala.', variants: '', link: '' },
+        ] }), { bg: 'muted', anchor: 'harga' }),
         b('steps', { title: 'Alur pendaftaran', subtitle: '', layout: 'horizontal', marker: 'number', items: [
           { icon: 'messagecircle', title: 'Konsultasi', text: 'Pilih paket dan jadwal keberangkatan.' },
           { icon: 'filetext', title: 'Lengkapi dokumen', text: 'Paspor, KTP, KK, dan foto.' },
@@ -372,6 +382,21 @@ export const bizTemplates: Template[] = [
           { quote: 'Hotel benar-benar dekat seperti yang dijanjikan.', name: 'Ibu Hj. Ratna', role: 'Jamaah umrah' },
           { quote: 'Manasiknya lengkap, kami berangkat dengan percaya diri.', name: 'Pak Imam', role: 'Jamaah umrah' },
         ]),
+        styled(b('form', { title: 'Daftar online', text: 'Isi data calon jamaah. Tim kami menghubungi Anda untuk konfirmasi kursi dan pembayaran.', layout: 'card', image: '', firstStep: 'Data calon jamaah', nextButton: 'Lanjut', button: 'Kirim pendaftaran',
+          consent: 'Saya setuju dihubungi melalui WhatsApp untuk proses pendaftaran.', note: 'Data Anda hanya dipakai untuk keperluan pendaftaran.', success: 'Pendaftaran terkirim. Kami hubungi Anda maksimal 1×24 jam kerja.', afterSubmit: 'message', redirect: '',
+          formFields: [
+            { label: 'Nama lengkap (sesuai paspor)', type: 'text', options: '', required: 'yes', width: 'full' },
+            { label: 'Nomor WhatsApp', type: 'tel', options: '', required: 'yes', width: 'half' },
+            { label: 'Kota asal', type: 'text', options: '', required: 'yes', width: 'half' },
+            { label: 'Paket & keberangkatan', type: 'step', options: '', required: 'no', width: 'full' },
+            { label: 'Paket', type: 'select', options: 'Umrah Reguler 9 hari, Umrah Plus Thaif 12 hari, Umrah Ramadhan 15 hari, Haji Plus', required: 'yes', width: 'full' },
+            { label: 'Tipe kamar', type: 'radio', options: 'Quad, Triple, Double', required: 'yes', width: 'full' },
+            { label: 'Jumlah jamaah', type: 'number', options: '', required: 'yes', width: 'half' },
+            { label: 'Sudah punya paspor?', type: 'radio', options: 'Sudah, Belum', required: 'yes', width: 'half' },
+            { label: 'Dokumen', type: 'step', options: '', required: 'no', width: 'full' },
+            { label: 'Foto paspor atau KTP', type: 'file', options: 'foto', required: 'no', width: 'full' },
+            { label: 'Catatan (kebutuhan khusus, kursi roda, dll.)', type: 'textarea', options: '', required: 'no', width: 'full' },
+          ] }), { anchor: 'form' }),
         b('faq', { title: 'Pertanyaan umum', layout: 'single', openFirst: 'yes', items: [
           { q: 'Apakah travel ini berizin resmi?', a: 'Ya. Cantumkan nomor izin PPIU dari Kementerian Agama dan ajak jamaah memeriksanya di situs resmi Kemenag.' },
           { q: 'Bisa mencicil?', a: 'Tuliskan skema pembayaran atau tabungan umrah yang tersedia.' },
