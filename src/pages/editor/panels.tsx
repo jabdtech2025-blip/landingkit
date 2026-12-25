@@ -249,6 +249,21 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!content.seo.noindex} onChange={(e) => setSeo('noindex', e.target.checked)} />
         <span>Sembunyikan dari Google<span className="block text-xs text-neutral-500">Untuk halaman undangan pribadi atau promo tertutup.</span></span></label>
       <PagePassword page={page} setPage={setPage} />
+      {!page.parent_id && (
+        <details className="rounded-lg border border-neutral-200 p-3">
+          <summary className="cursor-pointer text-sm font-semibold">Pengalihan & halaman 404 situs</summary>
+          <div className="mt-3 space-y-3">
+            <div>
+              <label className="label">Pengalihan (redirect)</label>
+              <textarea className="input font-mono text-xs" rows={3} spellCheck={false} placeholder={'/promo-lama -> /promo\n/daftar -> https://forms.gle/…'} value={content.redirects ?? ''} onChange={(e) => setContent({ ...content, redirects: e.target.value })} />
+              <p className="mt-1 text-xs text-neutral-500">Satu per baris: alamat lama → tujuan. Berguna saat mengganti alamat subhalaman agar link lama di brosur/bio tetap jalan.</p>
+            </div>
+            <div><label className="label">Judul halaman 404</label><input className="input" placeholder="Halaman tidak ditemukan" value={content.notFound?.title ?? ''} onChange={(e) => setContent({ ...content, notFound: { ...content.notFound, title: e.target.value } })} /></div>
+            <div><label className="label">Teks halaman 404</label><input className="input" placeholder="Mungkin tautannya salah ketik atau halaman sudah dipindahkan." value={content.notFound?.text ?? ''} onChange={(e) => setContent({ ...content, notFound: { ...content.notFound, text: e.target.value } })} /></div>
+            <div><label className="label">Teks tombol</label><input className="input" placeholder="Ke beranda" value={content.notFound?.cta ?? ''} onChange={(e) => setContent({ ...content, notFound: { ...content.notFound, cta: e.target.value } })} /></div>
+          </div>
+        </details>
+      )}
       <div>
         <label className="label">Nomor WhatsApp</label>
         <input className="input" placeholder="6281234567890" value={content.seo.whatsapp} onChange={(e) => setSeo('whatsapp', e.target.value)} />

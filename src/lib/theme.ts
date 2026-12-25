@@ -20,6 +20,22 @@ export const FONTS: { name: string; kind: 'sans' | 'serif' | 'display'; weights:
   { name: 'Merriweather', kind: 'serif', weights: '400;700;900' },
   { name: 'Fraunces', kind: 'serif', weights: '400;500;600;700;800;900' },
   { name: 'DM Serif Display', kind: 'serif', weights: '400' },
+  { name: 'Rubik', kind: 'sans', weights: '400;500;600;700;800;900' },
+  { name: 'Figtree', kind: 'sans', weights: '400;500;600;700;800;900' },
+  { name: 'Urbanist', kind: 'sans', weights: '400;500;600;700;800;900' },
+  { name: 'Quicksand', kind: 'sans', weights: '400;500;600;700' },
+  { name: 'Raleway', kind: 'sans', weights: '400;500;600;700;800;900' },
+  { name: 'Lato', kind: 'sans', weights: '400;700;900' },
+  { name: 'Cormorant Garamond', kind: 'serif', weights: '400;500;600;700' },
+  { name: 'Libre Baskerville', kind: 'serif', weights: '400;700' },
+  { name: 'Cinzel', kind: 'serif', weights: '400;500;600;700;800;900' },
+  { name: 'Great Vibes', kind: 'display', weights: '400' },
+  { name: 'Dancing Script', kind: 'display', weights: '400;500;600;700' },
+  // huruf Arab (kaligrafi naskh & modern) — untuk lembaga Islam, kursus bahasa Arab, undangan
+  { name: 'Amiri', kind: 'serif', weights: '400;700' },
+  { name: 'Noto Naskh Arabic', kind: 'serif', weights: '400;500;600;700' },
+  { name: 'Cairo', kind: 'sans', weights: '400;500;600;700;800;900' },
+  { name: 'Tajawal', kind: 'sans', weights: '400;500;700;800;900' },
 ]
 
 /** Tumpukan font dengan cadangan yang sesuai jenisnya */

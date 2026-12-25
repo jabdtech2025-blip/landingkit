@@ -217,6 +217,10 @@ export interface PageContent {
   /** Bahasa teks sistem halaman publik (v9). Bawaan: Indonesia */
   lang?: 'id' | 'en'
   cart?: CartSettings
+  /** (halaman utama situs) pengalihan, satu per baris: "/lama -> /baru" atau "/promo -> https://…" */
+  redirects?: string
+  /** (halaman utama situs) isi halaman 404 */
+  notFound?: { title?: string; text?: string; cta?: string }
   blocks: Block[]
 }
 

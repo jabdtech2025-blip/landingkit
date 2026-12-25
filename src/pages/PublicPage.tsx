@@ -286,6 +286,35 @@ function NotFound() {
     </div>
   )
 }
+/** "/lama -> /baru" per baris; cocok persis (tanpa garis miring akhir, huruf kecil) */
+function findRedirect(rules: string | undefined, path: string): string {
+  const norm = (x: string) => (x.trim().toLowerCase().replace(/\/+$/, '') || '/')
+  for (const line of String(rules ?? '').split('\n')) {
+    const [from, to] = line.split(/\s*(?:->|→|=>)\s*/)
+    if (from && to && norm(from.startsWith('/') ? from : `/${from}`) === norm(path)) return to.trim().startsWith('http') ? to.trim() : `/${to.trim().replace(/^\/+/, '')}`
+  }
+  return ''
+}
+
+/** 404 bergaya situs: tema, judul & teks dari halaman utama, tombol kembali ke beranda situs */
+function SiteNotFound({ root, base }: { root: PP; base: string }) {
+  const content = useMemo(() => normalizeContent(root.page.content), [root])
+  const nf = content.notFound ?? {}
+  useEffect(() => { applySeo(`Halaman tidak ditemukan — ${content.seo.title || root.page.title}`, '', undefined, { favicon: content.seo.favicon, noindex: true }) }, [content, root.page.title])
+  return (
+    <div data-lk-root style={themeStyle(content)} className="grid min-h-screen place-items-center bg-[var(--bg)] p-6 text-center text-[var(--fg)] [font-family:var(--font-b)]">
+      <div className="max-w-md">
+        <div className="text-7xl font-extrabold text-[var(--p)] opacity-30 [font-family:var(--font-h)]">404</div>
+        <h1 className="mt-2 text-2xl font-bold [font-family:var(--font-h)]">{nf.title || 'Halaman tidak ditemukan'}</h1>
+        <p className="mt-2 text-[var(--muted)]">{nf.text || 'Mungkin tautannya salah ketik atau halaman sudah dipindahkan.'}</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <a href={base || '/'} className={btnClass({ content }, 'primary')}>{nf.cta || 'Ke beranda'}</a>
+          {waLink({ content }) && <a href={waLink({ content }, 'Halo, saya mencari halaman di situs Anda tetapi tidak ketemu.')} target="_blank" rel="noreferrer" className={btnClass({ content }, 'secondary')}><MessageCircle className="h-4 w-4" />Tanya via WhatsApp</a>}
+        </div>
+      </div>
+    </div>
+  )
+}
 const Loading = () => <div className="flex min-h-screen items-center justify-center text-neutral-400">Memuat…</div>
 
 export default function PublicPage({ slug: forcedSlug, domain }: { slug?: string; domain?: string }) {
@@ -321,7 +350,7 @@ export function SitePage({ slug: forcedSlug, domain }: { slug?: string; domain?:
   const onHost = !!forcedSlug || !!domain
   const pageNo = Math.max(1, Number(search.get('hal')) || 1)
   const q = search.get('cari') ?? ''
-  const [data, setData] = useState<{ kind: 'page'; d: PP } | { kind: 'list'; d: PublicCollection } | null | undefined>(undefined)
+  const [data, setData] = useState<{ kind: 'page'; d: PP } | { kind: 'list'; d: PublicCollection } | { kind: 'missing'; d: PP } | null | undefined>(undefined)
   useEffect(() => {
     let on = true
     const where = domain ? { domain } : { slug }
@@ -329,15 +358,29 @@ export function SitePage({ slug: forcedSlug, domain }: { slug?: string; domain?:
       const page = await api.getPublicSubpage({ ...where, sub }).catch(() => null)
       if (page) return { kind: 'page' as const, d: page }
       const list = await api.getPublicCollection({ ...where, collection: sub, page: pageNo, q }).catch(() => null)
-      return list ? { kind: 'list' as const, d: list } : null
-    })().then((r) => { if (on) setData(r) })
+      if (list) return { kind: 'list' as const, d: list }
+      // tidak ditemukan: cek pengalihan & halaman 404 milik situs
+      const root = await api.getPublicPage(where).catch(() => null)
+      if (root && !root.locked) {
+        const to = findRedirect(root.page.content.redirects, `/${sub}`)
+        if (to) {
+          const target = /^https?:\/\//.test(to) ? to : `${siteBase(slug ?? root.page.slug, onHost)}${to === '/' ? '' : to}` || '/'
+          if (/^https?:\/\//.test(target)) location.replace(target)
+          else location.replace(HASH ? `${location.pathname}#${target.replace(/^#/, '')}` : target)
+          return undefined
+        }
+        return { kind: 'missing' as const, d: root }
+      }
+      return null
+    })().then((r) => { if (on && r !== undefined) setData(r) })
     return () => { on = false }
-  }, [slug, domain, sub, pageNo, q])
+  }, [slug, domain, sub, pageNo, q, onHost])
   if (data === undefined) return <Loading />
   if (data === null) return <NotFound />
   // basis tautan situs = alamat halaman utama (slug di URL), bukan slug internal subhalaman
   const base = siteBase(slug ?? data.d.page.slug, onHost)
   if (data.kind === 'page') return <PublicView data={data.d} base={base} allowHeadCode={!!domain} />
+  if (data.kind === 'missing') return <SiteNotFound root={data.d} base={base} />
   return <CollectionIndex data={data.d} base={base} q={q} onQuery={(v) => setSearch(v ? { cari: v } : {})} pageHref={(n) => `?${new URLSearchParams({ ...(q ? { cari: q } : {}), ...(n > 1 ? { hal: String(n) } : {}) })}`} />
 }
 

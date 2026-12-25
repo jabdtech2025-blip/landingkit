@@ -78,7 +78,7 @@ export async function GET(request: Request): Promise<Response> {
   const pageUrl = `https://${host}${path === '/' ? '' : path}`
   let title = `${APP} — Buat landing page dalam hitungan menit`
   let desc = 'Platform landing page, CMS, dan CRM leads untuk UMKM, penyedia jasa, kreator, dan agensi di Indonesia.'
-  let image = '', favicon = '', noindex = false, h1 = title
+  let image = '', favicon = '', noindex = false, h1 = title, jsonLd = ''
   if (data?.page) {
     const c = data.page.content ?? {}
     const seo = c.seo ?? {}
@@ -90,6 +90,20 @@ export async function GET(request: Request): Promise<Response> {
     image = clean(seo.ogImage) || clean(firstImage(blocks))
     favicon = clean(seo.favicon)
     noindex = !!seo.noindex
+    // data terstruktur Google: profil usaha (dari blok Kontak) + FAQ — hanya di halaman utama/subhalaman
+    if (!extraTitle && !noindex) {
+      const contact = blocks.find((b) => b.type === 'contact')?.props ?? {}
+      const brand = String(blocks.find((b) => b.type === 'navbar')?.props?.brand ?? data.page.title)
+      const ld: Record<string, unknown>[] = [{
+        '@context': 'https://schema.org', '@type': contact.address ? 'LocalBusiness' : 'Organization', name: brand, url: pageUrl,
+        ...(desc ? { description: desc } : {}), ...(image ? { image } : {}),
+        ...(contact.address ? { address: String(contact.address) } : {}),
+        ...(contact.phone ? { telephone: String(contact.phone) } : {}), ...(contact.email ? { email: String(contact.email) } : {}),
+      }]
+      const faqs = blocks.filter((b) => b.type === 'faq').flatMap((b) => (Array.isArray(b.props?.items) ? b.props.items : []) as { q?: string; a?: string }[]).filter((x) => x.q && x.a)
+      if (faqs.length) ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.slice(0, 30).map((x) => ({ '@type': 'Question', name: String(x.q), acceptedAnswer: { '@type': 'Answer', text: String(x.a) } })) })
+      jsonLd = ld.map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`).join('\n')
+    }
     if (extraTitle) { title = `${extraTitle} — ${seo.title || data.page.title}`; h1 = extraTitle }
     if (extraDesc) desc = extraDesc
     if (extraImage) image = extraImage
@@ -113,6 +127,7 @@ ${image ? `<meta property="og:image" content="${esc(image)}"><meta name="twitter
 <meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(desc)}">
+${jsonLd}
 </head><body><h1>${esc(h1)}</h1><p>${esc(desc)}</p><p><a href="${esc(pageUrl)}">${esc(pageUrl)}</a></p></body></html>`
   return new Response(html, { status: data || !query ? 200 : 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, s-maxage=300, stale-while-revalidate=3600' } })
 }
