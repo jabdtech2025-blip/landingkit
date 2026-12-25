@@ -17,6 +17,7 @@
     "@sentry/browser": "^11.29.0",
     "@supabase/supabase-js": "^2.119.2",
     "lucide-react": "^1.84.0",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"
@@ -25,6 +26,7 @@
     "@electric-sql/pglite": "^0.6.3",
     "@tailwindcss/container-queries": "^0.1.1",
     "@types/node": "^26.6.6",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",

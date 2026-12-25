@@ -463,6 +463,8 @@ export function ConversionTab({ content, setContent, blocks }: { content: PageCo
               <div><label className="label">Gratis min. (Rp)</label><input type="number" className="input" value={cart.minFree ?? ''} placeholder="200000" onChange={(e) => setCart({ minFree: e.target.value })} /></div>
             </div>
           )}
+          <div><label className="label">Kode kupon (opsional)</label><textarea className="input font-mono text-xs" rows={3} value={cart.coupons ?? ''} placeholder={'HEMAT10 | 10%\nRAMADHAN | Rp25.000 | min 200000'} onChange={(e) => setCart({ coupons: e.target.value })} />
+            <p className="mt-1 text-xs text-neutral-500">Satu kupon per baris: kode | potongan (% atau Rp) | min belanja (opsional). Kupon dipakai untuk promo yang dibagikan terbuka; potongan tercatat di pesanan.</p></div>
           <div><label className="label">Minta alamat</label><Seg value={cart.askAddress ?? 'yes'} options={[['yes', 'Ya'], ['no', 'Tidak']]} onChange={(v) => setCart({ askAddress: v })} /></div>
           <div><label className="label">Catatan di keranjang (opsional)</label><input className="input" value={cart.note ?? ''} placeholder="Pesanan diproses H+1 setelah pembayaran." onChange={(e) => setCart({ note: e.target.value })} /></div>
           <p className="text-xs text-neutral-500">Pembayaran online otomatis (QRIS/VA) dapat diaktifkan admin bila payment gateway sudah tersambung.</p>

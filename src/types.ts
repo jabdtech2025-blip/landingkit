@@ -188,6 +188,8 @@ export interface CartSettings {
   minFree?: string
   note?: string
   askAddress?: 'yes' | 'no'
+  /** kode kupon, satu per baris: "HEMAT10 | 10%" atau "ONGKIR | Rp15.000 | min 150000" */
+  coupons?: string
 }
 
 export interface Tracking {

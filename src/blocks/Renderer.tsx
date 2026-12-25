@@ -354,6 +354,23 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
   const steps = stepTitles.length
   const [step, setStep] = useState(0)
   const boxRef = useRef<HTMLFormElement>(null)
+  // kolom bersyarat: "Label = jawaban" (beberapa jawaban dipisah koma atau "/")
+  const [vals, setVals] = useState<Record<string, string[]>>({})
+  const readVals = () => {
+    const box = boxRef.current; if (!box) return
+    const fd = new FormData(box), out: Record<string, string[]> = {}
+    for (const [k, v] of fd.entries()) if (typeof v === 'string') (out[k] ??= []).push(v)
+    setVals(out)
+  }
+  const visible = (f: Item) => {
+    const c = s(f.showIf); const i = c.indexOf('=')
+    if (!c.trim() || i < 0) return true
+    const want = c.slice(i + 1).split(/[,/]/).map((x) => x.trim().toLowerCase()).filter(Boolean)
+    const got = (vals[fieldKey(c.slice(0, i).trim())] ?? []).map((x) => x.trim().toLowerCase())
+    return want.some((w) => got.includes(w))
+  }
+  const closeAt = parseDate(s(p.closeAt))
+  const [closed] = useState(() => !!closeAt && closeAt.getTime() < Date.now())
   // formulir bertahap memakai noValidate: kolom langkah lain tersembunyi, jadi validasi per langkah dilakukan di sini
   const stepValid = () => {
     const box = boxRef.current
@@ -386,7 +403,7 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
     const data: Record<string, string> = {}
     setState('sending')
     try {
-      for (const f of fields.filter((x) => x.type === 'file')) {
+      for (const f of fields.filter((x) => x.type === 'file' && visible(x))) {
         const k = fieldKey(f.label)
         const files = fd.getAll(k).filter((x): x is File => x instanceof File && x.size > 0)
         if (files.length && !ctx.onUploadFile) throw new Error('Unggah berkas belum tersedia di halaman ini.')
@@ -397,7 +414,7 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
     } catch (x) { setErr((x as Error).message); setState('error'); return }
     fields.forEach((f) => {
       const k = fieldKey(f.label)
-      if (f.type === 'file') return
+      if (f.type === 'file' || !visible(f)) return
       data[k] = f.type === 'checkbox'
         ? fd.getAll(k).map(String).join(', ').slice(0, 1000)
         : String(fd.get(k) ?? (f.type === 'hidden' ? f.options ?? '' : '')).trim().slice(0, 1000)
@@ -421,6 +438,8 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
     } catch (x) { guard.reset(); setErr((x as Error).message); setState('error') }
   }
 
+  if (closed && !ctx.onEdit)
+    return <div className="rounded-[var(--r)] lk-card p-8 text-center"><p className="font-semibold">{s(p.closedText) || 'Pendaftaran sudah ditutup. Terima kasih atas minat Anda.'}</p></div>
   if (state === 'done')
     return (
       <div className="rounded-[var(--r)] lk-card p-8 text-center">
@@ -431,7 +450,7 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
     )
 
   return (
-    <form ref={boxRef} onSubmit={submit} noValidate={steps > 1} className={`grid grid-cols-2 gap-3 text-left ${s(p.layout) === 'plain' ? '' : 'rounded-[var(--r)] lk-card p-6'}`}>
+    <form ref={boxRef} onSubmit={submit} onChange={readVals} noValidate={steps > 1} className={`grid grid-cols-2 gap-3 text-left ${s(p.layout) === 'plain' ? '' : 'rounded-[var(--r)] lk-card p-6'}`}>
       <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
       {steps > 1 && (
         <div className="col-span-2 mb-1">
@@ -440,7 +459,7 @@ function LeadForm({ p, ctx }: { p: Block['props']; ctx: Ctx }) {
         </div>
       )}
       {all.map((f, i) => {
-        if (f.type === 'step') return null
+        if (f.type === 'step' || !visible(f)) return null
         const here = stepOf[i] === step
         const span = `${f.width === 'half' ? 'col-span-2 @md:col-span-1' : 'col-span-2'}${here ? '' : ' hidden'}`
         const wrap = (node: ReactNode) => <div key={i} className={span} data-step={stepOf[i]}>{node}</div>
@@ -2646,13 +2665,26 @@ function Popup({ w, ctx }: { w: NonNullable<Widgets['popup']>; ctx: Ctx }) {
   )
 }
 
+/** Kupon keranjang: "KODE | 10%" atau "KODE | Rp25.000 | min 200000" */
+function parseCoupons(v: unknown): { code: string; pct: number; amount: number; min: number }[] {
+  return String(v ?? '').split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((x) => x[0] && x[1]).map(([code, off, min]) => {
+    const pct = /%/.test(off) ? Math.min(100, Number(off.replace(/[^\d.,]/g, '').replace(',', '.')) || 0) : 0
+    return { code: code.toUpperCase(), pct, amount: pct ? 0 : parsePrice(off), min: min ? parsePrice(min) : 0 }
+  }).filter((x) => x.pct > 0 || x.amount > 0)
+}
+
 function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
   ctx: Ctx; items: CartItem[]; onClose: () => void; setQty: (n: string, q: number) => void; onDone: () => void
 }) {
   const c = ctx.content.cart ?? {}
   const sub = list.reduce((a, it) => a + parsePrice(it.price) * it.qty, 0)
   const fee = c.shipping === 'flat' ? (Number(c.minFree) && sub >= Number(c.minFree) ? 0 : Number(c.flatFee) || 0) : 0
-  const total = sub + fee
+  const [code, setCode] = useState('')
+  const [applied, setApplied] = useState('')
+  const coupon = applied ? parseCoupons(c.coupons).find((x) => x.code === applied) : undefined
+  const couponErr = coupon && sub < coupon.min ? `Kupon ${coupon.code} berlaku untuk belanja minimal ${rp(coupon.min)}.` : ''
+  const disc = coupon && !couponErr ? Math.min(sub, coupon.pct ? Math.round(sub * coupon.pct / 100) : coupon.amount) : 0
+  const total = sub - disc + fee
   const methods = (c.methods || 'Transfer bank, QRIS, COD').split(',').map((x) => x.trim()).filter(Boolean)
   const [state, setState] = useState<'idle' | 'sending' | 'error'>('idle')
   const [err, setErr] = useState('')
@@ -2671,14 +2703,14 @@ function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
     const ship = c.shipping === 'flat' ? (fee ? rp(fee) : 'Gratis') : c.shipping === 'free' ? 'Gratis' : c.shipping === 'none' ? '-' : 'Dihitung via WhatsApp'
     const data: Record<string, string> = {
       _type: 'order', nama: g('nama'), whatsapp: g('whatsapp'), ...(c.askAddress !== 'no' ? { alamat: g('alamat') } : {}),
-      catatan: g('catatan'), metode_bayar: g('metode'), pesanan: lines.join('\n'), subtotal: rp(sub), ongkir: ship, total: rp(total), ...utmData(), ...guard.stamp(),
+      catatan: g('catatan'), metode_bayar: g('metode'), pesanan: lines.join('\n'), subtotal: rp(sub), ...(disc ? { kupon: `${coupon!.code} (−${rp(disc)})` } : {}), ongkir: ship, total: rp(total), ...utmData(), ...guard.stamp(),
     }
     if (ctx.variant) data._ab = ctx.variant
     setState('sending'); setErr('')
     try {
       if (!ctx.preview) await ctx.onSubmitLead?.(data)
       ctx.onEvent?.({ name: 'purchase', value: total, items: list.reduce((a, x) => a + x.qty, 0) })
-      const text = `Halo, saya mau pesan:\n${lines.join('\n')}\n\nSubtotal: ${rp(sub)}\nOngkir: ${ship}\nTotal: ${rp(total)}\n\nNama: ${data.nama}\nWA: ${data.whatsapp}${data.alamat ? `\nAlamat: ${data.alamat}` : ''}\nBayar: ${data.metode_bayar}${data.catatan ? `\nCatatan: ${data.catatan}` : ''}`
+      const text = `Halo, saya mau pesan:\n${lines.join('\n')}\n\nSubtotal: ${rp(sub)}${disc ? `\nKupon ${coupon!.code}: −${rp(disc)}` : ''}\nOngkir: ${ship}\nTotal: ${rp(total)}\n\nNama: ${data.nama}\nWA: ${data.whatsapp}${data.alamat ? `\nAlamat: ${data.alamat}` : ''}\nBayar: ${data.metode_bayar}${data.catatan ? `\nCatatan: ${data.catatan}` : ''}`
       onDone()
       const link = waLink(ctx, text)
       if (link && !ctx.preview) location.href = link
@@ -2725,6 +2757,19 @@ function CartPanel({ ctx, items: list, onClose, setQty, onDone }: {
         {list.length > 0 && (
           <div className="space-y-1 border-t border-[var(--border)] p-4 text-sm">
             <div className="flex justify-between"><span className="text-[var(--muted)]">Subtotal</span><span>{rp(sub)}</span></div>
+            {s(c.coupons).trim() && (
+              <div className="flex gap-2 py-1">
+                <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Kode kupon" aria-label="Kode kupon" className={`${input} py-2 uppercase`}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget.nextElementSibling as HTMLButtonElement | null)?.click() } }} />
+                <button type="button" className={`${btnClass(ctx, 'secondary')} shrink-0`} onClick={() => {
+                  const k = code.trim().toUpperCase()
+                  if (!k) { setApplied(''); return }
+                  if (parseCoupons(c.coupons).some((x) => x.code === k)) { setApplied(k); setErr(''); if (state === 'error') setState('idle') } else { setApplied(''); setErr('Kode kupon tidak dikenal.'); setState('error') }
+                }}>Pakai</button>
+              </div>
+            )}
+            {couponErr && <p className="text-xs text-amber-600">{couponErr}</p>}
+            {disc > 0 && <div className="flex justify-between text-emerald-600"><span>Kupon {coupon!.code}</span><span>−{rp(disc)}</span></div>}
             <div className="flex justify-between"><span className="text-[var(--muted)]">Ongkir</span><span>{c.shipping === 'flat' ? (fee ? rp(fee) : 'Gratis') : c.shipping === 'free' ? 'Gratis' : c.shipping === 'none' ? '-' : 'via WhatsApp'}</span></div>
             <div className="flex justify-between text-base font-bold"><span>Total</span><span>{rp(total)}</span></div>
             <GuardBox guard={guard} className="pt-2" />

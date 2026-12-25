@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Lock,
-  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, CalendarClock, ChevronDown, ClipboardCopy, Keyboard, Loader2, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
+  ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, QrCode, CalendarClock, ChevronDown, ClipboardCopy, Keyboard, Loader2, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
   Link2Off, MailPlus, MessageSquare, Monitor, Palette, Plug, Plus, Redo2, Rocket, Send, Settings, Smartphone, Trash2, Undo2, X, Zap,
 } from 'lucide-react'
 import Renderer, { ANCHORS, resolveBlocks } from '../../blocks/Renderer'
@@ -13,6 +13,7 @@ import { normalizeContent, sameContent } from '../../lib/content'
 import { auditContent, type AuditIssue } from '../../lib/audit'
 import { useMedia, useWidth } from '../../lib/useMedia'
 import SectionLibrary, { copyBlockToClipboard, readClipboard } from './SectionLibrary'
+import ShareTools from './ShareTools'
 import { BlockComments, CommentsTab, openCountByBlock } from './Comments'
 import PublishCheck from './PublishCheck'
 import { applyBrandToContent, applyBrandToTheme, brandHasStyle, touchesBrandStyle } from '../../lib/brand'
@@ -119,6 +120,7 @@ export default function Editor() {
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const [menu, setMenu] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [scheduleAt, setScheduleAt] = useState('')
   const loaded = useRef(false)
   const globalTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
@@ -628,6 +630,7 @@ export default function Editor() {
                   <MailPlus className="h-4 w-4" />Link tamu undangan (WhatsApp)
                 </button>
                 {page.published && <a href={publicUrl(page, rootPage)} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-neutral-100"><ExternalLink className="h-4 w-4" />Buka halaman live</a>}
+                {page.published && <button onClick={() => { setMenu(false); setShareOpen(true) }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100"><QrCode className="h-4 w-4" />Bagikan: link UTM & kode QR</button>}
                 {unpublished && <button onClick={() => { h.set(page.published_content!, { merge: false }); setMenu(false); flash('Draf dikembalikan ke versi live') }} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-neutral-100"><Undo2 className="h-4 w-4" />Buang perubahan draf</button>}
                 {page.published && <button onClick={unpublish} className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-red-600 hover:bg-red-50"><EyeOff className="h-4 w-4" />Batalkan terbit (offline)</button>}
               </div>
@@ -636,6 +639,7 @@ export default function Editor() {
         </div>
       </header>
       {guestOpen && <GuestLinks page={page} onClose={() => setGuestOpen(false)} />}
+      {shareOpen && <ShareTools url={new URL(publicUrl(page, rootPage), location.href).toString()} title={title} onClose={() => setShareOpen(false)} />}
       {status === 'error' && <div className="bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
       {page.review_requested_at && (
         <div className="flex flex-wrap items-center gap-2 bg-indigo-50 px-4 py-2 text-sm text-indigo-900">
