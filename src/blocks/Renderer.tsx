@@ -1256,7 +1256,8 @@ function ProductCard({ it, i, b, ctx, center, ratio }: { it: Record<string, stri
   const showQty = s(p.quantity) === 'yes'
   const v = variants[vi]
   const price = v?.price || it.price
-  const unit = parsePrice(price)
+  // harga mata uang asing (USD, SAR, …) tidak dihitung sebagai rupiah: tanpa total & keranjang, pesan lewat WA
+  const unit = /usd|us\$|\$|sar|riyal|eur|€|myr|rm\s?\d/i.test(price) ? 0 : parsePrice(price)
   const label = v ? `${it.name} — ${v.name}` : it.name
   const total = unit > 0 && qty > 1 ? rp(unit * qty) : ''
   const msg = `Halo, saya mau pesan ${qty > 1 ? `${qty}× ` : ''}${label} (${price})${total ? `, total ${total}` : ''}.`
@@ -1281,7 +1282,7 @@ function ProductCard({ it, i, b, ctx, center, ratio }: { it: Record<string, stri
             ))}
           </div>
         )}
-        {showQty && (
+        {showQty && unit > 0 && (
           <div className={`mt-3 flex items-center gap-3 text-sm ${center ? 'justify-center' : ''}`}>
             <div className="flex items-center rounded-[var(--r)] border border-[var(--border)]">
               <button type="button" aria-label="Kurangi" onClick={() => setQty(Math.max(1, qty - 1))} className="px-2.5 py-1 font-bold">−</button>

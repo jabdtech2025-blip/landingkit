@@ -10,7 +10,8 @@ def ok(cond, msg):
     if not cond: fails.append(msg)
 
 with sync_playwright() as p:
-    br = p.chromium.launch(args=['--no-sandbox'])
+    import os
+    br = p.chromium.launch(args=['--no-sandbox'], **({'executable_path': os.environ['CHROME_PATH']} if os.environ.get('CHROME_PATH') else {}))
     ctx = br.new_context(viewport={'width': 1440, 'height': 900})
     page = ctx.new_page()
     errors = []
