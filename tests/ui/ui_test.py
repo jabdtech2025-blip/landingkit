@@ -89,7 +89,7 @@ with sync_playwright() as p:
     ok(sel_visible, 'kanvas bergulir ke section baru')
 
     print('[Urutan blok: seret]')
-    names = lambda: page.evaluate("[...document.querySelectorAll('aside [draggable=true] span.flex-1')].map(e => e.textContent)")
+    names = lambda: page.evaluate("[...document.querySelectorAll('aside [draggable=true] span.flex-1')].map(e => e.firstChild.textContent)")  # tanpa penanda judul
     before = names()
     items = page.locator('aside [draggable=true]')
     src = items.nth(len(before) - 2)  # blok sebelum footer (Ajakan)
