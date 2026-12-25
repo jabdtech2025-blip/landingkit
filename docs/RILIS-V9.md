@@ -366,10 +366,64 @@ menampilkan pesan untuk menjalankan migrasi.
 
 ---
 
+## Tahap 10 · Editor lengkap (Desember 2026)
+
+### Blok baru (10)
+- **Slider** — banner/foto bergeser otomatis, panah, titik, 1–3 slide per tampilan, rasio HP & desktop terpisah.
+- **Kuis** — satu soal per layar, umpan balik benar/salah + penjelasan, skor akhir, tombol lanjut ke WhatsApp membawa skor.
+- **Jadwal Mingguan** — kelompok per hari, "Hari ini" & label "Berlangsung" otomatis (dari jam "08.00–10.00").
+- **Tabel** — tulis `a | b | c` per baris atau tempel langsung dari Excel/Google Sheets.
+- **Unduhan** — daftar berkas (PDF kini bisa diunggah ke Pustaka, maks. 10 MB).
+- **Daftar Cabang** — banyak lokasi, filter kota, petunjuk arah & WhatsApp per cabang.
+- **Kalkulator Cicilan/Tabungan** — harga/pilihan paket, DP, tenor, margin flat → angsuran per bulan, lanjut WhatsApp.
+- **Tombol Bagikan** — WhatsApp, Facebook, X, Telegram, salin link, dan menu bagikan bawaan HP.
+
+### Peningkatan blok
+- **Katalog Produk**: varian per produk (`Ukuran M | Rp85.000`), pilihan jumlah + total otomatis, filter kategori, pencarian.
+- **Koleksi**: chip filter berdasarkan salah satu kolom koleksi.
+- **Angka**: angka berjalan naik saat terlihat (angka asli tetap terbaca Google).
+- **Formulir**: bertahap (kolom "Langkah baru"), unggah berkas (privat, dibuka dari Leads), kolom bersyarat
+  ("Label = jawaban"), tanggal tutup otomatis.
+- **Keranjang**: kode kupon (% atau Rp, minimal belanja), potongan tercatat di pesanan & pesan WhatsApp.
+
+### Halaman & situs
+- **Kata sandi halaman** (tab Atur) — isi halaman baru dikirim server setelah sandi benar; otomatis tidak diindeks.
+- **Banner persetujuan cookie** (tab Integrasi) — piksel & Analytics baru dimuat setelah pengunjung setuju.
+- **WhatsApp bergilir** (tab Atur) — chat dibagi ke beberapa admin; satu pengunjung tetap ke admin yang sama.
+- **Pengalihan & halaman 404 situs** (tab Atur, halaman utama).
+- **Mode terang/gelap untuk pengunjung** (tab Tema).
+- **Data terstruktur** (LocalBusiness/Organization + FAQPage) di HTML untuk mesin pencari.
+
+### Editor
+- Daftar blok menampilkan judul tiap bagian; Ctrl+S simpan, Ctrl+C/Ctrl+V salin–tempel blok antarhalaman, "?" daftar pintasan.
+- Menu ⋯ → **Bagikan: link UTM & kode QR** (QR bisa diunduh untuk brosur/spanduk).
+- Tema: **Ambil warna dari logo**, 15 font baru (termasuk Amiri, Noto Naskh Arabic, Cairo, Tajawal).
+- Pemeriksaan sebelum terbit: kontras teks redup & warna utama, teks di atas foto tanpa lapisan gelap, tombol
+  "klik di sini", jawaban kuis tidak cocok dengan pilihan.
+
+### Template
+- Baru: **Kursus Online & Lembaga Bahasa** (program per bahasa + varian kelas, jadwal, tes level bahasa Arab, daftar 2 langkah).
+- **Travel Umrah & Haji** memakai slider promo, harga per tipe kamar dengan total per jumlah jamaah, dan pendaftaran
+  bertahap dengan unggah paspor/KTP.
+
+### Pemasangan
+1. Jalankan `supabase/migrations/v9_09_lamanin.sql` (bila belum) lalu `supabase/migrations/v9_10_editor_lengkap.sql`.
+   v9_10 membuat bucket privat `lead-files`, mengizinkan PDF di bucket `media`, dan menambah kata sandi halaman.
+2. Redeploy Vercel. Tanpa v9_10, fitur lain tetap jalan; unggah berkas, PDF, dan kata sandi menampilkan pesan
+   "butuh pembaruan database".
+
+### Diuji
+- `npm run test:sql`: +7 uji (pasang/lepas sandi hanya pemilik, halaman terkunci tanpa isi & noindex, sandi salah/benar,
+  hash tidak pernah dikirim, unggah berkas hanya ke folder halaman terbit).
+- `npm run test:templates`: 35 template lolos (slider wajib berfoto).
+
+---
+
 ## Ringkasan pemasangan v9 (urut)
 
 1. Jalankan SQL di Supabase → SQL Editor, berurutan: `v9_01_fondasi.sql`, `v9_02_editor.sql`, `v9_03_tim.sql`,
-   `v9_04_media.sql`, `v9_05_situs.sql`, `v9_06_bisnis.sql`, `v9_07_pertumbuhan.sql`. Semua aman dijalankan ulang.
+   `v9_04_media.sql`, `v9_05_situs.sql`, `v9_06_bisnis.sql`, `v9_07_pertumbuhan.sql`, `v9_08_perbaikan.sql`,
+   `v9_09_lamanin.sql`, `v9_10_editor_lengkap.sql`. Semua aman dijalankan ulang.
 2. Redeploy Vercel (fungsi `api/sitemap`, `api/robots`, `api/og` ikut).
 3. Opsional, kapan saja (fitur tetap mati/aman sampai diisi):
    - Turnstile: `VITE_TURNSTILE_SITE_KEY` (Vercel) + secret `TURNSTILE_SECRET` + `supabase functions deploy lead-submit`.

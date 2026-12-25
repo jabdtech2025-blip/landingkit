@@ -16,7 +16,7 @@ Logo sementara: tanda "Blok L" (huruf L + satu blok konten) dengan teks **Laman*
 **Pembuat tema**
 - 8 preset (Hitam Minimal, Malam Neon, Indigo Modern, Elegan Serif, Hijau Segar, Hangat Ceria, Korporat Biru, Pastel Lembut), tombol acak, salin/tempel tema antar halaman
 - Warna: utama, aksen, dan palet kustom (latar, permukaan, teks, teks redup, garis) dengan indikator kontras WCAG; warna teks tombol otomatis terbaca
-- Tipografi: 18 font Google (judul & isi terpisah), ukuran judul, ketebalan, jarak huruf, tinggi baris, judul kapital
+- Tipografi: 33 font Google (termasuk huruf Arab) (judul & isi terpisah), ukuran judul, ketebalan, jarak huruf, tinggi baris, judul kapital
 - Tombol: bentuk (kotak/membulat/kapsul), gaya (penuh/garis/lembut/gradien), ukuran, bayangan, kapital — dengan pratinjau langsung
 - Kartu (datar/garis/bayang/kaca), 5 tingkat sudut, lebar konten, jarak antar bagian, pola latar (titik/kisi/cahaya), animasi default
 
@@ -26,7 +26,7 @@ Logo sementara: tanda "Blok L" (huruf L + satu blok konten) dengan teks **Laman*
 
 **CMS & editor**
 - Edit langsung di kanvas: klik judul/paragraf di pratinjau lalu ketik (Enter = selesai)
-- 17 blok: Navigasi, Hero, Fitur, Tentang, Angka, Katalog Produk, **Daftar Koleksi**, Galeri, Video, Hitung Mundur, Harga, Testimoni, FAQ, CTA, Formulir, Kontak & Peta, Footer
+- 40+ blok, termasuk Slider, Kuis, Jadwal Mingguan, Tabel, Unduhan, Daftar Cabang, Kalkulator Cicilan, Tombol Bagikan, Katalog Produk (varian, jumlah, filter), Formulir bertahap dengan unggah berkas — lihat [docs/RILIS-V9.md](docs/RILIS-V9.md) Tahap 10
 - Gaya per bagian: latar (normal/lembut/warna/gelap/gambar + overlay), jarak, perataan, animasi muncul, tampil di desktop/HP saja, anchor ID
 - **Draf vs live**: autosave ke draf, "Terbitkan perubahan" memindahkan draf ke publik; buang perubahan draf
 - **Jadwal terbit** (Pro): draf otomatis tayang pada waktu yang ditentukan
