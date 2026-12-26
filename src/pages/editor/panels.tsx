@@ -69,6 +69,7 @@ export function StyleEditor({ style, onChange, primary, clipboard, onCopy, onPas
             <label className="label">Video latar (opsional)</label>
             <input className="input" placeholder="https://…/video.mp4" value={style.bgVideo ?? ''} onChange={(e) => set({ bgVideo: e.target.value.trim() || undefined })} />
             <p className="mt-1 text-xs text-neutral-500">Tautan langsung berkas .mp4/.webm (bukan YouTube), idealnya di bawah 5 MB. Diputar tanpa suara dan berulang; gambar latar tampil selama video dimuat dan di HP yang menghemat data.</p>
+            {style.bgVideo && <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={style.bgVideoMobile === 'no'} onChange={(e) => set({ bgVideoMobile: e.target.checked ? 'no' : undefined })} />Di HP tampilkan gambar saja (hemat kuota pengunjung)</label>}
           </div>
           <div>
             <label className="label">Gelapkan gambar: {style.overlay ?? '55'}%</label>

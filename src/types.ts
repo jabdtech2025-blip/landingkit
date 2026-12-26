@@ -46,6 +46,8 @@ export interface BlockStyle {
   bgImage?: string
   /** video latar (mp4/webm, https) — diputar tanpa suara di atas gambar latar */
   bgVideo?: string
+  /** 'no' = di layar HP hanya gambar latar (hemat kuota) */
+  bgVideoMobile?: 'yes' | 'no'
   overlay?: string // 0–90 (%)
   bgColor?: string
   gradFrom?: string

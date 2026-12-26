@@ -2790,14 +2790,23 @@ function bgVideoOf(st?: BlockStyle) {
   const v = st?.bg === 'image' ? (st.bgVideo ?? '').trim() : ''
   return /^https:\/\/\S+$/i.test(v) ? v : ''
 }
-function BgVideo({ src, poster, overlay }: { src: string; poster?: string; overlay?: string }) {
+function BgVideo({ src, poster, overlay, mobile = true }: { src: string; poster?: string; overlay?: string; mobile?: boolean }) {
   const o = Math.min(90, Math.max(0, Number(overlay ?? 55))) / 100
+  // "di HP gambar saja": video tidak dipasang sama sekali di layar sempit, jadi tidak ikut diunduh
+  const [wide, setWide] = useState(mobile)
+  useEffect(() => {
+    if (mobile || typeof window === 'undefined') return
+    const mq = window.matchMedia('(min-width: 768px)')
+    const on = () => setWide(mq.matches)
+    on(); mq.addEventListener?.('change', on)
+    return () => mq.removeEventListener?.('change', on)
+  }, [mobile])
   // hemat data: pengunjung dengan mode hemat data / koneksi lambat hanya melihat gambar latar
   const save = typeof navigator !== 'undefined' && ((navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection?.saveData
     || /2g/.test((navigator as Navigator & { connection?: { effectiveType?: string } }).connection?.effectiveType ?? ''))
   return (
     <>
-      {!save && <video className="absolute inset-0 -z-10 h-full w-full object-cover" src={src} poster={poster || undefined} autoPlay muted loop playsInline preload="metadata" aria-hidden />}
+      {!save && wide && <video className="absolute inset-0 -z-10 h-full w-full object-cover" src={src} poster={poster || undefined} autoPlay muted loop playsInline preload="metadata" aria-hidden />}
       <div className="absolute inset-0 -z-10" style={{ background: save ? 'transparent' : `rgba(2,6,23,${o})` }} aria-hidden />
     </>
   )
@@ -2863,7 +2872,7 @@ export default function Renderer({ content: rawContent, globals, collections, pr
     const inner = <BlockGuard b={b} editing={!!onEdit}><Reveal anim={b.style?.anim ?? content.theme.anim} disabled={!!onSelect}>{renderBlock(b, ctx, anchor)}</Reveal></BlockGuard>
     const isNav = b.type === 'navbar' && b.props.sticky !== 'no'
     const bgv = bgVideoOf(b.style)
-    const media = bgv ? <BgVideo src={bgv} poster={b.style?.bgImage} overlay={b.style?.overlay} /> : null
+    const media = bgv ? <BgVideo src={bgv} poster={b.style?.bgImage} overlay={b.style?.overlay} mobile={b.style?.bgVideoMobile !== 'no'} /> : null
     const node = <div style={style} className={`${cls} ${isNav ? 'sticky top-0 z-40' : ''} ${media ? 'relative isolate overflow-hidden' : ''}`} data-lk-sticky={isNav || undefined} data-block-id={b.id}>{media}{inner}</div>
     if (!onSelect) return <div key={b.id} className={isNav ? 'contents' : undefined}>{node}</div>
     const badges = [b.hidden && 'DISEMBUNYIKAN', b.globalId && 'GLOBAL', abA.has(b.id) && 'A/B · VERSI A', b.style?.abOf && 'A/B · VERSI B', b.style?.show === 'desktop' && 'DESKTOP SAJA', b.style?.show === 'mobile' && 'HP SAJA'].filter(Boolean)
