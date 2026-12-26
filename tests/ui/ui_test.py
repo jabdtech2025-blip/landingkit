@@ -437,7 +437,7 @@ with sync_playwright() as p:
     ok(page.locator('[aria-roledescription=carousel]').count() == 1, 'slider tampil')
     pr = page.locator('#harga')
     pr.get_by_role('button', name='Haji').click(); page.wait_for_timeout(200)
-    ok(pr.locator('h3').count() == 1, 'filter kategori produk')
+    ok(pr.locator('h3:visible').count() == 1, 'filter kategori produk')
     pr.get_by_role('button', name='Semua').click(); page.wait_for_timeout(200)
     pr.get_by_role('radio', name='Double (ber-2)').first.click(); pr.get_by_role('button', name='Tambah').first.click(); pr.get_by_role('button', name='Tambah').first.click()
     ok(pr.get_by_text('Rp101.700.000').count() > 0, 'varian tipe kamar × jumlah = total otomatis')
