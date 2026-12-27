@@ -88,7 +88,7 @@ Aman dijalankan ulang; data lama tidak terhapus. Ini menambah kolom `gateway`, `
 npx supabase secrets set \
   MIDTRANS_SERVER_KEY=SB-Mid-server-xxxxxxxxxxxx \
   MIDTRANS_IS_PRODUCTION=false \
-  APP_URL=https://app-anda.vercel.app
+  APP_URL=https://lamanin.web.id
 ```
 
 - `APP_URL` = alamat aplikasi Lamanin Anda **tanpa garis miring di akhir**. Pelanggan kembali ke `APP_URL/dashboard/paket` setelah bayar.
@@ -97,6 +97,13 @@ npx supabase secrets set \
 ---
 
 ## Tahap 6 — Deploy Edge Function
+
+**Tanpa CLI (lewat Supabase Dashboard):** Edge Functions → Deploy a new function → Via Editor. Tempel isi
+`supabase/dashboard/midtrans-create.ts` (nama `midtrans-create`) dan `supabase/dashboard/midtrans-webhook.ts`
+(nama `midtrans-webhook`). Untuk `midtrans-webhook`, matikan **Enforce JWT Verification** di Details.
+Langkah lengkap: `supabase/dashboard/README.md`.
+
+**Dengan CLI:**
 
 ```bash
 npx supabase functions deploy midtrans-create
@@ -117,7 +124,7 @@ https://ABCDEFGHIJ.supabase.co/functions/v1/midtrans-webhook
 
 1. Dashboard Midtrans (Sandbox) → **Settings → Configuration**.
 2. **Payment Notification URL**: isi URL webhook dari Tahap 6.
-3. **Finish Redirect URL** boleh diisi `https://app-anda.vercel.app/dashboard/paket?bayar=selesai` (Lamanin juga mengirimkannya per transaksi).
+3. **Finish Redirect URL** boleh diisi `https://lamanin.web.id/dashboard/paket?bayar=selesai` (Lamanin juga mengirimkannya per transaksi).
 4. Klik **Update**. Gunakan tombol *Test notification* bila tersedia — webhook akan menjawab `OK`.
 
 ---

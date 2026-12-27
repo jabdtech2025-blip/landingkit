@@ -43,7 +43,7 @@ Urutan SQL: `schema.sql` → `v8_maraton.sql` → `v9_01_…` → `v9_02_…` ds
    Sebelum dijalankan, aplikasi tetap normal; perlindungannya saja yang belum aktif di server.
 2. **Turnstile (opsional, gratis):**
    1. dash.cloudflare.com → Turnstile → Add widget → hostname: domain aplikasi Lamanin
-      (mis. `landingkit-seven.vercel.app`; tambahkan domain utama nanti) → mode *Managed*.
+      (mis. `lamanin.web.id`) → mode *Managed*.
    2. Salin **Site Key** → Vercel → Environment Variables: `VITE_TURNSTILE_SITE_KEY`.
       Bila aplikasi juga dibuka lewat domain lain, isi `VITE_APP_URL` dengan alamat utama aplikasi.
    3. Salin **Secret Key** → `npx supabase secrets set TURNSTILE_SECRET=<secret>`
@@ -176,7 +176,7 @@ rencana, bagian "Tahap 2 · Hasil riset editor". Keputusan utama: tetap editor b
       aktifkan `r2.dev` (hanya untuk uji coba, ada batas kecepatan).
    3. Bucket → *Settings* → *CORS policy*, tempel:
       ```json
-      [{ "AllowedOrigins": ["https://landingkit-seven.vercel.app", "http://localhost:5173"],
+      [{ "AllowedOrigins": ["https://lamanin.web.id", "http://localhost:5173"],
          "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
       ```
       (Ganti/tambah domain aplikasi Anda.)
@@ -433,6 +433,6 @@ menampilkan pesan untuk menjalankan migrasi.
 3. Opsional, kapan saja (fitur tetap mati/aman sampai diisi):
    - Turnstile: `VITE_TURNSTILE_SITE_KEY` (Vercel) + secret `TURNSTILE_SECRET` + `supabase functions deploy lead-submit`.
    - Sentry: `VITE_SENTRY_DSN` (Vercel).
-   - Cloudflare R2: secret `R2_*` + `supabase functions deploy media-r2` (langkah lengkap di Tahap 5).
+   - Cloudflare R2: secret `R2_*` + `supabase functions deploy media-r2`, atau tanpa CLI lewat Dashboard (`supabase/dashboard/README.md`). Langkah lengkap di Tahap 5.
    - Unsplash: secret `UNSPLASH_ACCESS_KEY` + `supabase functions deploy stock-search`.
 4. Superadmin → Pengaturan: isi *Identitas di invoice & kuitansi*. Superadmin → Paket: cek harga paket Agensi.
