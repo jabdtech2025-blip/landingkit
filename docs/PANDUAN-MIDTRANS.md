@@ -54,8 +54,13 @@ Transfer manual (kode unik + konfirmasi WhatsApp) tetap tersedia sebagai pilihan
 ## Tahap 2 — Ambil kunci akses (Sandbox)
 
 1. Masuk dashboard Midtrans, pastikan di lingkungan **Sandbox** (sidebar oranye).
-2. Buka **Settings → Access Keys**.
-3. Salin **Server Key** (diawali `SB-Mid-server-…`).
+2. Buka **Settings → Access Keys → tab Payment**.
+3. Klik **Generate server key** (tampilan Access Keys sejak 28 Okt 2026):
+   - **Key name:** `lamanin-supabase` · **Notes:** `Edge Function Supabase untuk pembayaran paket Lamanin`
+   - **Permissions:** Snap Checkout = **Write**, Core API = **Read** (untuk cek status transaksi); lainnya None
+   - **Expiry date:** No expiry → **Generate** → salin kuncinya saat itu juga (hanya ditampilkan sekali).
+4. Salin juga **Signature Secret Key** di halaman yang sama. Sejak 28 Okt 2026 tanda tangan notifikasi
+   dihitung dengan kunci ini, bukan Server Key.
 
 > ⚠️ **Server Key itu rahasia.** Jangan taruh di kode frontend, file `.env` Vercel, atau GitHub. Simpan hanya sebagai *secret* Supabase (Tahap 5). Client Key tidak diperlukan karena kita memakai halaman bayar redirect.
 
@@ -87,10 +92,13 @@ Aman dijalankan ulang; data lama tidak terhapus. Ini menambah kolom `gateway`, `
 ```bash
 npx supabase secrets set \
   MIDTRANS_SERVER_KEY=SB-Mid-server-xxxxxxxxxxxx \
+  MIDTRANS_SIGNATURE_KEY=xxxxxxxxxxxxxxxx \
   MIDTRANS_IS_PRODUCTION=false \
   APP_URL=https://lamanin.web.id
 ```
 
+- `MIDTRANS_SIGNATURE_KEY` = Signature Secret Key (Tahap 2). Tanpa ini, notifikasi pembayaran ditolak (403) bila Server Key Anda berbeda dari Signature Secret Key.
+- Tanpa CLI: isi di Supabase Dashboard → Edge Functions → Secrets.
 - `APP_URL` = alamat aplikasi Lamanin Anda **tanpa garis miring di akhir**. Pelanggan kembali ke `APP_URL/dashboard/paket` setelah bayar.
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, dan `SUPABASE_SERVICE_ROLE_KEY` sudah tersedia otomatis di Edge Function — tidak perlu diisi.
 
@@ -157,10 +165,10 @@ Lalu **Redeploy**. Di halaman **Paket & tagihan** akan muncul pilihan **Bayar ot
 ## Tahap 10 — Go-live (Production)
 
 1. Lengkapi verifikasi akun di dashboard Midtrans sampai **Production** aktif, lalu aktifkan metode pembayaran yang diinginkan.
-2. Ambil **Server Key Production** (diawali `Mid-server-…`).
-3. Ganti secret:
+2. Di lingkungan **Production**: Settings → Access Keys → **Generate server key** (izin sama dengan Tahap 2), lalu salin juga **Signature Secret Key** Production.
+3. Ganti secret (Dashboard → Edge Functions → Secrets, atau CLI):
    ```bash
-   npx supabase secrets set MIDTRANS_SERVER_KEY=Mid-server-xxxx MIDTRANS_IS_PRODUCTION=true
+   npx supabase secrets set MIDTRANS_SERVER_KEY=Mid-server-xxxx MIDTRANS_SIGNATURE_KEY=xxxx MIDTRANS_IS_PRODUCTION=true
    ```
    (Secret baru langsung dipakai; deploy ulang hanya bila diminta CLI.)
 4. Di dashboard Midtrans **Production** → Settings → Configuration → isi **Payment Notification URL** yang sama.

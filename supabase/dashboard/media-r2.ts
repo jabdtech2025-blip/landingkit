@@ -18,6 +18,12 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 const __shared_midtrans = (() => {
   // Konfigurasi bersama untuk Edge Function Midtrans (Deno)
   const MIDTRANS_SERVER_KEY = Deno.env.get('MIDTRANS_SERVER_KEY') ?? ''
+  /**
+   * Signature Secret Key (Midtrans Dashboard → Settings → Access Keys).
+   * Sejak 28 Okt 2026 tanda tangan notifikasi dihitung dengan kunci ini, bukan lagi dengan Server Key.
+   * Akun lama: nilainya awalnya sama dengan Server Key lama, jadi boleh dikosongkan.
+   */
+  const MIDTRANS_SIGNATURE_KEY = Deno.env.get('MIDTRANS_SIGNATURE_KEY') ?? ''
   const IS_PRODUCTION = Deno.env.get('MIDTRANS_IS_PRODUCTION') === 'true'
   const APP_URL = (Deno.env.get('APP_URL') ?? '').replace(/\/$/, '')
 
@@ -47,6 +53,18 @@ const __shared_midtrans = (() => {
     return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('')
   }
 
+  /**
+   * Cek signature_key notifikasi: SHA512(order_id + status_code + gross_amount + kunci).
+   * Dicoba dengan Signature Secret Key, lalu Server Key (akun lama / masa peralihan rotasi kunci).
+   */
+  async function validSignature(n: { order_id: string; status_code: string; gross_amount: string; signature_key: string }) {
+    for (const key of [MIDTRANS_SIGNATURE_KEY, MIDTRANS_SERVER_KEY]) {
+      if (!key) continue
+      if (safeEqual(await sha512Hex(n.order_id + n.status_code + n.gross_amount + key), n.signature_key)) return true
+    }
+    return false
+  }
+
   /** Bandingkan string tanpa bocor waktu (timing-safe) */
   function safeEqual(a: string, b: string) {
     if (a.length !== b.length) return false
@@ -54,7 +72,7 @@ const __shared_midtrans = (() => {
     for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
     return diff === 0
   }
-  return { MIDTRANS_SERVER_KEY, IS_PRODUCTION, APP_URL, SNAP_URL, API_BASE, midtransHeaders, corsHeaders, json, sha512Hex, safeEqual }
+  return { MIDTRANS_SERVER_KEY, MIDTRANS_SIGNATURE_KEY, IS_PRODUCTION, APP_URL, SNAP_URL, API_BASE, midtransHeaders, corsHeaders, json, sha512Hex, validSignature, safeEqual }
 })()
 
 // ── Kode bersama: supabase/functions/_shared/r2.ts ──

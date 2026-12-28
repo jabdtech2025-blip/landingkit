@@ -2,7 +2,7 @@
 // Deploy TANPA verifikasi JWT (Midtrans tidak mengirim token Supabase):
 //   supabase functions deploy midtrans-webhook --no-verify-jwt
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { API_BASE, MIDTRANS_SERVER_KEY, midtransHeaders, safeEqual, sha512Hex } from '../_shared/midtrans.ts'
+import { API_BASE, MIDTRANS_SERVER_KEY, midtransHeaders, validSignature } from '../_shared/midtrans.ts'
 
 const adminDb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const text = (body: string, status = 200) => new Response(body, { status, headers: { 'Content-Type': 'text/plain' } })
@@ -16,16 +16,20 @@ Deno.serve(async (req) => {
   const { order_id, status_code, gross_amount, signature_key } = n
   if (!order_id || !status_code || !gross_amount || !signature_key) return text('Data tidak lengkap', 400)
 
-  // 1) Verifikasi tanda tangan: SHA512(order_id + status_code + gross_amount + ServerKey)
-  const expected = await sha512Hex(order_id + status_code + gross_amount + MIDTRANS_SERVER_KEY)
-  if (!safeEqual(expected, signature_key)) return text('Tanda tangan tidak valid', 403)
+  // 1) Verifikasi tanda tangan: SHA512(order_id + status_code + gross_amount + Signature Secret Key)
+  if (!(await validSignature({ order_id, status_code, gross_amount, signature_key }))) {
+    console.error('Tanda tangan tidak valid', order_id, '— cek secret MIDTRANS_SIGNATURE_KEY (Midtrans → Settings → Access Keys)')
+    return text('Tanda tangan tidak valid', 403)
+  }
 
   // 2) Konfirmasi status terbaru langsung ke API Midtrans (sumber kebenaran)
-  const res = await fetch(`${API_BASE}/v2/${encodeURIComponent(order_id)}/status`, { headers: midtransHeaders() })
+  let res: Response
+  try { res = await fetch(`${API_BASE}/v2/${encodeURIComponent(order_id)}/status`, { headers: midtransHeaders() }) }
+  catch (e) { console.error('Status API tidak terjangkau', e); return text('Gagal cek status', 500) }
   const st = await res.json().catch(() => null)
   if (!res.ok || !st?.transaction_status) {
     // Notifikasi tes dari dashboard memakai order_id fiktif → anggap diterima agar tidak diulang
-    if (st?.status_code === '404') return text('OK (tidak ditemukan di Midtrans)')
+    if (st?.status_code === '404' || res.status === 404) return text('OK (tidak ditemukan di Midtrans)')
     console.error('Status API error', res.status, st)
     return text('Gagal cek status', 500) // Midtrans akan mengirim ulang
   }
