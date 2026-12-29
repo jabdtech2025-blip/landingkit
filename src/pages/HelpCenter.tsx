@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, BookOpen, MessageCircle, Search } from 'lucide-react'
+import { ArrowLeft, BookOpen, ExternalLink, MessageCircle, PlayCircle, Search } from 'lucide-react'
+import { useGuide } from '../components/GuideVideo'
+import { GUIDES, GUIDE_PLAYLIST_URL } from '../lib/guides'
 import { HELP, HELP_CATS } from '../help'
 import { Markdown } from '../lib/markdown'
 import { ADMIN_WA, APP_NAME } from '../config'
@@ -12,7 +14,12 @@ export default function HelpCenter() {
   const nav = useNavigate()
   const [q, setQ] = useState('')
   const open = HELP.find((a) => a.slug === article)
-  useEffect(() => { document.title = `${open ? open.title + ' — ' : ''}Pusat bantuan ${APP_NAME}`; window.scrollTo(0, 0) }, [open])
+  const watch = useGuide()
+  useEffect(() => {
+    document.title = `${open ? open.title + ' — ' : ''}Pusat bantuan ${APP_NAME}`
+    if (!open && location.hash === '#video') setTimeout(() => document.getElementById('video')?.scrollIntoView({ behavior: 'smooth' }), 50)
+    else window.scrollTo(0, 0)
+  }, [open])
   const hits = useMemo(() => {
     const t = q.trim().toLowerCase()
     if (!t) return HELP
@@ -56,6 +63,29 @@ export default function HelpCenter() {
               <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari, mis. domain, keranjang, pixel, blog…" aria-label="Cari bantuan"
                 className="w-full rounded-xl border border-neutral-300 bg-white py-3 pl-10 pr-4 text-[15px] outline-none focus:border-neutral-800" />
             </div>
+            {!q.trim() && (
+              <section id="video" className="mt-8 scroll-mt-6">
+                <div className="mb-3 flex items-end justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold">Video panduan</h2>
+                    <p className="text-sm text-neutral-500">10 video singkat, masing-masing sekitar 1,5 menit.</p>
+                  </div>
+                  <a href={GUIDE_PLAYLIST_URL} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-neutral-600 hover:text-neutral-900">Buka di YouTube<ExternalLink className="h-3.5 w-3.5" /></a>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {GUIDES.map((g) => (
+                    <button key={g.n} onClick={() => watch(g.n)} className="flex items-start gap-3 rounded-xl bg-white p-3 text-left ring-1 ring-neutral-200 transition hover:ring-neutral-400">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-neutral-900 text-white"><PlayCircle className="h-5 w-5" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold">{g.n}. {g.title}</span>
+                        <span className="block text-xs text-neutral-500">{g.text}</span>
+                      </span>
+                      <span className="shrink-0 text-xs text-neutral-400">{g.dur}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
             {q.trim() ? (
               <div className="mt-6 space-y-2">
                 {hits.length === 0 && <p className="text-neutral-500">Tidak ada artikel yang cocok. Coba kata lain atau hubungi kami.</p>}

@@ -1,3 +1,4 @@
+import { APP_NAME, ROOT_DOMAIN } from '../../config'
 import { RESERVED_SUB, SUB_PATH_RE } from '../../lib/site'
 import { ID_RULES } from '../../lib/tracking'
 import { useCallback, useEffect, useState } from 'react'
@@ -250,6 +251,14 @@ export function SettingsTab({ page, setPage, title, setTitle, content, setConten
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!content.seo.noindex} onChange={(e) => setSeo('noindex', e.target.checked)} />
         <span>Sembunyikan dari Google<span className="block text-xs text-neutral-500">Untuk halaman undangan pribadi atau promo tertutup.</span></span></label>
       <PagePassword page={page} setPage={setPage} />
+      {!page.parent_id && (
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!content.seo.gallery} onChange={(e) => setSeo('gallery', e.target.checked)} />
+          <span>Tampilkan di galeri {APP_NAME}<span className="block text-xs text-neutral-500">
+            {content.seo.noindex || page.access_hash
+              ? 'Tidak bisa tampil selama halaman disembunyikan dari Google atau dikunci kata sandi.'
+              : `Halaman Anda bisa dipilih tim ${APP_NAME} untuk ditampilkan sebagai contoh di ${ROOT_DOMAIN}/galeri. Berlaku setelah diterbitkan; matikan kapan saja.`}
+          </span></span></label>
+      )}
       {!page.parent_id && (
         <details className="rounded-lg border border-neutral-200 p-3">
           <summary className="cursor-pointer text-sm font-semibold">Pengalihan & halaman 404 situs</summary>

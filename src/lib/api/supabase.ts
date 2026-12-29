@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Api, AiTask } from './types'
-import type { AbuseReport, AdminOverview, CommunityTemplate, PageContent, ReferralInfo, PageComment, PublicCollection, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
+import type { AbuseReport, AdminGalleryItem, AdminOverview, CommunityTemplate, GalleryCard, PageContent, ReferralInfo, PageComment, PublicCollection, PlatformSettings, TeamMember, UserSection, UserTemplate, Workspace } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageEvent, PageVersion, Profile, PublicEntry, PublicPage, Wish } from '../../types'
 import { compressImage, imageExt } from './util'
 import { subpageSlug } from '../site'
@@ -382,6 +382,19 @@ export function supabaseApi(sb: SupabaseClient): Api {
     },
     async useCommunityTemplate(id) { return must<PageContent>(await sb.rpc('use_community_template', { p_id: id })) },
     async adminHideTemplate(id, hidden) { must(await sb.rpc('admin_hide_template', { p_id: id, p_hidden: hidden })) },
+    async galleryPublic(limit) {
+      const r = await sb.rpc('gallery_public', { p_limit: limit ?? 60 })
+      if (r.error) return [] // migrasi v9_11 belum dijalankan → galeri disembunyikan
+      return (r.data as GalleryCard[]) ?? []
+    },
+    async adminGalleryList() {
+      const r = await sb.rpc('admin_gallery_list')
+      if (r.error && /admin_gallery_list/.test(r.error.message)) throw new Error('Galeri belum aktif: jalankan migrasi supabase/migrations/v9_11_galeri.sql di SQL Editor.')
+      return must<AdminGalleryItem[]>(r) ?? []
+    },
+    async adminGallerySet(pageId, v) {
+      must(await sb.rpc('admin_gallery_set', { p_page: pageId, p_status: v.status, p_featured: v.featured, p_sort: v.sort, p_category: v.category }))
+    },
     async myReferral() {
       const r = await sb.rpc('my_referral')
       if (r.error && /my_referral/.test(r.error.message)) return null

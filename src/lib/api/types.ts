@@ -1,5 +1,5 @@
 import type { StockResult } from '../stock'
-import type { AdminOverview, CommunityTemplate, ReferralInfo, PublicCollection,
+import type { AdminGalleryItem, AdminOverview, CommunityTemplate, GalleryCard, GalleryStatus, ReferralInfo, PublicCollection,
   Collection, CollectionField, Entry, GlobalSection, MediaItem, PublicEntry, Block,
   AuditLog, Invoice, Plan, Voucher, VoucherQuote, Lead, LeadStatus, Page, PageContent, PageEvent, PageVersion, PlanId, PlatformSettings, Profile, PublicPage, Wish,
   AbuseReport, PageComment, TeamMember, UserSection, UserTemplate, Workspace,
@@ -74,6 +74,10 @@ export interface Api {
   listCommunityTemplates(category?: string, q?: string): Promise<CommunityTemplate[]>
   useCommunityTemplate(id: string): Promise<PageContent>
   adminHideTemplate(id: string, hidden: boolean): Promise<void>
+  /** Galeri "Dibuat dengan Lamanin" (v9.11): publik + kurasi superadmin */
+  galleryPublic(limit?: number): Promise<GalleryCard[]>
+  adminGalleryList(): Promise<AdminGalleryItem[]>
+  adminGallerySet(pageId: string, v: { status: GalleryStatus; featured: boolean; sort: number; category: string }): Promise<void>
   /** Referral (v9) */
   myReferral(): Promise<ReferralInfo | null>
   claimReferral(code: string): Promise<boolean>

@@ -9,7 +9,7 @@ import {
 import ErrorBoundary from '../components/ErrorBoundary'
 import { normalizeContent } from '../lib/content'
 import type { Block, BlockStyle, CollectionData, Entry, Item, PageContent, Widgets, Wish } from '../types'
-import { APP_NAME } from '../config'
+import { APP_NAME, ROOT_DOMAIN } from '../config'
 import { fieldKey, formFieldsOf, parseLinks } from './schema'
 import { Markdown, stripMarkdown } from '../lib/markdown'
 import { ensureFonts, fontStack, luminance, readableOn, resolvePalette } from '../lib/theme'
@@ -2937,7 +2937,7 @@ export default function Renderer({ content: rawContent, globals, collections, pr
       )}
       {cartOn && cartOpen && <CartPanel ctx={ctx} items={cart} onClose={() => setCartOpen(false)} setQty={cartApi!.setQty} onDone={() => { setCart([]); setCartOpen(false) }} />}
       {showBadge && (
-        <a href="/" target="_blank" rel="noreferrer" className={`fixed right-4 z-50 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-lg ${dock ? 'bottom-24' : 'bottom-4'}`}>
+        <a href={`https://${ROOT_DOMAIN}/galeri?utm_source=badge`} target="_blank" rel="noopener" className={`fixed right-4 z-50 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-lg ${dock ? 'bottom-24' : 'bottom-4'}`}>
           ⚡ Dibuat dengan {APP_NAME}
         </a>
       )}

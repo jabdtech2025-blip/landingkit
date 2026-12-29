@@ -149,6 +149,8 @@ export interface Seo {
   favicon?: string
   /** jangan tampil di mesin pencari */
   noindex?: boolean
+  /** pemilik mengizinkan halaman tampil di galeri "Dibuat dengan Lamanin" (tetap dikurasi admin) */
+  gallery?: boolean
 }
 
 /** Widget konversi tingkat halaman */
@@ -443,6 +445,16 @@ export interface UserTemplate {
 }
 
 /** Template di galeri komunitas (salinan publik yang sudah dibersihkan) */
+/** Kartu galeri "Dibuat dengan Lamanin" (v9.11) */
+export interface GalleryCard {
+  id: string; slug: string; custom_domain: string | null; domain_verified?: boolean
+  title: string; description: string; image: string; category: string; featured: boolean
+}
+export type GalleryStatus = 'pending' | 'shown' | 'hidden'
+export interface AdminGalleryItem extends GalleryCard {
+  status: GalleryStatus; sort: number; eligible: boolean; owner_email: string | null; published_at: string | null
+}
+
 export interface CommunityTemplate {
   id: string; name: string; description: string; category: string; author_name: string; uses: number; content: PageContent; mine: boolean
 }

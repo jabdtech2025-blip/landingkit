@@ -2,7 +2,7 @@ import { RESERVED_SUB, SUB_PATH_RE, subpageSlug } from '../site'
 import { UNSPLASH_KEY, searchUnsplashLegacy, toEnglishQuery } from '../stock'
 import { applyBrandToTheme } from '../brand'
 import type { Api } from './types'
-import type { AbuseReport, PageComment, SiteInfo, TeamMember, UserSection, UserTemplate } from '../../types'
+import type { AbuseReport, AdminGalleryItem, GalleryCard, GalleryStatus, PageComment, SiteInfo, TeamMember, UserSection, UserTemplate } from '../../types'
 import type { AuditLog, Plan, Voucher, VoucherQuote, Block, Collection, Entry, GlobalSection, Invoice, Lead, MediaItem, Page, PageContent, PageEvent, PageVersion, PlanId, Profile, PublicPage, Wish } from '../../types'
 import { makeBlock } from '../../blocks/schema'
 import { DEFAULT_PLANS, normalPriceFor, priceFor } from '../../config'
@@ -31,6 +31,29 @@ interface DemoDB {
   comments?: (PageComment & { page_id: string })[]
   reports?: AbuseReport[]
   team?: TeamMember[]
+  gallery?: { page_id: string; status: GalleryStatus; featured: boolean; sort: number; category: string }[]
+}
+
+/** Sama dengan gallery_eligible() di database */
+function galleryEligible(db: DemoDB, p: Page) {
+  const seo = p.published_content?.seo
+  return p.published && !p.parent_id && !!seo?.gallery && !seo?.noindex && !p.access_hash && !db.users.find((u) => u.id === p.owner_id)?.suspended
+}
+function galleryImage(c: PageContent | null | undefined) {
+  if (c?.seo?.ogImage) return c.seo.ogImage
+  for (const b of c?.blocks ?? []) {
+    if (b.hidden) continue
+    const items = Array.isArray(b.props?.items) ? b.props.items as { image?: string }[] : []
+    const v = [typeof b.props?.image === 'string' ? b.props.image : '', b.style?.bg === 'image' ? b.style?.bgImage ?? '' : '', items.find((i) => /^https?:\/\//.test(i.image ?? ''))?.image ?? '']
+      .find((x) => /^https?:\/\//.test(x))
+    if (v) return v
+  }
+  return ''
+}
+function galleryCard(p: Page, e?: { category: string; featured: boolean }): GalleryCard {
+  const c = p.published_content
+  return { id: p.id, slug: p.slug, custom_domain: p.custom_domain ?? null, domain_verified: p.domain_verified, title: c?.seo?.title || p.title,
+    description: (c?.seo?.description ?? '').slice(0, 160), image: galleryImage(c), category: e?.category ?? '', featured: e?.featured ?? false }
 }
 
 const KEY = 'landingkit-demo-v5'
@@ -346,6 +369,29 @@ export function demoApi(): Api {
       save(db)
       const c = structuredClone(t.content); delete c.tracking; delete c.headCode; delete c.abtest; delete c.cart; c.seo = { ...c.seo, whatsapp: '' }
       return c
+    },
+    async galleryPublic(limit) {
+      const db = load()
+      return (db.gallery ?? []).filter((e) => e.status === 'shown')
+        .map((e) => ({ e, p: db.pages.find((x) => x.id === e.page_id) }))
+        .filter((x): x is { e: NonNullable<DemoDB['gallery']>[number]; p: Page } => !!x.p && galleryEligible(db, x.p))
+        .sort((a, b) => Number(b.e.featured) - Number(a.e.featured) || a.e.sort - b.e.sort || (b.p.published_at ?? '').localeCompare(a.p.published_at ?? ''))
+        .slice(0, limit ?? 60).map(({ p, e }) => galleryCard(p, e))
+    },
+    async adminGalleryList() {
+      const db = load(); requireAdmin(db)
+      const rows = db.pages.filter((p) => !p.parent_id && p.published && (p.published_content?.seo?.gallery || (db.gallery ?? []).some((e) => e.page_id === p.id)))
+      return rows.map((p): AdminGalleryItem => {
+        const e = (db.gallery ?? []).find((x) => x.page_id === p.id)
+        return { ...galleryCard(p, e), status: e?.status ?? 'pending', sort: e?.sort ?? 0, eligible: galleryEligible(db, p),
+          owner_email: db.users.find((u) => u.id === p.owner_id)?.email ?? null, published_at: p.published_at ?? null }
+      }).sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || Number(b.featured) - Number(a.featured) || a.sort - b.sort)
+    },
+    async adminGallerySet(pageId, v) {
+      const db = load(); requireAdmin(db)
+      db.gallery = (db.gallery ?? []).filter((e) => e.page_id !== pageId)
+      db.gallery.push({ page_id: pageId, status: v.status, featured: v.featured, sort: v.sort, category: v.category.slice(0, 40) })
+      save(db)
     },
     async adminHideTemplate(id, hidden) { const db = load(); requireAdmin(db); const t = (db.userTemplates ?? []).find((x) => x.id === id); if (t) t.shared = !hidden; save(db) },
     async myReferral() {

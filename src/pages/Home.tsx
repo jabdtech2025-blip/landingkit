@@ -9,6 +9,8 @@ import { ADMIN_WA, APP_NAME, ROOT_DOMAIN, STUDIO_NAME, normalPriceFor, priceFor,
 import { planBullets, usePlans } from '../lib/plans'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
+import { GALLERY_MIN_HOME, useGallery } from '../lib/gallery'
+import { GalleryGrid } from '../components/GalleryGrid'
 
 /** Tanda logo "Blok L": sidebar + footer membentuk L, plus satu blok modul */
 export function LogoMark({ size = 32, inverted = false, className = '' }: { size?: number; inverted?: boolean; className?: string }) {
@@ -220,6 +222,8 @@ export default function Home() {
   const [uc, setUc] = useState(USE_CASES[0].id)
   const start = profile ? '/dashboard' : '/daftar'
   const useCase = USE_CASES.find((u) => u.id === uc)!
+  const gallery = useGallery(6)
+  const showGallery = (gallery?.length ?? 0) >= GALLERY_MIN_HOME
 
   return (
     <div className="min-h-screen bg-neutral-950 text-white antialiased">
@@ -422,6 +426,23 @@ export default function Home() {
         </div>
       </section>
 
+      {/* GALERI: halaman asli pelanggan, dikurasi admin */}
+      {showGallery && gallery && (
+        <section id="galeri" className="scroll-mt-16 border-y border-white/10 bg-white/[0.02] px-5 py-20">
+          <div className="mx-auto max-w-6xl">
+            <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+              <div className="max-w-2xl">
+                <Eyebrow>Dibuat dengan {APP_NAME}</Eyebrow>
+                <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Halaman asli dari pengguna kami</h2>
+                <p className="mt-3 text-neutral-400">Kedai, jasa, lembaga, sampai undangan — semuanya dibuat sendiri tanpa coding. Klik untuk melihat langsung.</p>
+              </div>
+              <Link to="/galeri" className="lk-btn-dark">Lihat semua<ArrowRight className="h-4 w-4" /></Link>
+            </div>
+            <GalleryGrid items={gallery} />
+          </div>
+        </section>
+      )}
+
       {/* PERBANDINGAN */}
       <section className="px-5 pb-20">
         <div className="mx-auto max-w-5xl">
@@ -564,6 +585,8 @@ export default function Home() {
               {[['Fitur', '#produk'], ['Cara kerja', '#cara-kerja'], ['Harga', '#harga'], ['Contoh halaman', '']].map(([l, h]) => (
                 <li key={l}>{h ? <a href={h} onClick={(e) => go(e, h)} className="hover:text-white">{l}</a> : <Link to="/p/contoh-jasa" className="hover:text-white">{l}</Link>}</li>
               ))}
+              <li><Link to="/galeri" className="hover:text-white">Galeri pengguna</Link></li>
+              <li><Link to="/bantuan#video" className="hover:text-white">Video panduan</Link></li>
             </ul>
           </div>
           <div>

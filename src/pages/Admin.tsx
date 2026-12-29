@@ -11,11 +11,12 @@ import VouchersManager from './admin/VouchersManager'
 import StorageCard from './admin/StorageCard'
 import Overview from './admin/Overview'
 import CommunityModeration from './admin/CommunityModeration'
+import GalleryManager from './admin/GalleryManager'
 import BillingIdentityCard from './admin/BillingIdentityCard'
 import { publicUrl } from '../lib/urls'
 import type { AbuseReport, AuditLog, Invoice, Page, PlanId, Profile } from '../types'
 
-type Tab = 'overview' | 'community' | 'invoices' | 'plans' | 'vouchers' | 'users' | 'pages' | 'reports' | 'settings' | 'audit'
+type Tab = 'overview' | 'community' | 'gallery' | 'invoices' | 'plans' | 'vouchers' | 'users' | 'pages' | 'reports' | 'settings' | 'audit'
 const dt = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
 
 export default function Admin() {
@@ -62,7 +63,7 @@ export default function Admin() {
   const revenueMonth = invoices.filter((i) => i.status === 'paid' && i.paid_at?.startsWith(month)).reduce((a, i) => a + i.amount, 0)
   const ql = q.toLowerCase()
 
-  const TABS: [Tab, string][] = [['overview', 'Ringkasan'], ['invoices', `Tagihan (${pending.length})`], ['plans', `Paket (${allPlans.length})`], ['vouchers', 'Voucher'], ['users', `Pengguna (${users.length})`], ['pages', `Halaman (${pages.length})`], ['reports', `Laporan (${reports.filter((r) => r.status === 'open').length})`], ['community', 'Template komunitas'], ['settings', 'Pengaturan'], ['audit', 'Log aktivitas']]
+  const TABS: [Tab, string][] = [['overview', 'Ringkasan'], ['invoices', `Tagihan (${pending.length})`], ['plans', `Paket (${allPlans.length})`], ['vouchers', 'Voucher'], ['users', `Pengguna (${users.length})`], ['pages', `Halaman (${pages.length})`], ['reports', `Laporan (${reports.filter((r) => r.status === 'open').length})`], ['gallery', 'Galeri'], ['community', 'Template komunitas'], ['settings', 'Pengaturan'], ['audit', 'Log aktivitas']]
 
   return (
     <div>
@@ -177,6 +178,7 @@ export default function Admin() {
       )}
 
       {tab === 'overview' && <Overview onGo={setTab} />}
+      {tab === 'gallery' && <GalleryManager />}
       {tab === 'community' && <CommunityModeration />}
 
       {tab === 'settings' && (

@@ -370,5 +370,32 @@ await as(ownerOf, () => q(`select public.set_page_password($1, '')`, [lk.id]))
 ok(!(await as(null, () => q(`select public.get_public_page($1) r`, [lk.slug])))[0].r.locked, 'kata sandi bisa dilepas')
 ok((await q(`select public.lead_file_page_ok($1) r`, [`${lk.id}/x.pdf`]))[0].r === true && (await q(`select public.lead_file_page_ok('00000000-0000-0000-0000-000000000000/x.pdf') r`))[0].r === false, 'unggah berkas hanya ke folder halaman yang terbit')
 
+console.log('\n[Galeri Dibuat dengan Lamanin]')
+const gp = (await as(D, () => q(`insert into public.pages (owner_id, title, slug, content) values ($1,'Kedai Galeri','kedai-galeri','{"blocks":[]}') returning id`, [D])))[0]
+const pubC = (seo) => JSON.stringify({ seo: { title: 'Kedai Galeri', description: 'Kopi enak', ...seo }, blocks: [{ id: 'h', type: 'hero', props: { title: 'x' }, style: { bg: 'image', bgImage: 'https://img.test/hero.jpg' } }] })
+await as(D, () => q(`update public.pages set published = true, published_at = now(), content = $2::jsonb, published_content = $2::jsonb where id = $1`, [gp.id, pubC({ gallery: true })]))
+ok((await as(null, () => q(`select public.gallery_public() r`)))[0].r.length === 0, 'ikut serta saja belum tampil sebelum disetujui admin')
+ok(!!(await as(D, () => err(q(`select public.admin_gallery_set($1, 'shown')`, [gp.id])))), 'pemilik tidak bisa menyetujui halamannya sendiri')
+ok(!!(await as(D, () => err(q(`insert into public.gallery_entries (page_id, status) values ($1, 'shown')`, [gp.id])))), 'pemilik tidak bisa menulis langsung ke tabel galeri')
+const al = (await as(ADM, () => q(`select public.admin_gallery_list() r`)))[0].r
+ok(al.some((x) => x.id === gp.id && x.status === 'pending' && x.eligible === true && x.owner_email), 'admin melihat halaman yang ikut serta (status menunggu)')
+await as(ADM, () => q(`select public.admin_gallery_set($1, 'shown', true, 1, 'Kuliner')`, [gp.id]))
+let gl = (await as(null, () => q(`select public.gallery_public() r`)))[0].r
+ok(gl.length === 1 && gl[0].title === 'Kedai Galeri' && gl[0].category === 'Kuliner' && gl[0].featured === true, 'disetujui admin → tampil di galeri publik')
+ok(gl[0].image === 'https://img.test/hero.jpg', 'gambar kartu diambil dari latar hero bila tanpa gambar pratinjau')
+ok(!JSON.stringify(gl).includes('owner') && !JSON.stringify(gl).includes('@'), 'galeri publik tidak membocorkan email pemilik')
+await as(D, () => q(`update public.pages set published_content = $2::jsonb where id = $1`, [gp.id, pubC({ gallery: false })]))
+ok((await as(null, () => q(`select public.gallery_public() r`)))[0].r.length === 0, 'pemilik mencabut izin → langsung hilang dari galeri')
+await as(D, () => q(`update public.pages set published_content = $2::jsonb where id = $1`, [gp.id, pubC({ gallery: true, noindex: true })]))
+ok((await as(null, () => q(`select public.gallery_public() r`)))[0].r.length === 0, 'halaman "sembunyikan dari Google" tidak tampil')
+await as(D, () => q(`update public.pages set published_content = $2::jsonb where id = $1`, [gp.id, pubC({ gallery: true, ogImage: 'https://img.test/og.jpg' })]))
+gl = (await as(null, () => q(`select public.gallery_public() r`)))[0].r
+ok(gl.length === 1 && gl[0].image === 'https://img.test/og.jpg', 'gambar pratinjau link diutamakan')
+await as(D, () => q(`select public.set_page_password($1, 'rahasia')`, [gp.id]))
+ok((await as(null, () => q(`select public.gallery_public() r`)))[0].r.length === 0, 'halaman berkata sandi tidak tampil')
+await as(D, () => q(`select public.set_page_password($1, '')`, [gp.id]))
+await as(ADM, () => q(`select public.admin_gallery_set($1, 'hidden')`, [gp.id]))
+ok((await as(null, () => q(`select public.gallery_public() r`)))[0].r.length === 0, 'admin bisa menyembunyikan lagi')
+
 console.log(fails ? `\n✗ ${fails} uji gagal` : '\n✓ Semua uji lulus')
 process.exit(fails ? 1 : 0)

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Lock,
+import { Lock, PlayCircle,
   ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, FlaskConical, QrCode, CalendarClock, ChevronDown, ClipboardCopy, Keyboard, Loader2, Tablet, Copy, ExternalLink, Eye, EyeOff, Globe2, GripVertical, History, Layers, Link2,
   Link2Off, MailPlus, MessageSquare, Monitor, Palette, Plug, Plus, Redo2, Rocket, Send, Settings, Smartphone, Trash2, Undo2, X, Zap,
 } from 'lucide-react'
+import { useGuide } from '../../components/GuideVideo'
+import { EDITOR_TAB_GUIDE } from '../../lib/guides'
 import Renderer, { ANCHORS, resolveBlocks } from '../../blocks/Renderer'
 import FieldEditor, { FieldEnvContext, type FieldEnv } from '../../components/FieldEditor'
 import ErrorBoundary from '../../components/ErrorBoundary'
@@ -94,6 +96,7 @@ export default function Editor() {
   const [entries, setEntries] = useState<Entry[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('blocks')
+  const openGuide = useGuide()
   const [propTab, setPropTab] = useState<'content' | 'style'>('content')
   const [device, setDevice] = useState<keyof typeof DEVICES>('desktop')
   const [zoom, setZoom] = useState(0) // 0 = pas otomatis
@@ -599,6 +602,7 @@ export default function Editor() {
             <option value={0}>Pas ({Math.round(fit * 100)}%)</option>
             {[50, 67, 75, 90, 100].map((z) => <option key={z} value={z}>{z}%</option>)}
           </select>
+          <button onClick={() => openGuide(EDITOR_TAB_GUIDE[tab] ?? 2)} className="btn-ghost px-2" title="Video panduan untuk bagian ini" aria-label="Video panduan"><PlayCircle className="h-4 w-4" /></button>
           <div className="relative hidden lg:block">
             <button onClick={() => setHelp(!help)} className="btn-ghost px-2" title="Pintasan keyboard"><Keyboard className="h-4 w-4" /></button>
             {help && (

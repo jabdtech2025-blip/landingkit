@@ -1,4 +1,5 @@
 import { ReferralCatcher } from './components/Referral'
+import { GuideProvider } from './components/GuideVideo'
 import { AppTranslator } from './i18n/AppTranslator'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom'
@@ -23,6 +24,7 @@ const PublicPage = lazy(() => import('./pages/PublicPage'))
 const EntryPage = lazy(() => import('./pages/PublicPage').then((m) => ({ default: m.EntryPage })))
 const InvoiceDoc = lazy(() => import('./pages/InvoiceDoc'))
 const HelpCenter = lazy(() => import('./pages/HelpCenter'))
+const Gallery = lazy(() => import('./pages/Gallery'))
 const SitePage = lazy(() => import('./pages/PublicPage').then((m) => ({ default: m.SitePage })))
 const Library = lazy(() => import('./pages/Library'))
 const CollectionsList = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionsList })))
@@ -80,6 +82,7 @@ export default function App() {
     <ErrorBoundary>
     <PlansProvider>
     <AuthProvider>
+    <GuideProvider>
     <Suspense fallback={<Loading />}>
       <Router>
         <AppTranslator />
@@ -98,6 +101,7 @@ export default function App() {
           <Route path="/p/:slug/:col/:entry" element={<EntryPage />} />
           <Route path="/editor/:id" element={<Editor />} />
           <Route path="/tagihan/:number" element={<InvoiceDoc />} />
+          <Route path="/galeri" element={<Gallery />} />
           <Route path="/bantuan" element={<HelpCenter />} />
           <Route path="/bantuan/:article" element={<HelpCenter />} />
           <Route element={<DashboardLayout />}>
@@ -116,6 +120,7 @@ export default function App() {
         </Routes>
       </Router>
     </Suspense>
+    </GuideProvider>
     </AuthProvider>
     </PlansProvider>
     </ErrorBoundary>
