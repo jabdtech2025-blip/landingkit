@@ -33,7 +33,7 @@ export function GalleryItemCard({ item }: { item: GalleryCard }) {
 
 export function GalleryGrid({ items }: { items: GalleryCard[] }) {
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    <div className={`grid gap-5 ${items.length === 1 ? 'mx-auto max-w-xl' : items.length === 2 ? 'sm:grid-cols-2 lg:mx-auto lg:max-w-4xl' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
       {items.map((it) => <GalleryItemCard key={it.id} item={it} />)}
     </div>
   )

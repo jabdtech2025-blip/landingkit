@@ -33,9 +33,10 @@ export function Logo({ className = '', inverted = false }: { className?: string;
   )
 }
 
-const NAV = [['Produk', '#produk'], ['Cara kerja', '#cara-kerja'], ['Solusi', '#solusi'], ['Harga', '#harga'], ['FAQ', '#faq']]
+const NAV = [['Produk', '#produk'], ['Galeri', '/galeri'], ['Cara kerja', '#cara-kerja'], ['Solusi', '#solusi'], ['Harga', '#harga'], ['FAQ', '#faq']]
 
 function go(e: React.MouseEvent, id: string) {
+  if (!id.startsWith('#')) return // tautan halaman biasa (mis. /galeri)
   e.preventDefault()
   document.querySelector(id)?.scrollIntoView({ behavior: 'smooth' })
 }
@@ -290,6 +291,23 @@ export default function Home() {
         </div>
       </section>
 
+      {/* GALERI: halaman asli pelanggan, dikurasi admin */}
+      {showGallery && gallery && (
+        <section id="galeri" className="scroll-mt-16 px-5 py-20">
+          <div className="mx-auto max-w-6xl">
+            <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+              <div className="max-w-2xl">
+                <Eyebrow>Dibuat dengan {APP_NAME}</Eyebrow>
+                <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Halaman asli dari pengguna kami</h2>
+                <p className="mt-3 text-neutral-400">Kedai, jasa, lembaga, sampai undangan — semuanya dibuat sendiri tanpa coding. Klik untuk melihat langsung.</p>
+              </div>
+              <Link to="/galeri" className="lk-btn-dark">Lihat semua<ArrowRight className="h-4 w-4" /></Link>
+            </div>
+            <GalleryGrid items={gallery} />
+          </div>
+        </section>
+      )}
+
       {/* MASALAH */}
       <section className="px-5 py-20">
         <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2">
@@ -425,23 +443,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      {/* GALERI: halaman asli pelanggan, dikurasi admin */}
-      {showGallery && gallery && (
-        <section id="galeri" className="scroll-mt-16 border-y border-white/10 bg-white/[0.02] px-5 py-20">
-          <div className="mx-auto max-w-6xl">
-            <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
-              <div className="max-w-2xl">
-                <Eyebrow>Dibuat dengan {APP_NAME}</Eyebrow>
-                <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Halaman asli dari pengguna kami</h2>
-                <p className="mt-3 text-neutral-400">Kedai, jasa, lembaga, sampai undangan — semuanya dibuat sendiri tanpa coding. Klik untuk melihat langsung.</p>
-              </div>
-              <Link to="/galeri" className="lk-btn-dark">Lihat semua<ArrowRight className="h-4 w-4" /></Link>
-            </div>
-            <GalleryGrid items={gallery} />
-          </div>
-        </section>
-      )}
 
       {/* PERBANDINGAN */}
       <section className="px-5 pb-20">

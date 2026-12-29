@@ -5,15 +5,11 @@ import { api } from './api'
 export const HASH = import.meta.env.VITE_HASH_ROUTER === '1'
 
 /**
- * Subdomain (slug.domainanda.com) hanya dipakai bila aplikasi berjalan di ROOT_DOMAIN itu sendiri
- * (wildcard DNS *.domain sudah diarahkan ke Vercel) atau dipaksa dengan VITE_SUBDOMAINS=1.
- * Selain itu (mis. *.vercel.app) pakai alamat /p/slug yang pasti bisa dibuka.
+ * Subdomain (slug.domainanda.com) hanya dipakai bila diaktifkan dengan sengaja: VITE_SUBDOMAINS=1,
+ * SETELAH wildcard *.domain dipasang di Vercel + DNS (lihat tutorial). Tanpa itu, alamat subdomain
+ * tidak bisa dibuka, jadi bawaannya selalu /p/slug yang pasti jalan.
  */
-export const SUBDOMAINS = !api.demo && !HASH && (
-  import.meta.env.VITE_SUBDOMAINS === '1' ||
-  (import.meta.env.VITE_SUBDOMAINS !== '0' && typeof location !== 'undefined' &&
-    (location.hostname === ROOT_DOMAIN || location.hostname.endsWith(`.${ROOT_DOMAIN}`)))
-)
+export const SUBDOMAINS = !api.demo && !HASH && import.meta.env.VITE_SUBDOMAINS === '1'
 
 /** Link yang selalu bisa dibuka di aplikasi ini */
 export function inAppUrl(slug: string) {

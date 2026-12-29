@@ -32,7 +32,7 @@ export default function GalleryManager() {
     <div className="space-y-4">
       <div className="card p-4 text-sm text-neutral-600">
         Halaman di sini sudah dicentang pemiliknya <b>"Tampilkan di galeri"</b>. Pilih <b>Tampil</b> untuk memasangnya di beranda dan halaman <a href="/galeri" target="_blank" rel="noreferrer" className="font-semibold underline">/galeri</a>.
-        Bagian galeri di beranda baru muncul bila minimal 3 halaman tampil (sekarang {shown}). Bintang = unggulan, tampil paling depan.
+        Bagian galeri di beranda muncul begitu ada halaman yang tampil (sekarang {shown}); beranda memuat 6 teratas. Bintang = unggulan, tampil paling depan.
       </div>
       <div className="flex flex-wrap gap-2">
         {([['all', `Semua (${list.length})`], ...STATUS.map(([k, l]) => [k, `${l} (${list.filter((x) => x.status === k).length})`])] as [GalleryStatus | 'all', string][]).map(([k, l]) => (

@@ -1,27 +1,29 @@
 # Deploy Edge Function lewat Supabase Dashboard (tanpa CLI)
 
+Semua fungsi Lamanin memakai kode bersama dari `supabase/functions/_shared`, yang tidak bisa dibaca editor Dashboard.
+Karena itu **selalu tempel file dari folder ini** (`supabase/dashboard/<nama>.ts`), jangan `supabase/functions/<nama>/index.ts`.
+
 Supabase Dashboard → **Edge Functions** → **Deploy a new function** → **Via Editor**:
 
-1. Isi **nama fungsi** persis seperti tabel di bawah. Nama ini menjadi alamat fungsi, jadi salah ketik membuat aplikasi tidak menemukannya.
-2. Hapus contoh kode di editor, lalu tempel **seluruh** isi file dari kolom "File yang ditempel".
+1. Isi **nama fungsi** persis seperti tabel di bawah (nama ini menjadi alamat fungsi).
+2. Hapus contoh kode, tempel **seluruh** isi file dari kolom "File".
 3. Klik **Deploy function**.
-4. Bila kolom JWT bertuliskan **Matikan**, buka fungsi itu → **Details** → matikan **Enforce JWT Verification** → **Save**.
+4. Bila kolom JWT bertuliskan **Matikan**: buka fungsinya → **Details** → matikan **Enforce JWT Verification** → **Save**.
 
-Untuk memperbarui fungsi yang sudah ada: buka fungsinya → tab **Code** → tempel isi file terbaru → **Deploy updates**.
+Memperbarui fungsi yang sudah ada: buka fungsinya → tab **Code** → tempel isi terbaru → **Deploy updates**.
 
-| Nama fungsi | File yang ditempel | JWT verification |
-| --- | --- | --- |
-| `media-r2` | `supabase/dashboard/media-r2.ts` | Biarkan menyala |
-| `midtrans-create` | `supabase/dashboard/midtrans-create.ts` | Biarkan menyala |
-| `midtrans-webhook` | `supabase/dashboard/midtrans-webhook.ts` | **Matikan** |
-| `lead-submit` | `supabase/functions/lead-submit/index.ts` | **Matikan** |
-| `notify-lead` | `supabase/functions/notify-lead/index.ts` | **Matikan** |
-| `stock-search` | `supabase/functions/stock-search/index.ts` | Biarkan menyala |
-| `ai-generate` | `supabase/functions/ai-generate/index.ts` | Biarkan menyala |
-| `domain-verify` | `supabase/functions/domain-verify/index.ts` | Biarkan menyala |
+| Nama fungsi | Untuk apa | File | JWT verification | Secret yang dipakai |
+| --- | --- | --- | --- | --- |
+| `lead-submit` | Formulir & pesanan keranjang dari pengunjung (**wajib**) | `supabase/dashboard/lead-submit.ts` | **Matikan** | `TURNSTILE_SECRET` (opsional, anti-spam) |
+| `notify-lead` | Email/WA ke pemilik saat ada lead | `supabase/dashboard/notify-lead.ts` | **Matikan** | `NOTIFY_SECRET`, `RESEND_API_KEY`, `NOTIFY_FROM`, `APP_URL`, `FONNTE_TOKEN` (opsional) |
+| `media-r2` | Unggah foto ke Cloudflare R2 | `supabase/dashboard/media-r2.ts` | Biarkan menyala | `R2_*` |
+| `midtrans-create` | Membuat halaman bayar Midtrans | `supabase/dashboard/midtrans-create.ts` | Biarkan menyala | `MIDTRANS_SERVER_KEY`, `MIDTRANS_IS_PRODUCTION`, `APP_URL` |
+| `midtrans-webhook` | Notifikasi pembayaran Midtrans | `supabase/dashboard/midtrans-webhook.ts` | **Matikan** | `MIDTRANS_SERVER_KEY`, `MIDTRANS_SIGNATURE_KEY` |
+| `domain-verify` | Verifikasi domain sendiri pelanggan | `supabase/dashboard/domain-verify.ts` | Biarkan menyala | `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID` (opsional) |
+| `stock-search` | Cari foto stok di editor | `supabase/dashboard/stock-search.ts` | Biarkan menyala | `UNSPLASH_ACCESS_KEY` |
+| `ai-generate` | Bantuan tulis AI | `supabase/dashboard/ai-generate.ts` | Biarkan menyala | `AI_API_KEY`, `AI_PROVIDER`, `AI_MODEL`, … |
 
-Tiga file di folder ini adalah versi **satu file** yang dibuat otomatis, karena editor Dashboard tidak bisa membaca impor ke `../_shared`. Fungsi lain tidak memakai kode bersama, jadi `index.ts`-nya bisa langsung ditempel.
-
-Jangan mengedit file di folder ini. Ubah sumbernya di `supabase/functions/`, lalu jalankan `npm run build:dashboard`. Pemeriksaan otomatis (`npm run test:edge`, juga di CI) gagal bila file di sini tertinggal dari sumbernya.
+Jangan mengedit file di folder ini. Ubah sumbernya di `supabase/functions/`, lalu jalankan `npm run build:dashboard`.
+Pemeriksaan otomatis (`npm run test:edge`, juga di CI) gagal bila file di sini tertinggal dari sumbernya.
 
 Secret (kunci rahasia) diisi di **Edge Functions → Secrets**, bukan di kode.

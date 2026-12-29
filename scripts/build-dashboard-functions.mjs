@@ -19,9 +19,14 @@ const OUT_DIR = join(ROOT, 'supabase/dashboard')
 
 // Fungsi yang dipasang lewat Dashboard + apakah JWT verification harus DIMATIKAN
 export const FUNCTIONS = [
+  { name: 'lead-submit', verifyJwt: false },
+  { name: 'notify-lead', verifyJwt: false },
   { name: 'media-r2', verifyJwt: true },
   { name: 'midtrans-create', verifyJwt: true },
   { name: 'midtrans-webhook', verifyJwt: false },
+  { name: 'domain-verify', verifyJwt: true },
+  { name: 'stock-search', verifyJwt: true },
+  { name: 'ai-generate', verifyJwt: true },
 ]
 
 const IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*['"]\.\.\/_shared\/([\w-]+)\.ts['"];?\s*$/gm

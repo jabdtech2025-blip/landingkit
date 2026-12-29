@@ -79,6 +79,15 @@ export async function GET(request: Request): Promise<Response> {
   let title = `${APP} — Buat landing page dalam hitungan menit`
   let desc = 'Platform landing page, CMS, dan CRM leads untuk UMKM, penyedia jasa, kreator, dan agensi di Indonesia.'
   let image = '', favicon = '', noindex = false, h1 = title, jsonLd = ''
+  // halaman milik aplikasi Lamanin sendiri (beranda, galeri, bantuan): gambar & judul merek
+  if (!query) {
+    image = `https://${host}/og/lamanin.jpg`
+    const p0 = path.split('?')[0].replace(/\/+$/, '')
+    if (p0 === '/galeri') { title = `Galeri halaman pengguna — dibuat dengan ${APP}`; desc = `Halaman asli buatan pengguna ${APP}: kuliner, jasa, lembaga, undangan, dan lainnya — tanpa coding.` }
+    else if (p0.startsWith('/bantuan')) { title = `Pusat bantuan & video panduan ${APP}`; desc = `Artikel singkat dan 10 video panduan memakai ${APP}, dari daftar akun sampai menerima pesanan.` }
+    else if (p0 === '/daftar' || p0 === '/masuk') { title = `${p0 === '/daftar' ? 'Daftar' : 'Masuk'} — ${APP}`; desc = `Buat landing page usaha Anda gratis di ${APP}.` }
+    h1 = title
+  }
   if (data?.page) {
     const c = data.page.content ?? {}
     const seo = c.seo ?? {}
@@ -124,6 +133,7 @@ ${favicon ? `<link rel="icon" href="${esc(favicon)}">` : ''}
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${esc(pageUrl)}">
 ${image ? `<meta property="og:image" content="${esc(image)}"><meta name="twitter:image" content="${esc(image)}">` : ''}
+${image && !query ? '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : ''}
 <meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(desc)}">
