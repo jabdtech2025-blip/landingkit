@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BarChart3, Copy, CopyPlus, ExternalLink, Eye, Loader2, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 import { api, slugify, validateSlug } from '../lib/api'
+import { takePickedTemplate } from '../lib/pickedTemplate'
 import { usePlans } from '../lib/plans'
 import { useAuth } from '../lib/auth'
 import { publicUrl } from '../lib/urls'
@@ -73,7 +74,7 @@ function ShareTemplateDialog({ t, onClose, onDone }: { t: UserTemplate; onClose:
   )
 }
 
-function NewPageModal({ onClose }: { onClose: () => void }) {
+function NewPageModal({ onClose, initialTemplate }: { onClose: () => void; initialTemplate?: string }) {
   const nav = useNavigate()
   const { profile } = useAuth()
   const [tab, setTab] = useState<'templates' | 'mine' | 'community'>('templates')
@@ -82,7 +83,7 @@ function NewPageModal({ onClose }: { onClose: () => void }) {
   const [comCat, setComCat] = useState('')
   const [comQ, setComQ] = useState('')
   const [sharing, setSharing] = useState<UserTemplate | null>(null)
-  const [tpl, setTpl] = useState('jasa')
+  const [tpl, setTpl] = useState(initialTemplate && templates.some((t) => t.id === initialTemplate) ? initialTemplate : 'jasa')
   const [mineId, setMineId] = useState('')
   const [mine, setMine] = useState<UserTemplate[] | null>(null)
   const [cat, setCat] = useState<string>('all')
@@ -409,7 +410,8 @@ export default function Dashboard() {
   const { profile } = useAuth()
   const [pages, setPages] = useState<Page[] | null>(null)
   const [leadCount, setLeadCount] = useState(0)
-  const [modal, setModal] = useState(false)
+  const [picked] = useState(takePickedTemplate)
+  const [modal, setModal] = useState(!!picked)
   const [copied, setCopied] = useState('')
   const [err, setErr] = useState('')
   const [confirmDel, setConfirmDel] = useState('')
@@ -506,7 +508,7 @@ export default function Dashboard() {
           ))}
         </div>
       )}
-      {modal && <NewPageModal onClose={() => setModal(false)} />}
+      {modal && <NewPageModal initialTemplate={picked ?? undefined} onClose={() => setModal(false)} />}
       {subFor && <NewSubpageModal root={subFor} taken={sites.find((x) => x.root.id === subFor.id)?.subs.map((x) => x.sub_path ?? '') ?? []} onClose={() => setSubFor(null)} />}
     </div>
   )

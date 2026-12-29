@@ -83,7 +83,8 @@ export async function GET(request: Request): Promise<Response> {
   if (!query) {
     image = `https://${host}/og/lamanin.jpg`
     const p0 = path.split('?')[0].replace(/\/+$/, '')
-    if (p0 === '/galeri') { title = `Galeri halaman pengguna — dibuat dengan ${APP}`; desc = `Halaman asli buatan pengguna ${APP}: kuliner, jasa, lembaga, undangan, dan lainnya — tanpa coding.` }
+    if (p0 === '/contoh') { title = `Contoh halaman — template siap pakai ${APP}`; desc = `Lihat contoh landing page untuk usaha, lembaga, dan undangan. Pilih satu, ganti teks & foto, langsung online — tanpa coding.` }
+    else if (p0 === '/galeri') { title = `Galeri halaman pengguna — dibuat dengan ${APP}`; desc = `Halaman asli buatan pengguna ${APP}: kuliner, jasa, lembaga, undangan, dan lainnya — tanpa coding.` }
     else if (p0.startsWith('/bantuan')) { title = `Pusat bantuan & video panduan ${APP}`; desc = `Artikel singkat dan 10 video panduan memakai ${APP}, dari daftar akun sampai menerima pesanan.` }
     else if (p0 === '/daftar' || p0 === '/masuk') { title = `${p0 === '/daftar' ? 'Daftar' : 'Masuk'} — ${APP}`; desc = `Buat landing page usaha Anda gratis di ${APP}.` }
     h1 = title

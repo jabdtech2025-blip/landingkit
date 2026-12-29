@@ -46,7 +46,7 @@ export default function Gallery() {
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-8 text-center">
                 <p className="font-semibold">Galeri sedang disiapkan.</p>
                 <p className="mt-1 text-sm text-neutral-400">Sementara itu, lihat contoh halaman yang bisa Anda buat.</p>
-                <Link to="/p/contoh-jasa" className="lk-btn-dark mt-5">Lihat contoh halaman</Link>
+                <Link to="/contoh" className="lk-btn-dark mt-5">Lihat contoh halaman</Link>
               </div>
             ) : <GalleryGrid items={shown} />}
         </div>

@@ -271,7 +271,7 @@ export default function Home() {
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Link to={start} className="lk-btn-light px-6 py-3 text-base">Mulai gratis<ArrowRight className="h-4 w-4" /></Link>
-              <Link to="/p/contoh-jasa" className="lk-btn-dark px-6 py-3 text-base">Lihat contoh halaman</Link>
+              <Link to="/contoh" className="lk-btn-dark px-6 py-3 text-base">Lihat contoh halaman</Link>
             </div>
             <div className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-neutral-500">
               {['Tanpa kartu kredit', 'Online dalam ±10 menit', 'Berhenti kapan saja'].map((t) => <span key={t} className="inline-flex items-center gap-1"><Check className="h-3.5 w-3.5 text-emerald-400" />{t}</span>)}
@@ -584,7 +584,7 @@ export default function Home() {
             <div className="mb-3 text-sm font-bold">Produk</div>
             <ul className="space-y-2 text-sm text-neutral-400">
               {[['Fitur', '#produk'], ['Cara kerja', '#cara-kerja'], ['Harga', '#harga'], ['Contoh halaman', '']].map(([l, h]) => (
-                <li key={l}>{h ? <a href={h} onClick={(e) => go(e, h)} className="hover:text-white">{l}</a> : <Link to="/p/contoh-jasa" className="hover:text-white">{l}</Link>}</li>
+                <li key={l}>{h ? <a href={h} onClick={(e) => go(e, h)} className="hover:text-white">{l}</a> : <Link to="/contoh" className="hover:text-white">{l}</Link>}</li>
               ))}
               <li><Link to="/galeri" className="hover:text-white">Galeri pengguna</Link></li>
               <li><Link to="/bantuan#video" className="hover:text-white">Video panduan</Link></li>

@@ -22,6 +22,6 @@ export async function GET(request: Request): Promise<Response> {
   }
   if (!isAppHost(host)) return new Response(xml([]), { status: 404, headers })
   const pages = await rpc<{ slug: string; lastmod: string }[]>('platform_sitemap', {}) ?? []
-  const own = ['/', '/daftar', '/syarat', '/privasi'].map((p) => ({ loc: `${origin}${p === '/' ? '/' : p}` }))
+  const own = ['/', '/contoh', '/galeri', '/bantuan', '/daftar', '/syarat', '/privasi'].map((p) => ({ loc: `${origin}${p === '/' ? '/' : p}` }))
   return new Response(xml([...own, ...pages.map((p) => ({ loc: `${origin}/p/${p.slug}`, lastmod: p.lastmod }))]), { headers })
 }

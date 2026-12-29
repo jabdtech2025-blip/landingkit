@@ -25,6 +25,7 @@ const EntryPage = lazy(() => import('./pages/PublicPage').then((m) => ({ default
 const InvoiceDoc = lazy(() => import('./pages/InvoiceDoc'))
 const HelpCenter = lazy(() => import('./pages/HelpCenter'))
 const Gallery = lazy(() => import('./pages/Gallery'))
+const Examples = lazy(() => import('./pages/Examples'))
 const SitePage = lazy(() => import('./pages/PublicPage').then((m) => ({ default: m.SitePage })))
 const Library = lazy(() => import('./pages/Library'))
 const CollectionsList = lazy(() => import('./pages/Collections').then((m) => ({ default: m.CollectionsList })))
@@ -102,6 +103,7 @@ export default function App() {
           <Route path="/editor/:id" element={<Editor />} />
           <Route path="/tagihan/:number" element={<InvoiceDoc />} />
           <Route path="/galeri" element={<Gallery />} />
+          <Route path="/contoh" element={<Examples />} />
           <Route path="/bantuan" element={<HelpCenter />} />
           <Route path="/bantuan/:article" element={<HelpCenter />} />
           <Route element={<DashboardLayout />}>

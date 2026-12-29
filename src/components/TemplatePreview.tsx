@@ -33,7 +33,7 @@ export default function TemplatePreview({ name, description, content, onUse, onC
   const view: PageContent = { ...content, theme: { ...content.theme, anim: 'none' } }
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-neutral-950/70 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal aria-label={`Pratinjau template ${name}`}>
+    <div className="fixed inset-0 z-[60] flex flex-col bg-neutral-950/70 text-neutral-900 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal aria-label={`Pratinjau template ${name}`}>
       <div className="flex items-center gap-3 border-b border-white/10 bg-white px-4 py-3" onClick={(e) => e.stopPropagation()}>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-bold">{name}</div>
