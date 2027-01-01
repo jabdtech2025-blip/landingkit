@@ -24,7 +24,7 @@ function loadYT() {
   return ytReady
 }
 
-/** Jendela video panduan: memutar playlist "Panduan Lamanin" mulai dari episode n */
+/** Jendela video panduan: memutar playlist "Panduan Lamankit" mulai dari episode n */
 export function GuideVideoModal({ episode, onClose }: { episode: number; onClose: () => void }) {
   const [n, setN] = useState(episode)
   const [failed, setFailed] = useState(false)
@@ -66,7 +66,7 @@ export function GuideVideoModal({ episode, onClose }: { episode: number; onClose
           </div>
           <div className="flex items-start justify-between gap-3 p-4">
             <div className="min-w-0">
-              <div className="text-xs font-bold uppercase tracking-wider text-neutral-500">Panduan Lamanin · Episode {ep.n}</div>
+              <div className="text-xs font-bold uppercase tracking-wider text-neutral-500">Panduan Lamankit · Episode {ep.n}</div>
               <div className="font-bold">{ep.title}</div>
               <p className="text-sm text-neutral-500">{ep.text}</p>
             </div>

@@ -1,4 +1,4 @@
-/** Seri video "Panduan Lamanin" di YouTube (kanal JAbd Tech) */
+/** Seri video "Panduan Lamankit" di YouTube (kanal JAbd Tech) */
 export const GUIDE_PLAYLIST = (import.meta.env.VITE_GUIDE_PLAYLIST as string) || 'PLCGLo-I8msQc'
 export const GUIDE_PLAYLIST_URL = `https://www.youtube.com/playlist?list=${GUIDE_PLAYLIST}`
 

@@ -1,4 +1,4 @@
-# Checklist siap produksi Lamanin
+# Checklist siap produksi Lamankit
 
 Kerjakan berurutan. Bila satu langkah terlewat, gejalanya tertulis di kolom kanan.
 

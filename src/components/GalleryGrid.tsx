@@ -4,11 +4,11 @@ import type { GalleryCard } from '../types'
 
 const host = (u: string) => u.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
-/** Kartu halaman pelanggan di galeri "Dibuat dengan Lamanin" (gaya gelap beranda) */
+/** Kartu halaman pelanggan di galeri "Dibuat dengan Lamankit" (gaya gelap beranda) */
 export function GalleryItemCard({ item }: { item: GalleryCard }) {
   const url = publicUrl(item)
   return (
-    <a href={`${url}${url.includes('?') ? '&' : '?'}utm_source=lamanin&utm_medium=galeri`} target="_blank" rel="noopener"
+    <a href={`${url}${url.includes('?') ? '&' : '?'}utm_source=lamankit&utm_medium=galeri`} target="_blank" rel="noopener"
       className="group block overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] transition hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.06]">
       <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-white/10 to-white/[0.02]">
         {item.image

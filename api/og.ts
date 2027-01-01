@@ -3,8 +3,8 @@
 // Dipanggil lewat rewrite di vercel.json hanya untuk user-agent crawler; pengunjung biasa tetap mendapat aplikasi.
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? process.env.SUPABASE_URL ?? ''
 const ANON = process.env.VITE_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY ?? ''
-const ROOT = (process.env.VITE_ROOT_DOMAIN ?? 'lamanin.web.id').toLowerCase()
-const APP = 'Lamanin'
+const ROOT = (process.env.VITE_ROOT_DOMAIN ?? 'lamankit.web.id').toLowerCase()
+const APP = 'Lamankit'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 const clean = (u?: string) => (u && !u.startsWith('data:') ? u.replace(/#fp=.*$/, '') : '')
@@ -79,9 +79,9 @@ export async function GET(request: Request): Promise<Response> {
   let title = `${APP} — Buat landing page dalam hitungan menit`
   let desc = 'Platform landing page, CMS, dan CRM leads untuk UMKM, penyedia jasa, kreator, dan agensi di Indonesia.'
   let image = '', favicon = '', noindex = false, h1 = title, jsonLd = ''
-  // halaman milik aplikasi Lamanin sendiri (beranda, galeri, bantuan): gambar & judul merek
+  // halaman milik aplikasi Lamankit sendiri (beranda, galeri, bantuan): gambar & judul merek
   if (!query) {
-    image = `https://${host}/og/lamanin.jpg`
+    image = `https://${host}/og/lamankit.jpg`
     const p0 = path.split('?')[0].replace(/\/+$/, '')
     if (p0 === '/contoh') { title = `Contoh halaman — template siap pakai ${APP}`; desc = `Lihat contoh landing page untuk usaha, lembaga, dan undangan. Pilih satu, ganti teks & foto, langsung online — tanpa coding.` }
     else if (p0 === '/galeri') { title = `Galeri halaman pengguna — dibuat dengan ${APP}`; desc = `Halaman asli buatan pengguna ${APP}: kuliner, jasa, lembaga, undangan, dan lainnya — tanpa coding.` }

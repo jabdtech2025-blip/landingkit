@@ -149,7 +149,7 @@ export interface Seo {
   favicon?: string
   /** jangan tampil di mesin pencari */
   noindex?: boolean
-  /** pemilik mengizinkan halaman tampil di galeri "Dibuat dengan Lamanin" (tetap dikurasi admin) */
+  /** pemilik mengizinkan halaman tampil di galeri "Dibuat dengan Lamankit" (tetap dikurasi admin) */
   gallery?: boolean
 }
 
@@ -445,7 +445,7 @@ export interface UserTemplate {
 }
 
 /** Template di galeri komunitas (salinan publik yang sudah dibersihkan) */
-/** Kartu galeri "Dibuat dengan Lamanin" (v9.11) */
+/** Kartu galeri "Dibuat dengan Lamankit" (v9.11) */
 export interface GalleryCard {
   id: string; slug: string; custom_domain: string | null; domain_verified?: boolean
   title: string; description: string; image: string; category: string; featured: boolean

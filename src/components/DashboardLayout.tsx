@@ -56,7 +56,9 @@ export default function DashboardLayout() {
       <DemoBanner />
       <div className="flex">
         <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-neutral-200 bg-white p-4 md:flex">
-          <Logo className="mb-8 px-2" />
+          <Logo className="mb-8 shrink-0 px-2" />
+          {/* menu bisa digulir sendiri di layar pendek; kartu profil (Keluar) selalu terlihat di bawah */}
+          <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-2">
           <nav className="space-y-1">
             <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">Konten</div>
             <NavLink end to="/dashboard" className={link}><FileText className="h-4 w-4" />Halaman</NavLink>
@@ -81,7 +83,8 @@ export default function DashboardLayout() {
               </select>
             </div>
           )}
-          <div className="mt-auto rounded-lg bg-neutral-50 p-3 text-sm">
+          </div>
+          <div className="mt-3 shrink-0 rounded-lg bg-neutral-50 p-3 text-sm">
             <div className="truncate font-semibold">{profile.full_name || profile.email}</div>
             <div className="truncate text-xs text-neutral-500">{profile.email}</div>
             <div className="mt-2 inline-block rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-semibold text-neutral-900">Paket {plan.name}</div>

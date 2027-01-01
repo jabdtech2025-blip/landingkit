@@ -74,7 +74,7 @@ export interface Api {
   listCommunityTemplates(category?: string, q?: string): Promise<CommunityTemplate[]>
   useCommunityTemplate(id: string): Promise<PageContent>
   adminHideTemplate(id: string, hidden: boolean): Promise<void>
-  /** Galeri "Dibuat dengan Lamanin" (v9.11): publik + kurasi superadmin */
+  /** Galeri "Dibuat dengan Lamankit" (v9.11): publik + kurasi superadmin */
   galleryPublic(limit?: number): Promise<GalleryCard[]>
   adminGalleryList(): Promise<AdminGalleryItem[]>
   adminGallerySet(pageId: string, v: { status: GalleryStatus; featured: boolean; sort: number; category: string }): Promise<void>

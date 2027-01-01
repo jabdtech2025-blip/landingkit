@@ -1,5 +1,5 @@
 /** Template yang dipilih pengunjung di /contoh, dibawa melewati daftar/masuk sampai dialog "Halaman baru" di dashboard */
-const KEY = 'lamanin-picked-template'
+const KEY = 'lamankit-picked-template'
 const TTL = 24 * 60 * 60 * 1000
 
 export function pickTemplate(id: string) {

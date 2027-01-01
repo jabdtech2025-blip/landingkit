@@ -17,9 +17,10 @@ export function LogoMark({ size = 32, inverted = false, className = '' }: { size
   const bg = inverted ? '#ffffff' : '#0a0a0a', fg = inverted ? '#0a0a0a' : '#ffffff'
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" className={className} aria-hidden>
-      <rect width="64" height="64" rx="15" fill={bg} />
-      <path d="M18.5 14H22.5Q26 14 26 17.5V36.5Q26 39 28.5 39H45.5Q49 39 49 42.5V46.5Q49 50 45.5 50H18.5Q15 50 15 46.5V17.5Q15 14 18.5 14Z" fill={fg} />
-      <rect x="31" y="14" width="18" height="20" rx="3.5" fill={fg} />
+      <rect width="64" height="64" rx="16" fill={bg} />
+      <rect x="15" y="13" width="12" height="38" rx="4" fill={fg} />
+      <rect x="15" y="39" width="34" height="12" rx="4" fill={fg} />
+      <rect x="33" y="13" width="16" height="16" rx="5" fill="#22c55e" />
     </svg>
   )
 }
@@ -28,7 +29,7 @@ export function Logo({ className = '', inverted = false }: { className?: string;
   return (
     <span className={`flex items-center gap-2 text-[17px] font-extrabold tracking-tight ${className}`} aria-label={APP_NAME}>
       <LogoMark size={30} inverted={inverted} />
-      <span>Laman<span className={inverted ? 'text-neutral-400' : 'text-neutral-500'}>in</span></span>
+      <span>Laman<span className={inverted ? 'text-neutral-400' : 'text-neutral-500'}>kit</span></span>
     </span>
   )
 }
@@ -276,7 +277,7 @@ export default function Home() {
             <div className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-neutral-500">
               {['Tanpa kartu kredit', 'Online dalam ±10 menit', 'Berhenti kapan saja'].map((t) => <span key={t} className="inline-flex items-center gap-1"><Check className="h-3.5 w-3.5 text-emerald-400" />{t}</span>)}
             </div>
-            {api.demo && <p className="mt-4 text-xs text-neutral-500">Mode demo — masuk dengan <b>demo@lamanin.web.id</b> / <b>demo123</b></p>}
+            {api.demo && <p className="mt-4 text-xs text-neutral-500">Mode demo — masuk dengan <b>demo@lamankit.web.id</b> / <b>demo123</b></p>}
           </div>
           <div className="mx-auto mt-14 max-w-5xl"><EditorMock /></div>
         </div>

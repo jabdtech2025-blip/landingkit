@@ -7,7 +7,7 @@ import type { AdminGalleryItem, GalleryStatus } from '../../types'
 
 const STATUS: [GalleryStatus, string][] = [['pending', 'Menunggu'], ['shown', 'Tampil'], ['hidden', 'Disembunyikan']]
 
-/** Kurasi galeri "Dibuat dengan Lamanin": hanya halaman yang pemiliknya ikut serta */
+/** Kurasi galeri "Dibuat dengan Lamankit": hanya halaman yang pemiliknya ikut serta */
 export default function GalleryManager() {
   const [list, setList] = useState<AdminGalleryItem[] | null>(null)
   const [error, setError] = useState('')

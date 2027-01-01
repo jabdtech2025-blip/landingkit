@@ -118,7 +118,7 @@ export default function ThemePanel({ theme, onChange, flash, logo }: { theme: Th
       const t = JSON.parse(await navigator.clipboard.readText())
       if (!t || typeof t.primary !== 'string' || typeof t.font !== 'string') throw new Error()
       onChange(t); flash('Tema ditempel')
-    } catch { flash('Clipboard tidak berisi tema Lamanin') }
+    } catch { flash('Clipboard tidak berisi tema Lamankit') }
   }
 
   return (

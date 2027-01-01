@@ -1,6 +1,6 @@
-# Panduan Integrasi Midtrans — Lamanin
+# Panduan Integrasi Midtrans — Lamankit
 
-Panduan ini mengaktifkan **pembayaran otomatis** di Lamanin: pelanggan klik "Bayar Pro", membayar lewat QRIS / virtual account / e-wallet / kartu, dan paketnya **aktif sendiri** tanpa admin.
+Panduan ini mengaktifkan **pembayaran otomatis** di Lamankit: pelanggan klik "Bayar Pro", membayar lewat QRIS / virtual account / e-wallet / kartu, dan paketnya **aktif sendiri** tanpa admin.
 
 Kode integrasi sudah ada di repo. Yang perlu Anda lakukan hanya **akun, kunci, dan deploy** (± 30–45 menit untuk sandbox).
 
@@ -45,7 +45,7 @@ Transfer manual (kode unik + konfirmasi WhatsApp) tetap tersedia sebagai pilihan
 1. Buka **dashboard.midtrans.com** → **Daftar / Register**.
 2. Pilih jenis usaha: **Perorangan** atau **Badan Usaha (CV/PT)**. Metode pembayaran yang tersedia bisa berbeda antara keduanya — cek halaman "Differences in available payment methods" di docs Midtrans.
 3. Siapkan dokumen sesuai jenis usaha (KTP, NPWP, rekening bank, dan dokumen legal untuk badan usaha). Daftar resmi: docs Midtrans → *What are the legal documents required for Midtrans account registration?*
-4. Isi URL website: gunakan alamat landing page Lamanin Anda (mis. `https://lamanin.web.id`). Pastikan sudah ada halaman **harga**, **syarat & ketentuan**, **kebijakan privasi**, dan **kontak** — Lamanin sudah menyediakannya.
+4. Isi URL website: gunakan alamat landing page Lamankit Anda (mis. `https://lamankit.web.id`). Pastikan sudah ada halaman **harga**, **syarat & ketentuan**, **kebijakan privasi**, dan **kontak** — Lamankit sudah menyediakannya.
 
 > Mode **Sandbox** bisa langsung dipakai setelah mendaftar, sambil menunggu verifikasi akun Production.
 
@@ -56,7 +56,7 @@ Transfer manual (kode unik + konfirmasi WhatsApp) tetap tersedia sebagai pilihan
 1. Masuk dashboard Midtrans, pastikan di lingkungan **Sandbox** (sidebar oranye).
 2. Buka **Settings → Access Keys → tab Payment**.
 3. Klik **Generate server key** (tampilan Access Keys sejak 28 Okt 2026):
-   - **Key name:** `lamanin-supabase` · **Notes:** `Edge Function Supabase untuk pembayaran paket Lamanin`
+   - **Key name:** `lamankit-supabase` · **Notes:** `Edge Function Supabase untuk pembayaran paket Lamankit`
    - **Permissions:** Snap Checkout = **Write**, Core API = **Read** (untuk cek status transaksi); lainnya None
    - **Expiry date:** No expiry → **Generate** → salin kuncinya saat itu juga (hanya ditampilkan sekali).
 4. Salin juga **Signature Secret Key** di halaman yang sama. Sejak 28 Okt 2026 tanda tangan notifikasi
@@ -94,12 +94,12 @@ npx supabase secrets set \
   MIDTRANS_SERVER_KEY=SB-Mid-server-xxxxxxxxxxxx \
   MIDTRANS_SIGNATURE_KEY=xxxxxxxxxxxxxxxx \
   MIDTRANS_IS_PRODUCTION=false \
-  APP_URL=https://lamanin.web.id
+  APP_URL=https://lamankit.web.id
 ```
 
 - `MIDTRANS_SIGNATURE_KEY` = Signature Secret Key (Tahap 2). Tanpa ini, notifikasi pembayaran ditolak (403) bila Server Key Anda berbeda dari Signature Secret Key.
 - Tanpa CLI: isi di Supabase Dashboard → Edge Functions → Secrets.
-- `APP_URL` = alamat aplikasi Lamanin Anda **tanpa garis miring di akhir**. Pelanggan kembali ke `APP_URL/dashboard/paket` setelah bayar.
+- `APP_URL` = alamat aplikasi Lamankit Anda **tanpa garis miring di akhir**. Pelanggan kembali ke `APP_URL/dashboard/paket` setelah bayar.
 - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, dan `SUPABASE_SERVICE_ROLE_KEY` sudah tersedia otomatis di Edge Function — tidak perlu diisi.
 
 ---
@@ -132,7 +132,7 @@ https://ABCDEFGHIJ.supabase.co/functions/v1/midtrans-webhook
 
 1. Dashboard Midtrans (Sandbox) → **Settings → Configuration**.
 2. **Payment Notification URL**: isi URL webhook dari Tahap 6.
-3. **Finish Redirect URL** boleh diisi `https://lamanin.web.id/dashboard/paket?bayar=selesai` (Lamanin juga mengirimkannya per transaksi).
+3. **Finish Redirect URL** boleh diisi `https://lamankit.web.id/dashboard/paket?bayar=selesai` (Lamankit juga mengirimkannya per transaksi).
 4. Klik **Update**. Gunakan tombol *Test notification* bila tersedia — webhook akan menjawab `OK`.
 
 ---

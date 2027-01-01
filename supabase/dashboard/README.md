@@ -1,6 +1,6 @@
 # Deploy Edge Function lewat Supabase Dashboard (tanpa CLI)
 
-Semua fungsi Lamanin memakai kode bersama dari `supabase/functions/_shared`, yang tidak bisa dibaca editor Dashboard.
+Semua fungsi Lamankit memakai kode bersama dari `supabase/functions/_shared`, yang tidak bisa dibaca editor Dashboard.
 Karena itu **selalu tempel file dari folder ini** (`supabase/dashboard/<nama>.ts`), jangan `supabase/functions/<nama>/index.ts`.
 
 Supabase Dashboard → **Edge Functions** → **Deploy a new function** → **Via Editor**:
