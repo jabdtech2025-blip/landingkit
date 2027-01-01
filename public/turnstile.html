@@ -11,14 +11,15 @@
   sehingga di Cloudflare cukup mendaftarkan satu hostname. Token dikirim ke halaman induk lewat postMessage.
 -->
 <style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}#w{display:flex;justify-content:center}</style>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=lkInit&render=explicit" async defer></script>
 </head>
 <body>
 <div id="w"></div>
 <script>
   var q = new URLSearchParams(location.search);
   function send(m) { m.type = 'lk-turnstile'; m.id = q.get('id') || ''; parent.postMessage(m, '*'); }
+  var started = false;
   window.lkInit = function () {
+    started = true;
     turnstile.render('#w', {
       sitekey: q.get('k') || '',
       theme: q.get('theme') === 'dark' ? 'dark' : 'light',
@@ -29,6 +30,13 @@
       'error-callback': function () { send({ error: true }); }
     });
   };
+  // skrip Cloudflare diblokir (ad-blocker, jaringan) → beri tahu induk agar pengunjung tidak terkunci
+  var s = document.createElement('script');
+  s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=lkInit&render=explicit';
+  s.async = true;
+  s.onerror = function () { send({ error: true }); };
+  document.head.appendChild(s);
+  setTimeout(function () { if (!started) send({ error: true }); }, 10000);
 </script>
 </body>
 </html>

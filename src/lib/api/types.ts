@@ -22,10 +22,11 @@ export interface Api {
   // auth
   currentUserId(): Promise<string | null>
   onAuthChange(cb: () => void): () => void
-  signUp(email: string, password: string, fullName: string): Promise<void>
-  signIn(email: string, password: string): Promise<void>
+  /** captchaToken: token Turnstile untuk CAPTCHA bawaan Supabase Auth (diabaikan bila CAPTCHA di Supabase mati) */
+  signUp(email: string, password: string, fullName: string, captchaToken?: string): Promise<void>
+  signIn(email: string, password: string, captchaToken?: string): Promise<void>
   /** Kirim email tautan atur ulang kata sandi; redirectTo = halaman "Atur sandi baru" */
-  requestPasswordReset(email: string, redirectTo: string): Promise<void>
+  requestPasswordReset(email: string, redirectTo: string, captchaToken?: string): Promise<void>
   /** Ganti kata sandi pengguna yang sedang masuk (termasuk sesi pemulihan dari email) */
   updatePassword(password: string): Promise<void>
   /** Masuk lewat Google (OAuth); halaman akan dialihkan */

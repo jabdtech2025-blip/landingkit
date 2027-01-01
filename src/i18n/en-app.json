@@ -1558,5 +1558,8 @@
 "Lihat halaman": "View page",
 "Ingin melihat halaman asli pengguna?": "Want to see real pages by our users?",
 "Buka galeri": "Open gallery",
-"Pakai template ini": "Use this template"
+"Pakai template ini": "Use this template",
+"Tunggu sebentar, verifikasi anti-robot belum selesai.": "Please wait, the anti-bot check is not finished yet.",
+"Verifikasi anti-robot gagal dimuat. Anda tetap bisa mencoba melanjutkan.": "The anti-bot check failed to load. You can still try to continue.",
+"Verifikasi anti-robot gagal atau kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba lagi.": "The anti-bot check failed or expired. Wait for the check to finish, then try again."
 }

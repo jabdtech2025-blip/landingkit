@@ -63,9 +63,9 @@ export function supabaseApi(sb: SupabaseClient): Api {
       const { data } = sb.auth.onAuthStateChange(() => cb())
       return () => data.subscription.unsubscribe()
     },
-    async signUp(email, password, full_name) { must(await sb.auth.signUp({ email, password, options: { data: { full_name } } })) },
-    async signIn(email, password) { must(await sb.auth.signInWithPassword({ email, password })) },
-    async requestPasswordReset(email, redirectTo) { must(await sb.auth.resetPasswordForEmail(email, { redirectTo })) },
+    async signUp(email, password, full_name, captchaToken) { must(await sb.auth.signUp({ email, password, options: { data: { full_name }, captchaToken: captchaToken || undefined } })) },
+    async signIn(email, password, captchaToken) { must(await sb.auth.signInWithPassword({ email, password, options: { captchaToken: captchaToken || undefined } })) },
+    async requestPasswordReset(email, redirectTo, captchaToken) { must(await sb.auth.resetPasswordForEmail(email, { redirectTo, captchaToken: captchaToken || undefined })) },
     async updatePassword(password) { must(await sb.auth.updateUser({ password })) },
     async signInWithGoogle(redirectTo) { must(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } })) },
     async authProviders() {

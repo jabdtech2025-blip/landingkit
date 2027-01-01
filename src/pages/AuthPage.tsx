@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Eye, EyeOff, Globe, LayoutTemplate, Loader2, Lock, Ma
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { HASH } from '../lib/urls'
+import { useFormGuard } from '../lib/antispam'
 import { Logo } from './Home'
 
 export type AuthMode = 'login' | 'register' | 'forgot' | 'reset'
@@ -21,6 +22,7 @@ export function authError(msg: string): string {
   if (m.includes('password should be') || m.includes('at least')) return 'Kata sandi terlalu pendek atau terlalu mudah ditebak.'
   if (m.includes('same as the old') || m.includes('different from the old')) return 'Kata sandi baru harus berbeda dari kata sandi lama.'
   if (m.includes('security purposes') || m.includes('rate limit') || m.includes('too many')) return 'Terlalu banyak percobaan. Tunggu sekitar satu menit, lalu coba lagi.'
+  if (m.includes('captcha')) return 'Verifikasi anti-robot gagal atau kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba lagi.'
   if (m.includes('provider is not enabled')) return 'Masuk dengan Google belum diaktifkan di server.'
   if (m.includes('failed to fetch') || m.includes('network')) return 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.'
   if (m.includes('session') && m.includes('missing')) return 'Tautan atur ulang sudah kedaluwarsa. Minta tautan baru.'
@@ -133,6 +135,8 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
+  // Turnstile untuk CAPTCHA Supabase Auth; tampil hanya bila VITE_TURNSTILE_SITE_KEY diisi
+  const guard = useFormGuard(mode === 'login' || mode === 'register' || mode === 'forgot')
   const [google, setGoogle] = useState(false)
   // reset: sesi pemulihan dari tautan email (null = sedang diperiksa)
   const [recovery, setRecovery] = useState<boolean | null>(mode === 'reset' ? null : true)
@@ -157,22 +161,28 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
     if (mode === 'register' && !agree) { setErr('Centang persetujuan Syarat & Ketentuan dan Kebijakan Privasi terlebih dahulu.'); return }
     if ((mode === 'register' || mode === 'reset') && password.length < 8) { setErr('Kata sandi minimal 8 karakter.'); return }
     if (mode === 'reset' && password !== password2) { setErr('Kedua kata sandi tidak sama.'); return }
+    const guarded = mode === 'login' || mode === 'register' || mode === 'forgot'
+    if (guarded && guard.pending && !guard.failed) { setErr('Tunggu sebentar, verifikasi anti-robot belum selesai.'); return }
     setBusy(true)
     try {
       if (mode === 'register') {
-        await api.signUp(email.trim(), password, name.trim())
+        await api.signUp(email.trim(), password, name.trim(), guard.token)
         if (!(await api.currentUserId())) { setInfo(`Akun dibuat. Kami mengirim tautan konfirmasi ke ${email.trim()} — buka tautannya, lalu masuk.`); return }
       } else if (mode === 'login') {
-        await api.signIn(email.trim(), password)
+        await api.signIn(email.trim(), password, guard.token)
       } else if (mode === 'forgot') {
-        await api.requestPasswordReset(email.trim(), appUrl('/atur-sandi'))
+        await api.requestPasswordReset(email.trim(), appUrl('/atur-sandi'), guard.token)
         setInfo(`Jika ${email.trim()} terdaftar, tautan untuk membuat kata sandi baru sudah kami kirim. Cek juga folder Spam/Promosi.`)
         return
       } else {
         await api.updatePassword(password)
       }
       await refresh(); nav('/dashboard', { replace: true })
-    } catch (x) { setErr(authError((x as Error).message)) } finally { setBusy(false) }
+    } catch (x) { setErr(authError((x as Error).message)) } finally {
+      setBusy(false)
+      // token Turnstile hanya berlaku sekali
+      if (guarded && guard.enabled) guard.reset()
+    }
   }
   async function withGoogle() {
     setErr(''); setBusy(true)
@@ -254,6 +264,13 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                   <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-neutral-300 accent-neutral-900" />
                   <span>Saya menyetujui <Link to="/syarat" target="_blank" className="font-semibold text-neutral-900 underline-offset-2 hover:underline">Syarat & Ketentuan</Link> dan <Link to="/privasi" target="_blank" className="font-semibold text-neutral-900 underline-offset-2 hover:underline">Kebijakan Privasi</Link>.</span>
                 </label>
+              )}
+
+              {guard.enabled && !(mode === 'forgot' && info) && (
+                <div>
+                  <iframe key={guard.frameSrc} src={guard.frameSrc} title="Verifikasi anti-robot" className="block h-[68px] w-full border-0 bg-transparent" />
+                  {guard.failed && <p className="mt-1 text-xs text-neutral-500">Verifikasi anti-robot gagal dimuat. Anda tetap bisa mencoba melanjutkan.</p>}
+                </div>
               )}
 
               {err && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-3 text-sm text-red-700">{err}</p>}
