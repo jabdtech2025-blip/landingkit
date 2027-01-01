@@ -126,8 +126,7 @@ Deno.serve(async (req) => {
 
   const domain = page.custom_domain as string
   const apex = domain.replace(/^www\./, '')
-  // _lamankit (baru); _lamanin tetap diterima untuk pelanggan yang memasang sebelum ganti nama
-  const txt = [...await dns(`_lamankit.${apex}`, 'TXT'), ...await dns(`_lamanin.${apex}`, 'TXT')]
+  const txt = await dns(`_lamankit.${apex}`, 'TXT')
   if (!txt.includes(String(page.domain_token).toLowerCase())) {
     return json({ verified: false, message: txt.length
       ? `Record TXT ditemukan tetapi nilainya tidak cocok. Pastikan nilainya: ${page.domain_token}`
